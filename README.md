@@ -89,6 +89,20 @@ java -jar target/sergis-resort.jar
 To make it permanent, set `JAVA_HOME` as a user environment variable and add
 `%JAVA_HOME%\bin` to `Path`, then reopen the terminal.
 
+#### One-click start (Windows)
+
+`start-resort.bat` starts XAMPP's MySQL when nothing is listening on port 3306 (waiting up to a
+minute for it), then opens the app. Use it whenever you want the system up; running it while
+MySQL is already started is safe and changes nothing.
+
+The desktop shortcut **Sergi's Beach Resort** runs that script minimized, using the teal `S` icon
+in `assets/resort.ico`. It is a desktop shortcut only — nothing is added to the Start Menu. To
+recreate it on another PC, right-click `start-resort.bat` → *Show more options* → *Send to* →
+*Desktop (create shortcut)*, then *Properties* → *Change Icon* → `assets/resort.ico`.
+
+The script looks for MySQL under `%XAMPP%\mysql\bin`, `C:\xampp`, `D:\xampp` and
+`C:\Program Files\xampp`; adjust the `MYSQLD` lines if your XAMPP lives elsewhere.
+
 ### First run
 
 With an empty `users` table the app opens **first-run setup** and asks for the first
