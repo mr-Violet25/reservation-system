@@ -91,6 +91,13 @@ public final class Database implements AutoCloseable {
         } catch (SQLException e) {
             LOG.log(java.util.logging.Level.WARNING, "Could not reset auto-commit", e);
         }
+        try {
+            // Without this the pool drains one connection per transaction, then every
+            // later request times out.
+            connection.close();
+        } catch (SQLException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Could not return a connection to the pool", e);
+        }
     }
 
     /** SQL that a repository runs on the current or a fresh connection. */

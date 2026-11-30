@@ -54,12 +54,14 @@ public final class PaymentService {
 
         Reservation reservation = reservations.findById(reservationId)
                 .orElseThrow(() -> new BookingException("That reservation no longer exists."));
-        if (reservation.status() == ReservationStatus.CANCELLED) {
-            throw new BookingException("This reservation is cancelled; no payments can be recorded.");
-        }
 
         BigDecimal amount2dp = amount.setScale(2, RoundingMode.HALF_UP);
         boolean refund = amount2dp.signum() < 0;
+        // A cancelled booking takes no new money, but returning a deposit is exactly what
+        // the cancellation path needs, so refunds stay allowed.
+        if (reservation.status() == ReservationStatus.CANCELLED && !refund) {
+            throw new BookingException("This reservation is cancelled; only refunds can be recorded.");
+        }
         if (refund) {
             Authz.require(actor, Permission.REFUND_PAYMENT);
             BigDecimal paid = payments.sumForReservation(reservationId);

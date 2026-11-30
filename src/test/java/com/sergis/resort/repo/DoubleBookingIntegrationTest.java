@@ -133,12 +133,22 @@ class DoubleBookingIntegrationTest {
         }
     }
 
+    @Test
+    void repeatedTransactionsDoNotExhaustThePool() throws Exception {
+        // A pool of 3 would die by the fourth booking if a transaction forgot to return its
+        // connection, which is exactly the bug this guards against.
+        for (int i = 0; i < 8; i++) {
+            LocalDate start = checkIn.plusDays(i * 5L);
+            service.create(actor, guest.id(), room.id(), start, start.plusDays(2), 2, null, null, null);
+        }
+        assertEquals(8, countBookings());
+    }
+
     private int countBookings() {
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT COUNT(*) FROM reservations WHERE room_id = ? AND check_in = ?")) {
-                statement.setInt(1, room.id());
-                statement.setDate(2, java.sql.Date.valueOf(checkIn));
+                    "SELECT COUNT(*) FROM reservations WHERE guest_id = ?")) {
+                statement.setInt(1, guest.id());
                 try (var rs = statement.executeQuery()) {
                     rs.next();
                     return rs.getInt(1);

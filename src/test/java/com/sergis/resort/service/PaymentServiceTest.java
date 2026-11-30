@@ -87,13 +87,27 @@ class PaymentServiceTest {
     }
 
     @Test
-    void cancelledReservationsTakeNoMorePayments() throws Exception {
+    void cancelledReservationsTakeNoNewPayments() throws Exception {
         Reservation cancelled = reservations.seed(1, 1, LocalDate.of(2026, 12, 10),
                 LocalDate.of(2026, 12, 12), ReservationStatus.CANCELLED,
                 new BigDecimal("5000.00"), new BigDecimal("5000.00"));
 
         assertThrows(BookingException.class, () -> service.record(frontDesk, cancelled.id(),
                 new BigDecimal("100"), PaymentMethod.CASH, null, null));
+    }
+
+    @Test
+    void aCancelledReservationCanStillBeRefunded() throws Exception {
+        Reservation cancelled = reservations.seed(1, 1, LocalDate.of(2026, 12, 10),
+                LocalDate.of(2026, 12, 12), ReservationStatus.CANCELLED,
+                new BigDecimal("5000.00"), new BigDecimal("5000.00"));
+        payments.insert(cancelled.id(), new BigDecimal("1500.00"), PaymentMethod.CASH,
+                null, "deposit", frontDesk.id());
+
+        service.record(manager, cancelled.id(), new BigDecimal("-1500"), PaymentMethod.CASH,
+                null, "Booking cancelled");
+
+        assertEquals(0, payments.sumForReservation(cancelled.id()).signum());
     }
 
     @Test
