@@ -1,0 +1,149 @@
+package com.sergis.resort.repo;
+
+import com.sergis.resort.model.Guest;
+import com.sergis.resort.model.Role;
+import com.sergis.resort.model.Room;
+import com.sergis.resort.model.User;
+import com.sergis.resort.service.AccessDeniedException;
+import com.sergis.resort.service.AuditService;
+import com.sergis.resort.service.BookingException;
+import com.sergis.resort.service.ReservationService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+
+import java.sql.PreparedStatement;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Proves the booking transaction against a real MySQL/MariaDB server: two front-desk
+ * machines booking the same room and dates at the same instant, exactly one wins.
+ *
+ * <p>Run with {@code ./mvnw test -Dintegration=true -Dtest=DoubleBookingIntegrationTest}
+ * against the database configured in {@code db.properties}. Rows it creates are removed in
+ * {@link #cleanUp()}.
+ */
+@EnabledIfSystemProperty(named = "integration", matches = "true")
+class DoubleBookingIntegrationTest {
+
+    private static final String TEST_USER = "it_double_booking";
+
+    private Database database;
+    private JdbcGuestRepository guests;
+    private JdbcUserRepository users;
+    private JdbcReservationRepository reservations;
+    private ReservationService service;
+    private Guest guest;
+    private Room room;
+    private User actor;
+    private LocalDate checkIn;
+    private LocalDate checkOut;
+
+    @BeforeEach
+    void setUp() {
+        database = new Database();
+        guests = new JdbcGuestRepository(database);
+        users = new JdbcUserRepository(database);
+        reservations = new JdbcReservationRepository(database);
+        JdbcPaymentRepository payments = new JdbcPaymentRepository(database);
+        AuditService audit = new AuditService(new JdbcAuditRepository(database));
+
+        service = new ReservationService(new JdbcRoomRepository(database), guests, reservations,
+                payments, new JdbcSettingsRepository(database), audit,
+                new JdbcTransactionRunner(database), Clock.systemDefaultZone());
+
+        room = new JdbcRoomRepository(database).findActive().get(0);
+        int userId = users.insert(TEST_USER, "Integration Test", "unused-hash", Role.ADMIN);
+        actor = users.findById(userId).orElseThrow();
+        guest = guests.findById(guests.insert("IT Double Booking", null, null, null)).orElseThrow();
+        // Far enough away that real demo data is untouched.
+        checkIn = LocalDate.now().plusDays(200);
+        checkOut = checkIn.plusDays(2);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        if (database == null) {
+            return;
+        }
+        database.withConnection(connection -> {
+            try (PreparedStatement payments = connection.prepareStatement(
+                    "DELETE FROM payments WHERE reservation_id IN "
+                            + "(SELECT id FROM reservations WHERE guest_id = ?)");
+                 PreparedStatement reservations = connection.prepareStatement(
+                         "DELETE FROM reservations WHERE guest_id = ?");
+                 PreparedStatement audit = connection.prepareStatement(
+                         "DELETE FROM audit_log WHERE username = ?");
+                 PreparedStatement guestDelete = connection.prepareStatement(
+                         "DELETE FROM guests WHERE id = ?");
+                 PreparedStatement userDelete = connection.prepareStatement(
+                         "DELETE FROM users WHERE username = ?")) {
+                payments.setInt(1, guest.id());
+                payments.executeUpdate();
+                reservations.setInt(1, guest.id());
+                reservations.executeUpdate();
+                audit.setString(1, TEST_USER);
+                audit.executeUpdate();
+                guestDelete.setInt(1, guest.id());
+                guestDelete.executeUpdate();
+                userDelete.setString(1, TEST_USER);
+                userDelete.executeUpdate();
+            }
+            return null;
+        });
+        database.close();
+    }
+
+    @Test
+    void twoSimultaneousBookingsLeaveExactlyOneWinner() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Callable<Boolean> attempt = () -> {
+                start.await();
+                try {
+                    service.create(actor, guest.id(), room.id(), checkIn, checkOut, 2,
+                            null, "race", null);
+                    return true;
+                } catch (BookingException | AccessDeniedException expected) {
+                    assertTrue(expected.getMessage().contains("already booked"),
+                            "unexpected failure: " + expected.getMessage());
+                    return false;
+                }
+            };
+            Future<Boolean> first = pool.submit(attempt);
+            Future<Boolean> second = pool.submit(attempt);
+
+            start.countDown();
+            int winners = (first.get() ? 1 : 0) + (second.get() ? 1 : 0);
+            assertEquals(1, winners, "exactly one booking must succeed");
+            assertEquals(1, countBookings(), "only one row may be stored");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private int countBookings() {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT COUNT(*) FROM reservations WHERE room_id = ? AND check_in = ?")) {
+                statement.setInt(1, room.id());
+                statement.setDate(2, java.sql.Date.valueOf(checkIn));
+                try (var rs = statement.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        });
+    }
+}

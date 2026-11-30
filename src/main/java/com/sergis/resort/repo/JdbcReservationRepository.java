@@ -1,0 +1,285 @@
+package com.sergis.resort.repo;
+
+import com.sergis.resort.model.Reservation;
+import com.sergis.resort.model.ReservationStatus;
+import com.sergis.resort.service.ReservationDraft;
+import com.sergis.resort.service.ReservationExportRow;
+import com.sergis.resort.service.ReservationRepository;
+
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/** JDBC implementation of {@link ReservationRepository}. */
+public final class JdbcReservationRepository implements ReservationRepository {
+
+    private static final String COLUMNS = "id, guest_id, room_id, check_in, check_out, num_guests, "
+            + "subtotal, discount_percent, total, status, notes, created_by, created_at";
+    private static final String BLOCKING = "status IN ('CONFIRMED','CHECKED_IN')";
+
+    private final Database database;
+
+    public JdbcReservationRepository(Database database) {
+        this.database = Objects.requireNonNull(database, "database");
+    }
+
+    @Override
+    public Optional<Reservation> findById(int id) {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT " + COLUMNS + " FROM reservations WHERE id = ?")) {
+                statement.setInt(1, id);
+                try (ResultSet rs = statement.executeQuery()) {
+                    return rs.next() ? Optional.of(toReservation(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    @Override
+    public boolean overlaps(int roomId, LocalDate checkIn, LocalDate checkOut,
+                            Integer exceptReservationId) {
+        return overlapCount(roomId, checkIn, checkOut, exceptReservationId, false) > 0;
+    }
+
+    @Override
+    public boolean overlapsLocking(int roomId, LocalDate checkIn, LocalDate checkOut,
+                                   Integer exceptReservationId) {
+        return overlapCount(roomId, checkIn, checkOut, exceptReservationId, true) > 0;
+    }
+
+    private int overlapCount(int roomId, LocalDate checkIn, LocalDate checkOut,
+                             Integer exceptReservationId, boolean locking) {
+        // Half-open comparison: touching stays (aOut == bIn) do not overlap.
+        String sql = "SELECT COUNT(*) FROM reservations "
+                + "WHERE room_id = ? AND " + BLOCKING + " AND check_in < ? AND ? < check_out"
+                + (exceptReservationId == null ? "" : " AND id <> ?")
+                + (locking ? " FOR UPDATE" : "");
+
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, roomId);
+                statement.setDate(2, Date.valueOf(checkOut));
+                statement.setDate(3, Date.valueOf(checkIn));
+                if (exceptReservationId != null) {
+                    statement.setInt(4, exceptReservationId);
+                }
+                try (ResultSet rs = statement.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        });
+    }
+
+    @Override
+    public boolean hasBlockingReservationsFrom(int roomId, LocalDate from) {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT COUNT(*) FROM reservations WHERE room_id = ? AND " + BLOCKING
+                            + " AND check_out > ?")) {
+                statement.setInt(1, roomId);
+                statement.setDate(2, Date.valueOf(from));
+                try (ResultSet rs = statement.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1) > 0;
+                }
+            }
+        });
+    }
+
+    @Override
+    public int insert(ReservationDraft draft) {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests, "
+                            + "subtotal, discount_percent, total, status, notes, created_by) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS)) {
+                statement.setInt(1, draft.guestId());
+                statement.setInt(2, draft.roomId());
+                statement.setDate(3, Date.valueOf(draft.checkIn()));
+                statement.setDate(4, Date.valueOf(draft.checkOut()));
+                statement.setInt(5, draft.numGuests());
+                statement.setBigDecimal(6, draft.subtotal());
+                statement.setBigDecimal(7, draft.discountPercent());
+                statement.setBigDecimal(8, draft.total());
+                statement.setString(9, draft.notes());
+                statement.setInt(10, draft.createdBy());
+                statement.executeUpdate();
+                try (ResultSet keys = statement.getGeneratedKeys()) {
+                    if (!keys.next()) {
+                        throw new DataAccessException(
+                                "The database did not return an id for the reservation", null);
+                    }
+                    return keys.getInt(1);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void update(Reservation reservation) {
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE reservations SET room_id = ?, check_in = ?, check_out = ?, num_guests = ?, "
+                            + "subtotal = ?, discount_percent = ?, total = ?, notes = ? WHERE id = ?")) {
+                statement.setInt(1, reservation.roomId());
+                statement.setDate(2, Date.valueOf(reservation.checkIn()));
+                statement.setDate(3, Date.valueOf(reservation.checkOut()));
+                statement.setInt(4, reservation.numGuests());
+                statement.setBigDecimal(5, reservation.subtotal());
+                statement.setBigDecimal(6, reservation.discountPercent());
+                statement.setBigDecimal(7, reservation.total());
+                statement.setString(8, reservation.notes());
+                statement.setInt(9, reservation.id());
+                statement.executeUpdate();
+                return null;
+            }
+        });
+    }
+
+    @Override
+    public int updateStatus(int id, ReservationStatus expected, ReservationStatus next) {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE reservations SET status = ? WHERE id = ? AND status = ?")) {
+                statement.setString(1, next.name());
+                statement.setInt(2, id);
+                statement.setString(3, expected.name());
+                return statement.executeUpdate();
+            }
+        });
+    }
+
+    @Override
+    public List<ReservationExportRow> exportRows(LocalDate from, LocalDate to) {
+        String sql = "SELECT res.id, g.full_name AS guest_name, r.name AS room_name, res.check_in, "
+                + "res.check_out, res.num_guests, res.subtotal, res.discount_percent, res.total, "
+                + "res.status FROM reservations res "
+                + "JOIN guests g ON g.id = res.guest_id "
+                + "JOIN rooms r ON r.id = res.room_id "
+                + "WHERE res.check_in < ? AND res.check_out > ? "
+                + "ORDER BY res.check_in, res.id";
+
+        List<ReservationExportRow> result = new ArrayList<>();
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setDate(1, Date.valueOf(to));
+                statement.setDate(2, Date.valueOf(from));
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        result.add(new ReservationExportRow(
+                                rs.getInt("id"),
+                                rs.getString("guest_name"),
+                                rs.getString("room_name"),
+                                rs.getDate("check_in").toLocalDate(),
+                                rs.getDate("check_out").toLocalDate(),
+                                rs.getInt("num_guests"),
+                                rs.getBigDecimal("subtotal"),
+                                rs.getBigDecimal("discount_percent"),
+                                rs.getBigDecimal("total"),
+                                ReservationStatus.valueOf(rs.getString("status"))));
+                    }
+                }
+                return null;
+            }
+        });
+        return result;
+    }
+
+    @Override
+    public int occupiedRoomNights(LocalDate from, LocalDate to) {
+        String sql = "SELECT COALESCE(SUM(DATEDIFF(LEAST(check_out, ?), GREATEST(check_in, ?))), 0) "
+                + "FROM reservations WHERE status <> 'CANCELLED' AND check_in < ? AND check_out > ?";
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setDate(1, Date.valueOf(to));
+                statement.setDate(2, Date.valueOf(from));
+                statement.setDate(3, Date.valueOf(to));
+                statement.setDate(4, Date.valueOf(from));
+                try (ResultSet rs = statement.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        });
+    }
+
+    @Override
+    public Map<String, BigDecimal> revenueByRoomType(LocalDate from, LocalDate to) {
+        String sql = "SELECT r.type, COALESCE(SUM(res.total), 0) AS revenue "
+                + "FROM reservations res JOIN rooms r ON r.id = res.room_id "
+                + "WHERE res.status <> 'CANCELLED' AND res.check_in < ? AND res.check_out > ? "
+                + "GROUP BY r.type ORDER BY r.type";
+
+        Map<String, BigDecimal> result = new LinkedHashMap<>();
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setDate(1, Date.valueOf(to));
+                statement.setDate(2, Date.valueOf(from));
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        result.put(rs.getString("type"), rs.getBigDecimal("revenue"));
+                    }
+                }
+                return null;
+            }
+        });
+        return result;
+    }
+
+    @Override
+    public Map<ReservationStatus, Integer> countsByStatus(LocalDate from, LocalDate to) {
+        String sql = "SELECT status, COUNT(*) AS total FROM reservations "
+                + "WHERE check_in < ? AND check_out > ? GROUP BY status";
+
+        Map<ReservationStatus, Integer> result = new EnumMap<>(ReservationStatus.class);
+        for (ReservationStatus status : ReservationStatus.values()) {
+            result.put(status, 0);
+        }
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setDate(1, Date.valueOf(to));
+                statement.setDate(2, Date.valueOf(from));
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        result.put(ReservationStatus.valueOf(rs.getString("status")), rs.getInt("total"));
+                    }
+                }
+                return null;
+            }
+        });
+        return result;
+    }
+
+    private static Reservation toReservation(ResultSet rs) throws SQLException {
+        Timestamp createdAt = rs.getTimestamp("created_at");
+        return new Reservation(
+                rs.getInt("id"),
+                rs.getInt("guest_id"),
+                rs.getInt("room_id"),
+                rs.getDate("check_in").toLocalDate(),
+                rs.getDate("check_out").toLocalDate(),
+                rs.getInt("num_guests"),
+                rs.getBigDecimal("subtotal"),
+                rs.getBigDecimal("discount_percent"),
+                rs.getBigDecimal("total"),
+                ReservationStatus.valueOf(rs.getString("status")),
+                rs.getString("notes"),
+                rs.getInt("created_by"),
+                createdAt == null ? null : createdAt.toLocalDateTime());
+    }
+}

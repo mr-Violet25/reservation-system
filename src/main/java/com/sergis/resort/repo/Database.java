@@ -24,6 +24,8 @@ public final class Database implements AutoCloseable {
     private static final String CONFIG_RESOURCE = "db.properties";
 
     private final HikariDataSource dataSource;
+    /** The connection of the transaction running on this thread, if any. */
+    private final ThreadLocal<Connection> transactionConnection = new ThreadLocal<>();
 
     public Database() {
         this(loadProperties());
@@ -48,6 +50,53 @@ public final class Database implements AutoCloseable {
 
     public Connection getConnection() throws SQLException {
         return dataSource.getConnection();
+    }
+
+    /**
+     * Runs {@code work} against the transaction's connection when one is bound to this
+     * thread, otherwise against a fresh pooled connection that is returned afterwards.
+     * This is what lets several repositories take part in one transaction.
+     */
+    public <T> T withConnection(ConnectionWork<T> work) {
+        Connection bound = transactionConnection.get();
+        if (bound != null) {
+            try {
+                return work.run(bound);
+            } catch (SQLException e) {
+                throw new DataAccessException("Database operation failed", e);
+            }
+        }
+        try (Connection connection = dataSource.getConnection()) {
+            return work.run(connection);
+        } catch (SQLException e) {
+            throw new DataAccessException("Database operation failed", e);
+        }
+    }
+
+    boolean isInTransaction() {
+        return transactionConnection.get() != null;
+    }
+
+    Connection beginTransaction() throws SQLException {
+        Connection connection = dataSource.getConnection();
+        connection.setAutoCommit(false);
+        transactionConnection.set(connection);
+        return connection;
+    }
+
+    void endTransaction(Connection connection) {
+        transactionConnection.remove();
+        try {
+            connection.setAutoCommit(true);
+        } catch (SQLException e) {
+            LOG.log(java.util.logging.Level.WARNING, "Could not reset auto-commit", e);
+        }
+    }
+
+    /** SQL that a repository runs on the current or a fresh connection. */
+    @FunctionalInterface
+    public interface ConnectionWork<T> {
+        T run(Connection connection) throws SQLException;
     }
 
     @Override

@@ -1,0 +1,152 @@
+package com.sergis.resort.service;
+
+import com.sergis.resort.model.Reservation;
+import com.sergis.resort.model.ReservationStatus;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/** In-memory {@link ReservationRepository} with the same half-open overlap semantics as SQL. */
+final class InMemoryReservationRepository implements ReservationRepository {
+
+    private final Map<Integer, Reservation> reservations = new LinkedHashMap<>();
+    private final Map<Integer, String> roomNames = new LinkedHashMap<>();
+    private int nextId = 1;
+    private boolean forceStatusConflict;
+
+    void registerRoomName(int roomId, String name) {
+        roomNames.put(roomId, name);
+    }
+
+    void forceStatusConflict(boolean force) {
+        this.forceStatusConflict = force;
+    }
+
+    Reservation seed(int guestId, int roomId, LocalDate checkIn, LocalDate checkOut,
+                     ReservationStatus status, BigDecimal subtotal, BigDecimal total) {
+        int id = nextId++;
+        Reservation reservation = new Reservation(id, guestId, roomId, checkIn, checkOut, 1,
+                subtotal, BigDecimal.ZERO, total, status, null, 1, LocalDateTime.now());
+        reservations.put(id, reservation);
+        return reservation;
+    }
+
+    @Override
+    public Optional<Reservation> findById(int id) {
+        return Optional.ofNullable(reservations.get(id));
+    }
+
+    @Override
+    public boolean overlaps(int roomId, LocalDate checkIn, LocalDate checkOut,
+                            Integer exceptReservationId) {
+        return reservations.values().stream()
+                .filter(reservation -> reservation.roomId() == roomId)
+                .filter(reservation -> reservation.status().blocksRoom())
+                .filter(reservation -> exceptReservationId == null
+                        || reservation.id() != exceptReservationId)
+                .anyMatch(reservation -> reservation.checkIn().isBefore(checkOut)
+                        && checkIn.isBefore(reservation.checkOut()));
+    }
+
+    @Override
+    public boolean overlapsLocking(int roomId, LocalDate checkIn, LocalDate checkOut,
+                                   Integer exceptReservationId) {
+        return overlaps(roomId, checkIn, checkOut, exceptReservationId);
+    }
+
+    @Override
+    public boolean hasBlockingReservationsFrom(int roomId, LocalDate from) {
+        return reservations.values().stream()
+                .filter(reservation -> reservation.roomId() == roomId)
+                .filter(reservation -> reservation.status().blocksRoom())
+                .anyMatch(reservation -> reservation.checkOut().isAfter(from));
+    }
+
+    @Override
+    public int insert(ReservationDraft draft) {
+        int id = nextId++;
+        reservations.put(id, new Reservation(id, draft.guestId(), draft.roomId(), draft.checkIn(),
+                draft.checkOut(), draft.numGuests(), draft.subtotal(), draft.discountPercent(),
+                draft.total(), ReservationStatus.CONFIRMED, draft.notes(), draft.createdBy(),
+                LocalDateTime.now()));
+        return id;
+    }
+
+    @Override
+    public void update(Reservation reservation) {
+        reservations.put(reservation.id(), reservation);
+    }
+
+    @Override
+    public int updateStatus(int id, ReservationStatus expected, ReservationStatus next) {
+        if (forceStatusConflict) {
+            return 0;
+        }
+        Reservation current = reservations.get(id);
+        if (current == null || current.status() != expected) {
+            return 0;
+        }
+        reservations.put(id, new Reservation(current.id(), current.guestId(), current.roomId(),
+                current.checkIn(), current.checkOut(), current.numGuests(), current.subtotal(),
+                current.discountPercent(), current.total(), next, current.notes(),
+                current.createdBy(), current.createdAt()));
+        return 1;
+    }
+
+    @Override
+    public List<ReservationExportRow> exportRows(LocalDate from, LocalDate to) {
+        List<ReservationExportRow> rows = new ArrayList<>();
+        for (Reservation reservation : reservations.values()) {
+            if (reservation.checkIn().isBefore(to) && reservation.checkOut().isAfter(from)) {
+                rows.add(new ReservationExportRow(reservation.id(), "Guest " + reservation.guestId(),
+                        roomNames.getOrDefault(reservation.roomId(), "Room"),
+                        reservation.checkIn(), reservation.checkOut(), reservation.numGuests(),
+                        reservation.subtotal(), reservation.discountPercent(), reservation.total(),
+                        reservation.status()));
+            }
+        }
+        return rows;
+    }
+
+    @Override
+    public int occupiedRoomNights(LocalDate from, LocalDate to) {
+        int nights = 0;
+        for (Reservation reservation : reservations.values()) {
+            if (reservation.status() == ReservationStatus.CANCELLED) {
+                continue;
+            }
+            LocalDate start = reservation.checkIn().isAfter(from) ? reservation.checkIn() : from;
+            LocalDate end = reservation.checkOut().isBefore(to) ? reservation.checkOut() : to;
+            if (end.isAfter(start)) {
+                nights += (int) java.time.temporal.ChronoUnit.DAYS.between(start, end);
+            }
+        }
+        return nights;
+    }
+
+    @Override
+    public Map<String, BigDecimal> revenueByRoomType(LocalDate from, LocalDate to) {
+        return new LinkedHashMap<>();
+    }
+
+    @Override
+    public Map<ReservationStatus, Integer> countsByStatus(LocalDate from, LocalDate to) {
+        Map<ReservationStatus, Integer> counts = new EnumMap<>(ReservationStatus.class);
+        for (ReservationStatus status : ReservationStatus.values()) {
+            counts.put(status, 0);
+        }
+        for (Reservation reservation : reservations.values()) {
+            if (reservation.checkIn().isBefore(to) && reservation.checkOut().isAfter(from)) {
+                counts.merge(reservation.status(), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+}

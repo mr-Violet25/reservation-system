@@ -1,0 +1,109 @@
+package com.sergis.resort.service;
+
+import com.sergis.resort.model.Payment;
+import com.sergis.resort.model.PaymentMethod;
+import com.sergis.resort.model.PaymentStatus;
+import com.sergis.resort.model.Permission;
+import com.sergis.resort.model.Reservation;
+import com.sergis.resort.model.ReservationStatus;
+import com.sergis.resort.model.User;
+import com.sergis.resort.security.Authz;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Records payments and refunds. Entries are never edited or deleted: a mistake is corrected
+ * with an opposite-sign entry and a note, so the money history stays auditable.
+ */
+public final class PaymentService {
+
+    public static final String PAYMENT_RECORDED = "PAYMENT_RECORDED";
+    public static final String PAYMENT_REFUNDED = "PAYMENT_REFUNDED";
+
+    private final ReservationRepository reservations;
+    private final PaymentRepository payments;
+    private final AuditService audit;
+    private final TransactionRunner transactions;
+
+    public PaymentService(ReservationRepository reservations, PaymentRepository payments,
+                          AuditService audit, TransactionRunner transactions) {
+        this.reservations = Objects.requireNonNull(reservations, "reservations");
+        this.payments = Objects.requireNonNull(payments, "payments");
+        this.audit = Objects.requireNonNull(audit, "audit");
+        this.transactions = Objects.requireNonNull(transactions, "transactions");
+    }
+
+    /**
+     * Records a payment (positive) or a refund (negative). A refund needs
+     * {@link Permission#REFUND_PAYMENT} and may not exceed what has been paid so far.
+     */
+    /** @return the id of the new payment row */
+    public int record(User actor, int reservationId, BigDecimal amount, PaymentMethod method,
+                      String reference, String note)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.RECORD_PAYMENT);
+        if (amount == null || amount.signum() == 0) {
+            throw new BookingException("Enter an amount to record.");
+        }
+        if (method == null) {
+            throw new BookingException("Choose a payment method.");
+        }
+
+        Reservation reservation = reservations.findById(reservationId)
+                .orElseThrow(() -> new BookingException("That reservation no longer exists."));
+        if (reservation.status() == ReservationStatus.CANCELLED) {
+            throw new BookingException("This reservation is cancelled; no payments can be recorded.");
+        }
+
+        BigDecimal amount2dp = amount.setScale(2, RoundingMode.HALF_UP);
+        boolean refund = amount2dp.signum() < 0;
+        if (refund) {
+            Authz.require(actor, Permission.REFUND_PAYMENT);
+            BigDecimal paid = payments.sumForReservation(reservationId);
+            if (amount2dp.abs().compareTo(paid) > 0) {
+                throw new BookingException("The refund cannot exceed the " + paid.toPlainString()
+                        + " already paid.");
+            }
+        }
+
+        String action = refund ? PAYMENT_REFUNDED : PAYMENT_RECORDED;
+        return transactions.run(() -> {
+            int id = payments.insert(reservationId, amount2dp, method, trim(reference), trim(note),
+                    actor.id());
+            audit.record(actor, action, "PAYMENT", id,
+                    (refund ? "Refund " : "Payment ") + amount2dp.toPlainString()
+                            + " via " + method);
+            return id;
+        });
+    }
+
+    /** The total, everything paid, the balance and the derived payment status. */
+    public PaymentSummary summary(User actor, int reservationId)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        Reservation reservation = reservations.findById(reservationId)
+                .orElseThrow(() -> new BookingException("That reservation no longer exists."));
+
+        BigDecimal paid = payments.sumForReservation(reservationId);
+        BigDecimal balance = reservation.total().subtract(paid);
+        return new PaymentSummary(reservation.total(), paid, balance,
+                PaymentStatus.of(reservation.total(), paid));
+    }
+
+    /** Payment history, newest first, for the reservation details area. */
+    public List<Payment> history(User actor, int reservationId) throws AccessDeniedException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        return payments.listForReservation(reservationId);
+    }
+
+    private static String trim(String value) {
+        if (value == null) {
+            return null;
+        }
+        String clean = value.trim();
+        return clean.isEmpty() ? null : clean;
+    }
+}

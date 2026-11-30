@@ -1,0 +1,411 @@
+package com.sergis.resort.service;
+
+import com.sergis.resort.model.Guest;
+import com.sergis.resort.model.Permission;
+import com.sergis.resort.model.Reservation;
+import com.sergis.resort.model.ReservationStatus;
+import com.sergis.resort.model.Role;
+import com.sergis.resort.model.Room;
+import com.sergis.resort.model.User;
+import com.sergis.resort.security.Authz;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * All reservation rules: availability, pricing, discounts, status transitions and the
+ * atomic booking transaction.
+ *
+ * <p>A stay is half-open {@code [check_in, check_out)}, so a room can be re-let on the day
+ * one guest leaves. Only CONFIRMED and CHECKED_IN reservations block a room.
+ */
+public final class ReservationService {
+
+    public static final String RESERVATION_CREATED = "RESERVATION_CREATED";
+    public static final String RESERVATION_EDITED = "RESERVATION_EDITED";
+    public static final String RESERVATION_CANCELLED = "RESERVATION_CANCELLED";
+    public static final String RESERVATION_CHECKED_IN = "RESERVATION_CHECKED_IN";
+    public static final String RESERVATION_CHECKED_OUT = "RESERVATION_CHECKED_OUT";
+    public static final String PAYMENT_RECORDED = "PAYMENT_RECORDED";
+
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    private final RoomRepository rooms;
+    private final GuestRepository guests;
+    private final ReservationRepository reservations;
+    private final PaymentRepository payments;
+    private final SettingsRepository settings;
+    private final AuditService audit;
+    private final TransactionRunner transactions;
+    private final Clock clock;
+
+    public ReservationService(RoomRepository rooms, GuestRepository guests,
+                              ReservationRepository reservations, PaymentRepository payments,
+                              SettingsRepository settings, AuditService audit,
+                              TransactionRunner transactions, Clock clock) {
+        this.rooms = Objects.requireNonNull(rooms, "rooms");
+        this.guests = Objects.requireNonNull(guests, "guests");
+        this.reservations = Objects.requireNonNull(reservations, "reservations");
+        this.payments = Objects.requireNonNull(payments, "payments");
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.audit = Objects.requireNonNull(audit, "audit");
+        this.transactions = Objects.requireNonNull(transactions, "transactions");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * Books a room, optionally taking a deposit in the same transaction.
+     *
+     * @param deposit optional; must be positive and have a method
+     * @throws BookingException        bad dates, capacity, inactive room or an overlap
+     * @throws AccessDeniedException   missing permission, or a discount above the actor's limit
+     */
+    public Reservation create(User actor, int guestId, int roomId, LocalDate checkIn,
+                              LocalDate checkOut, int numGuests, BigDecimal discountPercent,
+                              String notes, InitialDeposit deposit)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.CREATE_RESERVATION);
+        Room room = requireBookableRoom(roomId);
+        requireGuest(guestId);
+        validateDates(checkIn, checkOut);
+        validateGuests(numGuests, room);
+        requireValidDeposit(deposit);
+        BigDecimal discount = resolveDiscount(actor, discountPercent);
+
+        if (reservations.overlaps(roomId, checkIn, checkOut, null)) {
+            throw conflict(room);
+        }
+
+        BigDecimal subtotal = price(room, checkIn, checkOut);
+        BigDecimal total = applyDiscount(subtotal, discount);
+        ReservationDraft draft = new ReservationDraft(guestId, roomId, checkIn, checkOut, numGuests,
+                subtotal, discount, total, trim(notes), actor.id());
+
+        return transactions.run(() -> {
+            // Locking the room row here is what makes the re-check safe: a second booking of
+            // the same room waits until this transaction commits, then sees the new row.
+            rooms.lock(roomId);
+            Room locked = rooms.findById(roomId)
+                    .orElseThrow(() -> new BookingException("That room no longer exists."));
+            if (!locked.active()) {
+                throw new BookingException(locked.name() + " is not available for booking.");
+            }
+            if (reservations.overlapsLocking(roomId, checkIn, checkOut, null)) {
+                throw conflict(locked);
+            }
+
+            int id = reservations.insert(draft);
+            audit.record(actor, RESERVATION_CREATED, "RESERVATION", id,
+                    describe(locked.name(), checkIn, checkOut, discount));
+            if (deposit != null) {
+                writeDeposit(actor, id, deposit);
+            }
+            return reservations.findById(id)
+                    .orElseThrow(() -> new BookingException("The reservation could not be read back."));
+        });
+    }
+
+    /**
+     * Edits a CONFIRMED reservation. The overlap check ignores the reservation itself. A
+     * CHECKED_IN stay may only have its dates shortened, and only by a Manager or Admin.
+     */
+    public Reservation update(User actor, int reservationId, int roomId, LocalDate checkIn,
+                              LocalDate checkOut, int numGuests, BigDecimal discountPercent,
+                              String notes)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.EDIT_RESERVATION);
+        Reservation existing = requireReservation(reservationId);
+
+        if (existing.status() == ReservationStatus.CHECKED_IN) {
+            return shortenStay(actor, existing, roomId, checkIn, checkOut);
+        }
+        if (existing.status() != ReservationStatus.CONFIRMED) {
+            throw new BookingException("Only confirmed reservations can be edited.");
+        }
+
+        Room room = requireBookableRoom(roomId);
+        validateDates(checkIn, checkOut);
+        validateGuests(numGuests, room);
+        BigDecimal discount = resolveDiscount(actor, discountPercent);
+
+        if (reservations.overlaps(roomId, checkIn, checkOut, reservationId)) {
+            throw conflict(room);
+        }
+
+        BigDecimal subtotal = price(room, checkIn, checkOut);
+        Reservation updated = new Reservation(existing.id(), existing.guestId(), roomId, checkIn,
+                checkOut, numGuests, subtotal, discount, applyDiscount(subtotal, discount),
+                ReservationStatus.CONFIRMED, trim(notes), existing.createdBy(), existing.createdAt());
+
+        transactions.run(() -> {
+            rooms.lock(roomId);
+            if (!rooms.findById(roomId).map(Room::active).orElse(false)) {
+                throw new BookingException(room.name() + " is not available for booking.");
+            }
+            if (reservations.overlapsLocking(roomId, checkIn, checkOut, reservationId)) {
+                throw conflict(room);
+            }
+            reservations.update(updated);
+            audit.record(actor, RESERVATION_EDITED, "RESERVATION", reservationId,
+                    describe(room.name(), checkIn, checkOut, discount));
+            return null;
+        });
+
+        return reservations.findById(reservationId)
+                .orElseThrow(() -> new BookingException("The reservation could not be read back."));
+    }
+
+    /**
+     * Cancels a CONFIRMED reservation. Payments already taken stay on record; the caller is
+     * told the amount paid so a refund can be offered.
+     */
+    public void cancel(User actor, int reservationId)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.CANCEL_RESERVATION);
+        Reservation existing = requireReservation(reservationId);
+        if (existing.status() != ReservationStatus.CONFIRMED) {
+            throw new BookingException(existing.status() == ReservationStatus.CHECKED_IN
+                    ? "An in-house guest cannot be cancelled. Check them out instead."
+                    : "Only confirmed reservations can be cancelled.");
+        }
+
+        BigDecimal paid = payments.sumForReservation(reservationId);
+        transactions.run(() -> {
+            requireStatusChange(reservationId, ReservationStatus.CONFIRMED,
+                    ReservationStatus.CANCELLED);
+            audit.record(actor, RESERVATION_CANCELLED, "RESERVATION", reservationId,
+                    "Cancelled; " + money(paid) + " paid, refund may be due");
+            return null;
+        });
+    }
+
+    /**
+     * Checks a guest in. Before the arrival date only a Manager or Admin may do it, and they
+     * must give a reason, which is audited.
+     */
+    public void checkIn(User actor, int reservationId, String overrideReason)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.CHECK_IN_OUT);
+        Reservation existing = requireReservation(reservationId);
+        if (existing.status() != ReservationStatus.CONFIRMED) {
+            throw new BookingException("Only confirmed reservations can be checked in.");
+        }
+
+        LocalDate today = LocalDate.now(clock);
+        String override = null;
+        if (today.isBefore(existing.checkIn())) {
+            if (actor.role() == Role.FRONT_DESK) {
+                throw new BookingException("This guest is not due to arrive until "
+                        + existing.checkIn() + ".");
+            }
+            if (overrideReason == null || overrideReason.isBlank()) {
+                throw new BookingException(
+                        "A reason is required to check in before the arrival date.");
+            }
+            override = overrideReason.trim();
+        }
+
+        String reason = override;
+        transactions.run(() -> {
+            requireStatusChange(reservationId, ReservationStatus.CONFIRMED,
+                    ReservationStatus.CHECKED_IN);
+            audit.record(actor, RESERVATION_CHECKED_IN, "RESERVATION", reservationId,
+                    reason == null ? "Checked in" : "Checked in early: " + reason);
+            return null;
+        });
+    }
+
+    public void checkOut(User actor, int reservationId)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.CHECK_IN_OUT);
+        Reservation existing = requireReservation(reservationId);
+        if (existing.status() != ReservationStatus.CHECKED_IN) {
+            throw new BookingException("Only checked-in guests can be checked out.");
+        }
+
+        transactions.run(() -> {
+            requireStatusChange(reservationId, ReservationStatus.CHECKED_IN,
+                    ReservationStatus.CHECKED_OUT);
+            audit.record(actor, RESERVATION_CHECKED_OUT, "RESERVATION", reservationId, "Checked out");
+            return null;
+        });
+    }
+
+    public Optional<Reservation> find(User actor, int reservationId) throws AccessDeniedException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        return reservations.findById(reservationId);
+    }
+
+    private Reservation shortenStay(User actor, Reservation existing, int roomId,
+                                    LocalDate checkIn, LocalDate checkOut)
+            throws AccessDeniedException, BookingException {
+        if (actor.role() == Role.FRONT_DESK) {
+            throw new AccessDeniedException(
+                    "Only a Manager or Admin can change the dates of an in-house stay.");
+        }
+        if (roomId != existing.roomId()) {
+            throw new BookingException("An in-house guest cannot be moved to another room here.");
+        }
+        if (checkIn == null || checkOut == null) {
+            throw new BookingException("Choose check-in and check-out dates.");
+        }
+        if (checkIn.isBefore(existing.checkIn()) || checkOut.isAfter(existing.checkOut())) {
+            throw new BookingException(
+                    "An in-house stay can only be shortened, not extended or moved earlier.");
+        }
+        if (!checkOut.isAfter(checkIn)) {
+            throw new BookingException("Check-out must be after check-in.");
+        }
+
+        long oldNights = existing.nights();
+        long newNights = ChronoUnit.DAYS.between(checkIn, checkOut);
+        if (newNights >= oldNights) {
+            throw new BookingException("An in-house stay can only be shortened.");
+        }
+
+        BigDecimal nightlyRate = existing.subtotal()
+                .divide(BigDecimal.valueOf(oldNights), 2, RoundingMode.HALF_UP);
+        BigDecimal subtotal = nightlyRate.multiply(BigDecimal.valueOf(newNights))
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = applyDiscount(subtotal, existing.discountPercent());
+
+        Reservation shortened = new Reservation(existing.id(), existing.guestId(), existing.roomId(),
+                checkIn, checkOut, existing.numGuests(), subtotal, existing.discountPercent(), total,
+                ReservationStatus.CHECKED_IN, existing.notes(), existing.createdBy(), existing.createdAt());
+
+        transactions.run(() -> {
+            reservations.update(shortened);
+            audit.record(actor, RESERVATION_EDITED, "RESERVATION", existing.id(),
+                    "Early departure: shortened to " + checkIn + " to " + checkOut);
+            return null;
+        });
+        return shortened;
+    }
+
+    private void writeDeposit(User actor, int reservationId, InitialDeposit deposit) {
+        BigDecimal amount = deposit.amount().setScale(2, RoundingMode.HALF_UP);
+        payments.insert(reservationId, amount, deposit.method(), trim(deposit.reference()),
+                "Initial deposit", actor.id());
+        audit.record(actor, PAYMENT_RECORDED, "RESERVATION", reservationId,
+                "Initial deposit " + money(amount));
+    }
+
+    private void requireStatusChange(int reservationId, ReservationStatus expected,
+                                     ReservationStatus next) throws BookingException {
+        if (reservations.updateStatus(reservationId, expected, next) == 0) {
+            throw new BookingException(
+                    "This reservation was changed by someone else. Refresh and try again.");
+        }
+    }
+
+    private Room requireBookableRoom(int roomId) throws BookingException {
+        Room room = rooms.findById(roomId)
+                .orElseThrow(() -> new BookingException("That room no longer exists."));
+        if (!room.active()) {
+            throw new BookingException(room.name() + " is not available for booking.");
+        }
+        return room;
+    }
+
+    private Guest requireGuest(int guestId) throws BookingException {
+        return guests.findById(guestId)
+                .orElseThrow(() -> new BookingException("That guest no longer exists."));
+    }
+
+    private Reservation requireReservation(int id) throws BookingException {
+        return reservations.findById(id)
+                .orElseThrow(() -> new BookingException("That reservation no longer exists."));
+    }
+
+    private void validateDates(LocalDate checkIn, LocalDate checkOut) throws BookingException {
+        if (checkIn == null || checkOut == null) {
+            throw new BookingException("Choose a check-in and check-out date.");
+        }
+        if (!checkOut.isAfter(checkIn)) {
+            throw new BookingException("Check-out must be after check-in.");
+        }
+        if (checkIn.isBefore(LocalDate.now(clock))) {
+            throw new BookingException("Check-in cannot be in the past.");
+        }
+    }
+
+    private static void validateGuests(int numGuests, Room room) throws BookingException {
+        if (numGuests < 1) {
+            throw new BookingException("At least one guest is required.");
+        }
+        if (numGuests > room.capacity()) {
+            throw new BookingException(room.name() + " sleeps at most " + room.capacity() + " guests.");
+        }
+    }
+
+    private void requireValidDeposit(InitialDeposit deposit) throws BookingException {
+        if (deposit == null) {
+            return;
+        }
+        if (deposit.amount() == null || deposit.amount().signum() <= 0) {
+            throw new BookingException("A deposit must be greater than zero.");
+        }
+        if (deposit.method() == null) {
+            throw new BookingException("Choose how the deposit was paid.");
+        }
+    }
+
+    private BigDecimal resolveDiscount(User actor, BigDecimal requested)
+            throws AccessDeniedException, BookingException {
+        BigDecimal discount = requested == null ? BigDecimal.ZERO : requested;
+        if (discount.signum() < 0 || discount.compareTo(HUNDRED) > 0) {
+            throw new BookingException("The discount must be between 0 and 100 percent.");
+        }
+        discount = discount.setScale(2, RoundingMode.HALF_UP);
+        if (discount.signum() == 0 || actor.role().has(Permission.DISCOUNT_ANY)) {
+            return discount;
+        }
+
+        Authz.require(actor, Permission.DISCOUNT_LIMITED);
+        int limit = settings.frontDeskMaxDiscountPercent();
+        if (discount.compareTo(BigDecimal.valueOf(limit)) > 0) {
+            throw new AccessDeniedException("A discount above " + limit
+                    + "% must be applied by a Manager or Admin.");
+        }
+        return discount;
+    }
+
+    private static BigDecimal price(Room room, LocalDate checkIn, LocalDate checkOut) {
+        long nights = ChronoUnit.DAYS.between(checkIn, checkOut);
+        return room.ratePerNight().multiply(BigDecimal.valueOf(nights))
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal applyDiscount(BigDecimal subtotal, BigDecimal discountPercent) {
+        return subtotal.multiply(HUNDRED.subtract(discountPercent))
+                .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+    }
+
+    private static BookingException conflict(Room room) {
+        return new BookingException(room.name() + " is already booked for some of those dates.");
+    }
+
+    private static String describe(String roomName, LocalDate checkIn, LocalDate checkOut,
+                                   BigDecimal discount) {
+        String base = roomName + ", " + checkIn + " to " + checkOut;
+        return discount.signum() > 0 ? base + ", discount " + discount.stripTrailingZeros()
+                .toPlainString() + "%" : base;
+    }
+
+    private static String money(BigDecimal amount) {
+        return "PHP " + amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static String trim(String value) {
+        if (value == null) {
+            return null;
+        }
+        String clean = value.trim();
+        return clean.isEmpty() ? null : clean;
+    }
+}
