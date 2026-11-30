@@ -1,0 +1,61 @@
+{
+  "version": 2,
+  "skills": {
+    "110-java-maven-best-practices": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/110-java-maven-best-practices/SKILL.md",
+      "computedHash": "9870b504dac3aa42e9d4854ec8943c1a08dd1d3ea783f4ec4df415d9d63347ad"
+    },
+    "111-java-maven-dependencies": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/111-java-maven-dependencies/SKILL.md",
+      "computedHash": "13d052642256a14864893af521e8bed1df84a23402b18cd857e2be62aa23052d"
+    },
+    "124-java-secure-coding": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/124-java-secure-coding/SKILL.md",
+      "computedHash": "acfbd4edb6f82326f8f966c770687d1f67f07d3d3decc8e3ff9d03285a72679f"
+    },
+    "126-java-exception-handling": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/126-java-exception-handling/SKILL.md",
+      "computedHash": "11f138bbbab076df6272cbe2df47120a387a45bdcd2a07c3916e75f189d822b4"
+    },
+    "131-java-testing-unit-testing": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/131-java-testing-unit-testing/SKILL.md",
+      "computedHash": "3d18330d3b933f1f1832262dedaa2d12fe465a97a38e35a7946433ae51560dea"
+    },
+    "132-java-testing-integration-testing": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/132-java-testing-integration-testing/SKILL.md",
+      "computedHash": "34b6887f9eeaa048763bc3b6f6854628575a0481f116d2aa1d51acfa8551c482"
+    },
+    "181-java-observability-logging": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/181-java-observability-logging/SKILL.md",
+      "computedHash": "15138d1d169609279095d6a570bd138f430be96143f769ad1a5078e17fa319f0"
+    },
+    "704-technologies-sql": {
+      "source": "jabrena/plinth",
+      "commit": "1981428ab0038e024b31fd0a99389983bbd0e54c",
+      "sourceType": "github",
+      "skillPath": "skills/704-technologies-sql/SKILL.md",
+      "computedHash": "c4f4421e11135cabbecfff23fd1d2eda2b14df4ab9e2f11b505389d6ff4e9eba"
+    }
+  }
+}

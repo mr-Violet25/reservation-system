@@ -1,0 +1,19 @@
+# Build output
+target/
+
+# Local credentials (commit db.properties.example instead)
+src/main/resources/db.properties
+
+# Runtime logs
+logs/
+
+# Local toolchain downloaded for this machine
+.tools/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
