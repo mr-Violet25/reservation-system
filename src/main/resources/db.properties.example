@@ -1,0 +1,15 @@
+# Copy this file to db.properties (same directory) and fill in real values.
+# db.properties is git-ignored: never commit credentials.
+#
+# The MySQL account should own only the sergis_resort database and hold the
+# minimum rights it needs (SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX,
+# REFERENCES). Do not use root.
+
+db.url=jdbc:mysql://localhost:3306/sergis_resort?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Manila&characterEncoding=utf8
+db.username=sergis_app
+db.password=change-me
+
+# HikariCP pool tuning (optional; these are the defaults used by Database)
+db.pool.maximumPoolSize=5
+db.pool.minimumIdle=1
+db.pool.connectionTimeoutMs=10000

@@ -1,0 +1,24 @@
+# Database migrations
+
+Numbered scripts, applied in ascending order, exactly once each, against the target
+MySQL 8 server. Never edit a script that has already been applied — add the next
+number instead (`V2__...`).
+
+| Order | Script | Purpose |
+|---|---|---|
+| 1 | `V1__schema.sql` | Creates the `sergis_resort` database, all tables, settings and sample rooms |
+
+## Applying
+
+```bash
+mysql -u sergis_app -p < sql/V1__schema.sql
+```
+
+`V1__schema.sql` creates the database itself, so run it without selecting one first.
+
+## Notes
+
+- The sample rooms are placeholder data; the client supplies the real list later.
+- Demo/seed data belongs in a separate script (Phase 7), never in a schema migration.
+- The application's MySQL account should own only `sergis_resort` and hold the minimum
+  rights it needs (see the project README), never `root`.
