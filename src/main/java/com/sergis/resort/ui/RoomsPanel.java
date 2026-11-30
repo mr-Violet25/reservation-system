@@ -19,7 +19,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 /** Room list. Managers and Admins can add, edit and deactivate rooms. */
-public final class RoomsPanel extends JPanel {
+public final class RoomsPanel extends JPanel implements Refreshable {
 
     private final Services services;
     private final User actor;
@@ -94,12 +94,20 @@ public final class RoomsPanel extends JPanel {
         refresh();
     }
 
+    @Override
+    public void onShown() {
+        refresh();
+    }
+
     private void refresh() {
         Async.run(this, () -> services.rooms().list(actor), rooms -> {
             model.setRows(rooms);
             long active = rooms.stream().filter(Room::active).count();
             countLabel.setText(rooms.size() + (rooms.size() == 1 ? " room" : " rooms")
                     + "  ·  " + active + " active");
+            if (!rooms.isEmpty() && table.getSelectedRow() < 0) {
+                table.setRowSelectionInterval(0, 0);
+            }
             updateButtons();
         });
     }

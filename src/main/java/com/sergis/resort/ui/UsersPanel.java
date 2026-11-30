@@ -17,7 +17,7 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 
 /** Staff accounts: add, edit role, reset password, activate or deactivate. */
-public final class UsersPanel extends JPanel {
+public final class UsersPanel extends JPanel implements Refreshable {
 
     private final Services services;
     private final User actor;
@@ -89,12 +89,20 @@ public final class UsersPanel extends JPanel {
         return panel;
     }
 
+    @Override
+    public void onShown() {
+        refresh();
+    }
+
     private void refresh() {
         Async.run(this, () -> services.users().list(actor), users -> {
             model.setRows(users);
             long active = users.stream().filter(User::active).count();
             countLabel.setText(users.size() + (users.size() == 1 ? " account" : " accounts")
                     + "  ·  " + active + " active");
+            if (!users.isEmpty() && table.getSelectedRow() < 0) {
+                table.setRowSelectionInterval(0, 0);
+            }
         });
     }
 

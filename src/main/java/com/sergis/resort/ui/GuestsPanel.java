@@ -22,7 +22,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
 /** Guest list with search, add and edit. */
-public final class GuestsPanel extends JPanel {
+public final class GuestsPanel extends JPanel implements Refreshable {
 
     private final Services services;
     private final User actor;
@@ -164,12 +164,20 @@ public final class GuestsPanel extends JPanel {
         });
     }
 
+    @Override
+    public void onShown() {
+        refresh();
+    }
+
     private void refresh() {
         Async.run(this, () -> services.guests().search(actor, searchField.getText()),
                 guests -> {
                     model.setRows(guests);
                     countLabel.setText(guests.isEmpty() ? "No guests found"
                             : guests.size() + (guests.size() == 1 ? " guest" : " guests"));
+                    if (!guests.isEmpty() && table.getSelectedRow() < 0) {
+                        table.setRowSelectionInterval(0, 0);
+                    }
                     updateButtons();
                 });
     }

@@ -18,7 +18,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 
 /** Read-only audit trail, newest first, filtered and paged so the whole table is never loaded. */
-public final class AuditPanel extends JPanel {
+public final class AuditPanel extends JPanel implements Refreshable {
 
     private static final int PAGE_SIZE = 50;
 
@@ -135,6 +135,11 @@ public final class AuditPanel extends JPanel {
         add(Ui.card(Ui.tableScroll(table)), BorderLayout.CENTER);
         add(pager, BorderLayout.SOUTH);
 
+        load();
+    }
+
+    @Override
+    public void onShown() {
         load();
     }
 

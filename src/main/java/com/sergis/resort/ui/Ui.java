@@ -34,13 +34,15 @@ public final class Ui {
     private Ui() {
     }
 
-    /** {@code ₱1,234.50}. */
+    /** {@code ₱1,234.50}, or {@code -₱1,234.50} for a refund so the sign reads first. */
     public static String money(BigDecimal amount) {
-        BigDecimal value = amount == null ? BigDecimal.ZERO : amount;
+        BigDecimal value = (amount == null ? BigDecimal.ZERO : amount)
+                .setScale(2, RoundingMode.HALF_UP);
         NumberFormat format = NumberFormat.getNumberInstance(Locale.US);
         format.setMinimumFractionDigits(2);
         format.setMaximumFractionDigits(2);
-        return "₱" + format.format(value.setScale(2, RoundingMode.HALF_UP));
+        String sign = value.signum() < 0 ? "-" : "";
+        return sign + "₱" + format.format(value.abs());
     }
 
     /** Parses user input, tolerating the peso sign, spaces and thousands separators. */

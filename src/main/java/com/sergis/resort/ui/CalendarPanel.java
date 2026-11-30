@@ -32,7 +32,7 @@ import java.util.List;
  * Two weeks of rooms by day. Booked cells are coloured by status and open that reservation;
  * an empty cell offers a new booking for that room and date.
  */
-public final class CalendarPanel extends JPanel {
+public final class CalendarPanel extends JPanel implements Refreshable {
 
     private static final int DAYS = 14;
     private static final Color CONFIRMED = new Color(0xDCE8F6);
@@ -162,6 +162,11 @@ public final class CalendarPanel extends JPanel {
         return label;
     }
 
+    @Override
+    public void onShown() {
+        load();
+    }
+
     private void load() {
         LocalDate from = start;
         LocalDate to = start.plusDays(DAYS);
@@ -181,10 +186,10 @@ public final class CalendarPanel extends JPanel {
                 : data.rooms().size() + " rooms"));
 
         for (int column = 0; column < model.getColumnCount(); column++) {
-            table.getColumnModel().getColumn(column).setPreferredWidth(72);
+            table.getColumnModel().getColumn(column).setPreferredWidth(68);
         }
         JList<String> rowHeader = new JList<>(model.roomNames().toArray(new String[0]));
-        rowHeader.setFixedCellWidth(150);
+        rowHeader.setFixedCellWidth(130);
         rowHeader.setFixedCellHeight(table.getRowHeight());
         rowHeader.setBackground(table.getBackground());
         rowHeader.setFont(table.getFont());

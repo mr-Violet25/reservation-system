@@ -25,7 +25,7 @@ import java.time.format.DateTimeFormatter;
  * The default screen for the front desk: today's arrivals and departures, who is in house,
  * and how many rooms are still free tonight.
  */
-public final class TodayPanel extends JPanel {
+public final class TodayPanel extends JPanel implements Refreshable {
 
     private final Services services;
     private final User actor;
@@ -131,6 +131,11 @@ public final class TodayPanel extends JPanel {
             }
             updateButtons();
         });
+    }
+
+    @Override
+    public void onShown() {
+        refresh();
     }
 
     /** Reloads arrivals, departures, in-house guests and tonight's availability. */

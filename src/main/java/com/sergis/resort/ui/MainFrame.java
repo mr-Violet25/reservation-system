@@ -66,6 +66,11 @@ public final class MainFrame extends JFrame {
         if (user.role().has(Permission.VIEW_AUDIT_LOG)) {
             tabs.addTab("Audit log", new AuditPanel(services, user));
         }
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedComponent() instanceof Refreshable refreshable) {
+                refreshable.onShown();
+            }
+        });
 
         setLayout(new BorderLayout());
         add(header, BorderLayout.NORTH);

@@ -30,7 +30,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /** Occupancy, revenue and reservation counts for a date range, plus CSV export. */
-public final class ReportsPanel extends JPanel {
+public final class ReportsPanel extends JPanel implements Refreshable {
 
     private final Services services;
     private final User actor;
@@ -55,7 +55,8 @@ public final class ReportsPanel extends JPanel {
         toPicker = datePicker();
         LocalDate today = LocalDate.now();
         fromPicker.setDate(today.minusDays(29));
-        toPicker.setDate(today.plusDays(1));
+        // rangeEnd() adds the inclusive day back, so the picker shows the real last day.
+        toPicker.setDate(today);
 
         JPanel body = new JPanel(new BorderLayout(0, 14));
         body.setOpaque(false);
@@ -132,6 +133,11 @@ public final class ReportsPanel extends JPanel {
     private LocalDate rangeEnd() {
         LocalDate to = toPicker.getDate();
         return to == null ? null : to.plusDays(1);
+    }
+
+    @Override
+    public void onShown() {
+        generate();
     }
 
     private void generate() {

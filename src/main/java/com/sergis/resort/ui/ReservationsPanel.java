@@ -31,7 +31,7 @@ import java.time.LocalDate;
  * Reservations tab: search and filters on top, the table below, and the actions the plan
  * allows for the selected row. Every action re-checks the rules in the service layer.
  */
-public final class ReservationsPanel extends JPanel {
+public final class ReservationsPanel extends JPanel implements Refreshable {
 
     private final Services services;
     private final User actor;
@@ -51,7 +51,7 @@ public final class ReservationsPanel extends JPanel {
     private final JButton refreshButton = new JButton("Refresh");
     private final PaymentsTableModel historyModel = new PaymentsTableModel();
     private final JTable historyTable = new JTable(historyModel);
-    private final JLabel historyTitle = Ui.sectionLabel("Payments");
+    private final JLabel historyTitle = Ui.sectionLabel("Payments  ·  select a reservation");
     private final JLabel resultLabel = Ui.pageSubtitle("Loading reservations…");
 
     public ReservationsPanel(Services services, User actor) {
@@ -152,8 +152,8 @@ public final class ReservationsPanel extends JPanel {
 
         javax.swing.JSplitPane split = new javax.swing.JSplitPane(
                 javax.swing.JSplitPane.VERTICAL_SPLIT, tableCard, historyCard);
-        split.setResizeWeight(0.7);
-        split.setDividerLocation(360);
+        split.setResizeWeight(0.55);
+        split.setDividerLocation(240);
         split.setBorder(BorderFactory.createEmptyBorder());
         split.setOpaque(false);
         return split;
@@ -162,13 +162,18 @@ public final class ReservationsPanel extends JPanel {
     private void loadHistory(ReservationListItem item) {
         if (item == null) {
             historyModel.clear();
-            historyTitle.setText("PAYMENTS");
+            historyTitle.setText("PAYMENTS  ·  SELECT A RESERVATION");
             return;
         }
         historyTitle.setText(("Payments for reservation #" + item.id() + " · " + item.guestName())
                 .toUpperCase(java.util.Locale.ROOT));
-        Async.run(historyTable, () -> services.payments().history(actor, item.id()),
-                historyModel::setRows);
+        Async.run(historyTable, () -> services.payments().history(actor, item.id()), rows -> {
+            historyModel.setRows(rows);
+            if (rows.isEmpty()) {
+                historyTitle.setText(("Payments for reservation #" + item.id()
+                        + "  ·  none recorded yet").toUpperCase(java.util.Locale.ROOT));
+            }
+        });
     }
 
     private void addPayment() {
@@ -247,6 +252,11 @@ public final class ReservationsPanel extends JPanel {
         toolbar.add(javax.swing.Box.createVerticalStrut(10));
         toolbar.add(buttons);
         return toolbar;
+    }
+
+    @Override
+    public void onShown() {
+        refresh();
     }
 
     /** Reloads the table with the current filters. */
