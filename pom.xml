@@ -17,6 +17,8 @@
 
     <mysql.version>9.1.0</mysql.version>
     <hikari.version>5.1.0</hikari.version>
+    <!-- Must match the slf4j-api version HikariCP pulls in -->
+    <slf4j.version>1.7.36</slf4j.version>
     <bcrypt.version>0.10.2</bcrypt.version>
     <flatlaf.version>3.5.4</flatlaf.version>
     <lgooddatepicker.version>11.2.1</lgooddatepicker.version>
@@ -36,6 +38,13 @@
       <groupId>com.zaxxer</groupId>
       <artifactId>HikariCP</artifactId>
       <version>${hikari.version}</version>
+    </dependency>
+
+    <!-- Routes SLF4J (used by HikariCP) into java.util.logging so pool warnings reach logs/ -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-jdk14</artifactId>
+      <version>${slf4j.version}</version>
     </dependency>
 
     <!-- Password hashing, cost 12 -->
