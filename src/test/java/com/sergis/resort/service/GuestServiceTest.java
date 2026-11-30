@@ -78,6 +78,7 @@ class GuestServiceTest {
         User inactive = new User(9, "old", "Old", Role.FRONT_DESK, false, LocalDateTime.now(), null);
         assertThrows(AccessDeniedException.class,
                 () -> service.create(inactive, "Maria Santos", null, null, null));
-        assertTrue(true);
+        assertThrows(AccessDeniedException.class, () -> service.search(inactive, "Maria"));
+        assertTrue(guests.search("", 10).isEmpty());
     }
 }

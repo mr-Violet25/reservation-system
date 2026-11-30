@@ -9,10 +9,12 @@ import com.sergis.resort.service.AuditService;
 import com.sergis.resort.service.BookingException;
 import com.sergis.resort.service.ReservationService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -29,14 +31,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Proves the booking transaction against a real MySQL/MariaDB server: two front-desk
  * machines booking the same room and dates at the same instant, exactly one wins.
  *
- * <p>Run with {@code ./mvnw test -Dintegration=true -Dtest=DoubleBookingIntegrationTest}
- * against the database configured in {@code db.properties}. Rows it creates are removed in
- * {@link #cleanUp()}.
+ * <p>Opt-in, so a normal {@code mvn test} never needs a database:
+ * {@code ./mvnw test -Dintegration=true -Dtest=DoubleBookingIntegrationTest}.
+ * When the developer database is unreachable the test skips with a message instead of
+ * failing, and every row it creates is removed afterwards.
  */
 @EnabledIfSystemProperty(named = "integration", matches = "true")
 class DoubleBookingIntegrationTest {
 
     private static final String TEST_USER = "it_double_booking";
+    private static final String TEST_GUEST = "IT Double Booking";
 
     private Database database;
     private JdbcGuestRepository guests;
@@ -51,7 +55,21 @@ class DoubleBookingIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        database = new Database();
+        try {
+            database = new Database();
+            // Fails fast when the server or the V1 schema is missing.
+            room = new JdbcRoomRepository(database).findActive().get(0);
+        } catch (RuntimeException e) {
+            if (database != null) {
+                database.close();
+            }
+            Assumptions.assumeTrue(false,
+                    "Developer database is not available (" + e.getMessage() + "); skipping");
+            return;
+        }
+
+        removeTestRows();
+
         guests = new JdbcGuestRepository(database);
         users = new JdbcUserRepository(database);
         reservations = new JdbcReservationRepository(database);
@@ -62,10 +80,9 @@ class DoubleBookingIntegrationTest {
                 payments, new JdbcSettingsRepository(database), audit,
                 new JdbcTransactionRunner(database), Clock.systemDefaultZone());
 
-        room = new JdbcRoomRepository(database).findActive().get(0);
-        int userId = users.insert(TEST_USER, "Integration Test", "unused-hash", Role.ADMIN);
-        actor = users.findById(userId).orElseThrow();
-        guest = guests.findById(guests.insert("IT Double Booking", null, null, null)).orElseThrow();
+        actor = users.findById(users.insert(TEST_USER, "Integration Test", "unused-hash", Role.ADMIN))
+                .orElseThrow();
+        guest = guests.findById(guests.insert(TEST_GUEST, null, null, null)).orElseThrow();
         // Far enough away that real demo data is untouched.
         checkIn = LocalDate.now().plusDays(200);
         checkOut = checkIn.plusDays(2);
@@ -76,32 +93,11 @@ class DoubleBookingIntegrationTest {
         if (database == null) {
             return;
         }
-        database.withConnection(connection -> {
-            try (PreparedStatement payments = connection.prepareStatement(
-                    "DELETE FROM payments WHERE reservation_id IN "
-                            + "(SELECT id FROM reservations WHERE guest_id = ?)");
-                 PreparedStatement reservations = connection.prepareStatement(
-                         "DELETE FROM reservations WHERE guest_id = ?");
-                 PreparedStatement audit = connection.prepareStatement(
-                         "DELETE FROM audit_log WHERE username = ?");
-                 PreparedStatement guestDelete = connection.prepareStatement(
-                         "DELETE FROM guests WHERE id = ?");
-                 PreparedStatement userDelete = connection.prepareStatement(
-                         "DELETE FROM users WHERE username = ?")) {
-                payments.setInt(1, guest.id());
-                payments.executeUpdate();
-                reservations.setInt(1, guest.id());
-                reservations.executeUpdate();
-                audit.setString(1, TEST_USER);
-                audit.executeUpdate();
-                guestDelete.setInt(1, guest.id());
-                guestDelete.executeUpdate();
-                userDelete.setString(1, TEST_USER);
-                userDelete.executeUpdate();
-            }
-            return null;
-        });
-        database.close();
+        try {
+            removeTestRows();
+        } finally {
+            database.close();
+        }
     }
 
     @Test
@@ -135,8 +131,8 @@ class DoubleBookingIntegrationTest {
 
     @Test
     void repeatedTransactionsDoNotExhaustThePool() throws Exception {
-        // A pool of 3 would die by the fourth booking if a transaction forgot to return its
-        // connection, which is exactly the bug this guards against.
+        // A pool of three would die by the fourth booking if a transaction forgot to return
+        // its connection, which is exactly the bug this guards against.
         for (int i = 0; i < 8; i++) {
             LocalDate start = checkIn.plusDays(i * 5L);
             service.create(actor, guest.id(), room.id(), start, start.plusDays(2), 2, null, null, null);
@@ -155,5 +151,29 @@ class DoubleBookingIntegrationTest {
                 }
             }
         });
+    }
+
+    /** Deletes anything a previous run left behind, so a crashed run cannot break the next one. */
+    private void removeTestRows() {
+        database.withConnection(connection -> {
+            execute(connection, "DELETE FROM payments WHERE reservation_id IN "
+                    + "(SELECT id FROM reservations WHERE guest_id IN "
+                    + "(SELECT id FROM guests WHERE full_name = ?))", TEST_GUEST);
+            execute(connection, "DELETE FROM reservations WHERE guest_id IN "
+                    + "(SELECT id FROM guests WHERE full_name = ?)", TEST_GUEST);
+            execute(connection, "DELETE FROM audit_log WHERE username = ?", TEST_USER);
+            execute(connection, "DELETE FROM guests WHERE full_name = ?", TEST_GUEST);
+            execute(connection, "DELETE FROM users WHERE username = ?", TEST_USER);
+            return null;
+        });
+    }
+
+    private static void execute(Connection connection, String sql, String parameter) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, parameter);
+            statement.executeUpdate();
+        } catch (java.sql.SQLException e) {
+            throw new DataAccessException("Could not clean up integration test data", e);
+        }
     }
 }
