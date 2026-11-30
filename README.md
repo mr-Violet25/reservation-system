@@ -70,6 +70,25 @@ java -jar target/sergis-resort.jar
 Windows: `mvnw.cmd exec:java`, `mvnw.cmd package`. The JAR embeds `db.properties` at
 build time, so rebuild after changing it.
 
+#### Windows: no `java` on PATH?
+
+If PowerShell says `The term 'java' is not recognized` or Maven reports
+`The JAVA_HOME environment variable is not defined correctly`, Maven and the JDK are not
+on PATH. Two ways to start the app anyway:
+
+- Double-click **`run.bat`** (or run `run.bat` in a terminal). It locates a JDK 17 under
+  `C:\Program Files\Eclipse Adoptium`, `\Java` or `\Microsoft`, then launches the JAR.
+- Or point the current terminal at your JDK for this session:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+java -jar target/sergis-resort.jar
+```
+
+To make it permanent, set `JAVA_HOME` as a user environment variable and add
+`%JAVA_HOME%\bin` to `Path`, then reopen the terminal.
+
 ### First run
 
 With an empty `users` table the app opens **first-run setup** and asks for the first
