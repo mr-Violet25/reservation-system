@@ -30,6 +30,9 @@ public final class MainFrame extends JFrame {
     private final User user;
     private Runnable logoutAction = () -> {
     };
+    private ReservationsPanel reservationsPanel;
+    private ChatPanel chatPanel;
+    private OnlinePoller poller;
 
     public MainFrame(Services services, User user) {
         super("Sergi's Beach Resort and Hotel");
@@ -46,7 +49,12 @@ public final class MainFrame extends JFrame {
             tabs.addTab("Today", new TodayPanel(services, user));
         }
         if (user.role().has(Permission.VIEW_RESERVATIONS)) {
-            tabs.addTab("Reservations", new ReservationsPanel(services, user));
+            reservationsPanel = new ReservationsPanel(services, user);
+            tabs.addTab("Reservations", reservationsPanel);
+        }
+        if (user.role().has(Permission.VIEW_RESERVATIONS)) {
+            chatPanel = new ChatPanel(services, user);
+            tabs.addTab("Chat", chatPanel);
         }
         if (user.role().has(Permission.VIEW_CALENDAR)) {
             tabs.addTab("Calendar", new CalendarPanel(services, user));
@@ -71,6 +79,15 @@ public final class MainFrame extends JFrame {
                 refreshable.onShown();
             }
         });
+
+        // Background poller: watches shared MySQL for new online reservations and waiting
+        // chat conversations, then nudges the relevant panels to refresh.
+        if (reservationsPanel != null || chatPanel != null) {
+            poller = new OnlinePoller(services, user,
+                    () -> SwingUtilities.invokeLater(reservationsPanel::refresh),
+                    () -> SwingUtilities.invokeLater(chatPanel::refresh));
+            poller.start();
+        }
 
         setLayout(new BorderLayout());
         add(header, BorderLayout.NORTH);

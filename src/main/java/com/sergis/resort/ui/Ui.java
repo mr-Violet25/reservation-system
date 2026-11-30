@@ -58,6 +58,11 @@ public final class Ui {
         return value == null ? "" : DATE_FORMAT.format(value);
     }
 
+    public static String dateTime(java.time.LocalDateTime value) {
+        return value == null ? ""
+                : value.format(DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm"));
+    }
+
     public static void showError(Component parent, Throwable error) {
         Throwable cause = unwrap(error);
         if (cause instanceof BookingException || cause instanceof AccessDeniedException) {

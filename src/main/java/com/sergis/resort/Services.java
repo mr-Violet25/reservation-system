@@ -2,6 +2,7 @@ package com.sergis.resort;
 
 import com.sergis.resort.repo.Database;
 import com.sergis.resort.repo.JdbcAuditRepository;
+import com.sergis.resort.repo.JdbcChatRepository;
 import com.sergis.resort.repo.JdbcGuestRepository;
 import com.sergis.resort.repo.JdbcPaymentRepository;
 import com.sergis.resort.repo.JdbcReservationRepository;
@@ -10,6 +11,8 @@ import com.sergis.resort.repo.JdbcSettingsRepository;
 import com.sergis.resort.repo.JdbcTransactionRunner;
 import com.sergis.resort.repo.JdbcUserRepository;
 import com.sergis.resort.security.PasswordHasher;
+import com.sergis.resort.service.ChatRepository;
+import com.sergis.resort.service.ChatService;
 import com.sergis.resort.service.AuditService;
 import com.sergis.resort.service.AuthService;
 import com.sergis.resort.service.GuestRepository;
@@ -38,7 +41,9 @@ public record Services(
         ReservationService reservations,
         PaymentService payments,
         ReportService reports,
-        AuditService audit) {
+        AuditService audit,
+        ChatRepository chatRepository,
+        ChatService chat) {
 
     public static Services wire(Database database, Clock clock) {
         UserRepository userRepository = new JdbcUserRepository(database);
@@ -51,6 +56,8 @@ public record Services(
 
         AuditService audit = new AuditService(new JdbcAuditRepository(database));
         PasswordHasher hasher = new PasswordHasher();
+        ChatRepository chatRepository = new JdbcChatRepository(database);
+        ChatService chat = new ChatService(chatRepository);
 
         return new Services(
                 database,
@@ -62,6 +69,8 @@ public record Services(
                         paymentRepository, settingsRepository, audit, transactions, clock),
                 new PaymentService(reservationRepository, paymentRepository, audit, transactions),
                 new ReportService(roomRepository, reservationRepository),
-                audit);
+                audit,
+                chatRepository,
+                chat);
     }
 }

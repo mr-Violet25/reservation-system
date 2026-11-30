@@ -138,7 +138,17 @@ PORT=3000
 ```
 
 The portal shares the same `sergis_resort` database as the desktop app. New online
-reservations appear in the desktop app after it polls (every 30–60 seconds by default).
+reservations appear in the desktop app's Reservations table (marked "Online" in the Source
+column) and new chat conversations appear in the Chat tab, both polled every 30 seconds.
+
+### Chat tab
+
+Every role that can view reservations (Front Desk, Manager, Admin) sees a **Chat** tab. It
+lists conversations guests started through the portal's chat widget. Conversations the AI
+could not answer are flagged "Waiting for staff" — select one, read the message history, and
+send a reply. Replies are written to the same MySQL database and appear to the guest
+instantly.
+
 
 ### First run
 

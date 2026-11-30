@@ -17,7 +17,8 @@ public record ReservationListItem(
         int numGuests,
         BigDecimal total,
         BigDecimal paid,
-        ReservationStatus status) {
+        ReservationStatus status,
+        String bookingSource) {
 
     public long nights() {
         return ChronoUnit.DAYS.between(checkIn, checkOut);

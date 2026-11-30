@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -287,6 +288,13 @@ public final class ReservationService {
                 reservations.departuresOn(today),
                 reservations.inHouse(),
                 availableTonight);
+    }
+
+    /** Online reservations created after {@code since}, newest first. */
+    public List<ReservationListItem> onlineSince(User actor, java.time.LocalDateTime since)
+            throws AccessDeniedException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        return reservations.onlineSince(since);
     }
 
     /**

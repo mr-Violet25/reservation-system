@@ -123,7 +123,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.numGuests(),
                         reservation.total(),
                         BigDecimal.ZERO,
-                        reservation.status())));
+                        reservation.status(),
+                        "FRONT_DESK")));
         return rows;
     }
 
@@ -152,6 +153,11 @@ final class InMemoryReservationRepository implements ReservationRepository {
         return listItems(reservation -> reservation.status() == ReservationStatus.CHECKED_IN);
     }
 
+    @Override
+    public List<ReservationListItem> onlineSince(LocalDateTime since) {
+        return List.of();
+    }
+
     private List<ReservationListItem> listItems(
             java.util.function.Predicate<Reservation> filter) {
         List<ReservationListItem> rows = new ArrayList<>();
@@ -166,7 +172,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.numGuests(),
                         reservation.total(),
                         BigDecimal.ZERO,
-                        reservation.status())));
+                        reservation.status(),
+                        "FRONT_DESK")));
         return rows;
     }
 

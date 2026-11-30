@@ -11,7 +11,7 @@ public final class ReservationsTableModel extends AbstractTableModel {
 
     private static final String[] COLUMNS = {
             "#", "Guest", "Room", "Check-in", "Check-out", "Nights",
-            "Guests", "Total", "Paid", "Balance", "Payment", "Status"
+            "Guests", "Total", "Paid", "Balance", "Payment", "Status", "Source"
     };
 
     private List<ReservationListItem> rows = new ArrayList<>();
@@ -61,7 +61,7 @@ public final class ReservationsTableModel extends AbstractTableModel {
             case 1 -> row.guestName();
             case 2 -> row.roomName();
             case 3 -> Ui.date(row.checkIn());
-            case 4 -> Ui.date(row.checkOut());
+            case 4 -> row.checkOut();
             case 5 -> row.nights();
             case 6 -> row.numGuests();
             case 7 -> row.total();
@@ -69,7 +69,12 @@ public final class ReservationsTableModel extends AbstractTableModel {
             case 9 -> row.balance();
             case 10 -> row.paymentStatus().name();
             case 11 -> row.status().name();
+            case 12 -> sourceLabel(row.bookingSource());
             default -> "";
         };
+    }
+
+    private static String sourceLabel(String bookingSource) {
+        return "ONLINE".equalsIgnoreCase(bookingSource) ? "Online" : "";
     }
 }

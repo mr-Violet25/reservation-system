@@ -64,6 +64,9 @@ public interface ReservationRepository {
     /** Everyone currently in house, by check-out date. */
     List<ReservationListItem> inHouse();
 
+    /** Online reservations created after {@code since}, newest first, for the poller. */
+    List<ReservationListItem> onlineSince(java.time.LocalDateTime since);
+
     List<ReservationExportRow> exportRows(LocalDate from, LocalDate to);
 
     int occupiedRoomNights(LocalDate from, LocalDate to);

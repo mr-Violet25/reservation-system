@@ -31,7 +31,7 @@ public final class JdbcReservationRepository implements ReservationRepository {
     private static final String BLOCKING = "status IN ('CONFIRMED','CHECKED_IN')";
     private static final String LIST_SELECT = "SELECT res.id, g.full_name AS guest_name, "
             + "r.name AS room_name, res.check_in, res.check_out, res.num_guests, res.total, "
-            + "res.status, COALESCE(p.paid, 0) AS paid FROM reservations res "
+            + "res.status, COALESCE(p.paid, 0) AS paid, res.booking_source FROM reservations res "
             + "JOIN guests g ON g.id = res.guest_id "
             + "JOIN rooms r ON r.id = res.room_id "
             + "LEFT JOIN (SELECT reservation_id, SUM(amount) AS paid FROM payments "
@@ -227,6 +227,14 @@ public final class JdbcReservationRepository implements ReservationRepository {
                 + " ORDER BY res.check_out, r.name", List.of());
     }
 
+    @Override
+    public List<ReservationListItem> onlineSince(java.time.LocalDateTime since) {
+        return queryList(LIST_SELECT + " WHERE res.booking_source = 'ONLINE'"
+                + " AND res.created_at > ? "
+                + " ORDER BY res.created_at DESC, res.id DESC",
+                List.of(java.sql.Timestamp.valueOf(since)));
+    }
+
     private List<ReservationListItem> queryList(String sql, List<Object> parameters) {
         List<ReservationListItem> result = new ArrayList<>();
         database.withConnection(connection -> {
@@ -245,7 +253,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                                 rs.getInt("num_guests"),
                                 rs.getBigDecimal("total"),
                                 rs.getBigDecimal("paid"),
-                                ReservationStatus.valueOf(rs.getString("status"))));
+                                ReservationStatus.valueOf(rs.getString("status")),
+                                rs.getString("booking_source")));
                     }
                 }
                 return null;
