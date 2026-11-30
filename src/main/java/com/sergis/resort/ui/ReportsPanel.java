@@ -48,8 +48,8 @@ public final class ReportsPanel extends JPanel {
     public ReportsPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
-        setLayout(new BorderLayout(0, 10));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
         fromPicker = datePicker();
         toPicker = datePicker();
@@ -57,9 +57,8 @@ public final class ReportsPanel extends JPanel {
         fromPicker.setDate(today.minusDays(29));
         toPicker.setDate(today.plusDays(1));
 
-        add(buildToolbar(), BorderLayout.NORTH);
-
-        JPanel body = new JPanel(new BorderLayout(0, 10));
+        JPanel body = new JPanel(new BorderLayout(0, 14));
+        body.setOpaque(false);
         body.add(buildStats(), BorderLayout.NORTH);
 
         JTable revenueTable = new JTable(revenueModel);
@@ -72,10 +71,37 @@ public final class ReportsPanel extends JPanel {
         revenueTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         statusTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
 
-        JPanel tables = new JPanel(new GridLayout(1, 2, 12, 0));
-        tables.add(titled("Revenue by room type", revenueTable));
-        tables.add(titled("Reservations by status", statusTable));
+        JPanel tables = new JPanel(new GridLayout(1, 2, 14, 0));
+        tables.setOpaque(false);
+        tables.add(Ui.card(Ui.sectionLabel("Revenue by room type"), Ui.tableScroll(revenueTable)));
+        tables.add(Ui.card(Ui.sectionLabel("Reservations by status"), Ui.tableScroll(statusTable)));
         body.add(tables, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        Ui.primary(generateButton);
+        actions.add(exportButton);
+        actions.add(generateButton);
+
+        JPanel headerText = new JPanel();
+        headerText.setLayout(new javax.swing.BoxLayout(headerText, javax.swing.BoxLayout.Y_AXIS));
+        headerText.setOpaque(false);
+        headerText.add(Ui.pageTitle("Reports"));
+        headerText.add(javax.swing.Box.createVerticalStrut(3));
+        headerText.add(Ui.pageSubtitle("Occupancy, revenue and bookings for a chosen range"));
+
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        header.add(headerText, BorderLayout.WEST);
+        header.add(actions, BorderLayout.EAST);
+
+        JPanel top = new JPanel();
+        top.setLayout(new javax.swing.BoxLayout(top, javax.swing.BoxLayout.Y_AXIS));
+        top.setOpaque(false);
+        top.add(header);
+        top.add(javax.swing.Box.createVerticalStrut(14));
+        top.add(Ui.card(buildToolbar()));
+        add(top, BorderLayout.NORTH);
         add(body, BorderLayout.CENTER);
 
         generateButton.addActionListener(e -> generate());
@@ -84,40 +110,22 @@ public final class ReportsPanel extends JPanel {
     }
 
     private JPanel buildToolbar() {
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        bar.setOpaque(false);
         bar.add(new JLabel("From"));
         bar.add(fromPicker);
         bar.add(new JLabel("To"));
         bar.add(toPicker);
-        bar.add(generateButton);
-        bar.add(exportButton);
         return bar;
     }
 
     private JPanel buildStats() {
-        JPanel stats = new JPanel(new GridLayout(1, 3, 12, 0));
-        stats.add(statCard("Occupancy", occupancyValue));
-        stats.add(statCard("Cancellations", cancellationsValue));
-        stats.add(statCard("Reservations", reservationsValue));
+        JPanel stats = new JPanel(new GridLayout(1, 3, 14, 0));
+        stats.setOpaque(false);
+        stats.add(Ui.statCard("Occupancy", occupancyValue));
+        stats.add(Ui.statCard("Cancellations", cancellationsValue));
+        stats.add(Ui.statCard("Reservations", reservationsValue));
         return stats;
-    }
-
-    private JPanel statCard(String title, JLabel value) {
-        JPanel card = new JPanel(new BorderLayout(0, 4));
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder(title),
-                BorderFactory.createEmptyBorder(4, 10, 8, 10)));
-        value.setFont(value.getFont().deriveFont(Font.BOLD, value.getFont().getSize2D() + 8f));
-        card.add(value, BorderLayout.CENTER);
-        card.setPreferredSize(new Dimension(200, 84));
-        return card;
-    }
-
-    private JPanel titled(String title, JTable table) {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBorder(BorderFactory.createTitledBorder(title));
-        panel.add(new JScrollPane(table), BorderLayout.CENTER);
-        return panel;
     }
 
     /** The service treats the end as exclusive, so the picked end day is included in full. */

@@ -40,7 +40,9 @@ public final class FirstRunSetupDialog extends JDialog {
         this.auth = auth;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 
+        getContentPane().setBackground(Theme.SURFACE);
         JPanel form = new JPanel(new GridBagLayout());
+        form.setOpaque(false);
         form.setBorder(BorderFactory.createEmptyBorder(18, 24, 10, 24));
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.anchor = GridBagConstraints.WEST;
@@ -50,13 +52,14 @@ public final class FirstRunSetupDialog extends JDialog {
         constraints.gridwidth = 2;
 
         JLabel title = new JLabel("Create the first administrator");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 4f));
+        title.setFont(Theme.font(Font.BOLD, 20));
+        title.setForeground(Theme.TEXT);
         form.add(title, constraints);
 
         constraints.gridy = 1;
         JLabel hint = new JLabel("<html>No accounts exist yet. This account gets every permission,<br>"
                 + "so use a real password you will remember.</html>");
-        hint.setForeground(SystemColor.textInactiveText);
+        hint.setForeground(Theme.MUTED);
         form.add(hint, constraints);
 
         constraints.gridwidth = 1;
@@ -66,6 +69,7 @@ public final class FirstRunSetupDialog extends JDialog {
         addRow(form, constraints, 5, "Confirm password", confirmField);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.setOpaque(false);
         JButton cancelButton = new JButton("Quit");
         cancelButton.addActionListener(e -> dispose());
         createButton.addActionListener(e -> create());

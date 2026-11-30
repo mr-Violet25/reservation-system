@@ -7,6 +7,7 @@ import com.sergis.resort.model.User;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -24,15 +25,16 @@ public final class RoomsPanel extends JPanel {
     private final User actor;
     private final RoomsTableModel model = new RoomsTableModel();
     private final JTable table = new JTable(model);
-    private final JButton addButton = new JButton("Add room");
+    private final JButton addButton = Ui.primary("Add room");
     private final JButton editButton = new JButton("Edit room");
     private final JButton toggleButton = new JButton("Deactivate");
+    private final JLabel countLabel = Ui.pageSubtitle("Loading rooms…");
 
     public RoomsPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
-        setLayout(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -42,24 +44,41 @@ public final class RoomsPanel extends JPanel {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
         table.getColumnModel().getColumn(3).setCellRenderer(Ui.moneyRenderer());
+        for (int column : new int[] {0, 1, 4}) {
+            table.getColumnModel().getColumn(column).setCellRenderer(Ui.paddedTextRenderer());
+        }
 
         boolean canManage = actor.role().has(Permission.MANAGE_ROOMS);
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         addButton.setVisible(canManage);
         editButton.setVisible(canManage);
         toggleButton.setVisible(canManage);
         addButton.addActionListener(e -> addRoom());
         editButton.addActionListener(e -> editRoom());
         toggleButton.addActionListener(e -> toggleActive());
-        toolbar.add(addButton);
-        toolbar.add(editButton);
-        toolbar.add(toggleButton);
         JButton refreshButton = new JButton("Refresh");
         refreshButton.addActionListener(e -> refresh());
-        toolbar.add(refreshButton);
 
-        add(toolbar, BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(toggleButton);
+        actions.add(editButton);
+        actions.add(refreshButton);
+        actions.add(addButton);
+
+        JPanel text = new JPanel();
+        text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
+        text.setOpaque(false);
+        text.add(Ui.pageTitle("Rooms & cottages"));
+        text.add(javax.swing.Box.createVerticalStrut(3));
+        text.add(countLabel);
+
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        header.add(text, BorderLayout.WEST);
+        header.add(actions, BorderLayout.EAST);
+
+        add(header, BorderLayout.NORTH);
+        add(Ui.card(Ui.tableScroll(table)), BorderLayout.CENTER);
 
         table.getSelectionModel().addListSelectionListener(e -> updateButtons());
         table.addMouseListener(new MouseAdapter() {
@@ -78,6 +97,9 @@ public final class RoomsPanel extends JPanel {
     private void refresh() {
         Async.run(this, () -> services.rooms().list(actor), rooms -> {
             model.setRows(rooms);
+            long active = rooms.stream().filter(Room::active).count();
+            countLabel.setText(rooms.size() + (rooms.size() == 1 ? " room" : " rooms")
+                    + "  ·  " + active + " active");
             updateButtons();
         });
     }

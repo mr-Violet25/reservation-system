@@ -65,24 +65,31 @@ public final class PaymentDialog extends JDialog {
         addRow(form, constraints, 1, "Room", new JLabel(reservation.roomName()));
 
         JPanel summary = new JPanel(new GridBagLayout());
+        summary.setOpaque(false);
         GridBagConstraints summaryConstraints = new GridBagConstraints();
         summaryConstraints.anchor = GridBagConstraints.WEST;
-        summaryConstraints.insets = new Insets(0, 0, 2, 16);
+        summaryConstraints.insets = new Insets(0, 0, 2, 6);
         summaryConstraints.gridy = 0;
         summaryConstraints.gridx = 0;
-        summary.add(new JLabel("Total"), summaryConstraints);
+        summary.add(summaryCaption("Total"), summaryConstraints);
         summaryConstraints.gridx = 1;
+        summaryConstraints.insets = new Insets(0, 0, 2, 22);
         summary.add(totalValue, summaryConstraints);
+        summaryConstraints.insets = new Insets(0, 0, 2, 6);
         summaryConstraints.gridx = 2;
-        summary.add(new JLabel("Paid"), summaryConstraints);
+        summary.add(summaryCaption("Paid"), summaryConstraints);
         summaryConstraints.gridx = 3;
+        summaryConstraints.insets = new Insets(0, 0, 2, 22);
         summary.add(paidValue, summaryConstraints);
+        summaryConstraints.insets = new Insets(0, 0, 2, 6);
         summaryConstraints.gridx = 4;
-        summary.add(new JLabel("Balance"), summaryConstraints);
+        summary.add(summaryCaption("Balance"), summaryConstraints);
         summaryConstraints.gridx = 5;
+        summaryConstraints.insets = new Insets(0, 0, 2, 0);
         summary.add(balanceValue, summaryConstraints);
         for (JLabel label : new JLabel[] {totalValue, paidValue, balanceValue}) {
-            label.setFont(label.getFont().deriveFont(Font.BOLD));
+            label.setFont(Theme.font(Font.BOLD, 13));
+            label.setForeground(Theme.TEXT);
         }
         addRow(form, constraints, 2, "Money", summary);
 
@@ -100,14 +107,24 @@ public final class PaymentDialog extends JDialog {
         addRow(form, constraints, 6, "Note", noteField);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.setOpaque(false);
         JButton cancelButton = new JButton("Cancel");
         cancelButton.addActionListener(e -> dispose());
         saveButton.addActionListener(e -> save());
         buttons.add(cancelButton);
         buttons.add(saveButton);
 
+        form.setOpaque(false);
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        getContentPane().setBackground(Theme.SURFACE);
+        top.add(Ui.dialogHeader("Record payment",
+                "Reservation #" + reservation.id() + "  ·  " + reservation.guestName()),
+                BorderLayout.NORTH);
+        top.add(form, BorderLayout.CENTER);
+
         setLayout(new BorderLayout());
-        add(form, BorderLayout.CENTER);
+        add(top, BorderLayout.CENTER);
         add(buttons, BorderLayout.SOUTH);
         getRootPane().setDefaultButton(saveButton);
         pack();
@@ -162,6 +179,13 @@ public final class PaymentDialog extends JDialog {
     private void handleFailure(Throwable error) {
         Ui.showError(this, error);
         loadSummary();
+    }
+
+    private static JLabel summaryCaption(String text) {
+        JLabel label = new JLabel(text.toUpperCase(java.util.Locale.ROOT));
+        label.setFont(Theme.font(Font.BOLD, 10));
+        label.setForeground(Theme.MUTED);
+        return label;
     }
 
     private static void addRow(JPanel form, GridBagConstraints constraints, int row,

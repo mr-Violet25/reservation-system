@@ -65,6 +65,7 @@ public final class GuestDialog extends JDialog {
         form.add(new JScrollPane(notesArea), constraints);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.setOpaque(false);
         JButton cancelButton = new JButton("Cancel");
         cancelButton.addActionListener(e -> dispose());
         saveButton.addActionListener(e -> save());
@@ -74,9 +75,18 @@ public final class GuestDialog extends JDialog {
         JLabel hint = new JLabel("Fields marked * are required.");
         hint.setFont(hint.getFont().deriveFont(Font.PLAIN, hint.getFont().getSize2D() - 1f));
 
+        form.setOpaque(false);
+        getContentPane().setBackground(Theme.SURFACE);
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        top.add(Ui.dialogHeader(existing == null ? "New guest" : "Edit guest",
+                "Contact details and notes for this guest"), BorderLayout.NORTH);
+        top.add(form, BorderLayout.CENTER);
+
         setLayout(new BorderLayout());
-        add(form, BorderLayout.CENTER);
+        add(top, BorderLayout.CENTER);
         JPanel south = new JPanel(new BorderLayout());
+        south.setOpaque(false);
         south.setBorder(BorderFactory.createEmptyBorder(0, 20, 12, 20));
         south.add(hint, BorderLayout.WEST);
         south.add(buttons, BorderLayout.EAST);

@@ -41,20 +41,23 @@ public final class AuditPanel extends JPanel {
     public AuditPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
-        setLayout(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
         fromPicker = datePicker();
         toPicker = datePicker();
 
-        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        filters.setOpaque(false);
         filters.add(new JLabel("From"));
         filters.add(fromPicker);
         filters.add(new JLabel("To"));
         filters.add(toPicker);
         filters.add(new JLabel("User"));
+        Ui.placeholder(userField, "username");
         filters.add(userField);
         filters.add(new JLabel("Action"));
+        Ui.placeholder(actionField, "e.g. PAYMENT");
         filters.add(actionField);
         JButton searchButton = new JButton("Search");
         searchButton.addActionListener(e -> {
@@ -90,7 +93,8 @@ public final class AuditPanel extends JPanel {
         }
         table.getColumnModel().getColumn(4).setCellRenderer(Ui.paddedTextRenderer());
 
-        JPanel pager = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        JPanel pager = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        pager.setOpaque(false);
         prevButton.addActionListener(e -> {
             if (pageIndex > 0) {
                 pageIndex--;
@@ -107,8 +111,28 @@ public final class AuditPanel extends JPanel {
         pager.add(nextButton);
         pager.add(pageLabel);
 
-        add(filters, BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        JPanel headerText = new JPanel();
+        headerText.setLayout(new javax.swing.BoxLayout(headerText, javax.swing.BoxLayout.Y_AXIS));
+        headerText.setOpaque(false);
+        headerText.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        headerText.add(Ui.pageTitle("Audit log"));
+        headerText.add(javax.swing.Box.createVerticalStrut(3));
+        headerText.add(Ui.pageSubtitle("Every change, newest first"));
+
+        JPanel top = new JPanel();
+        top.setLayout(new javax.swing.BoxLayout(top, javax.swing.BoxLayout.Y_AXIS));
+        top.setOpaque(false);
+        top.add(headerText);
+        top.add(javax.swing.Box.createVerticalStrut(14));
+        JPanel filterCard = Ui.card(filters);
+        filterCard.setAlignmentX(java.awt.Component.LEFT_ALIGNMENT);
+        filterCard.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE,
+                filterCard.getPreferredSize().height));
+        top.add(filterCard);
+        top.add(javax.swing.Box.createVerticalStrut(12));
+
+        add(top, BorderLayout.NORTH);
+        add(Ui.card(Ui.tableScroll(table)), BorderLayout.CENTER);
         add(pager, BorderLayout.SOUTH);
 
         load();

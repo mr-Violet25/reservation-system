@@ -27,12 +27,14 @@ public final class UsersPanel extends JPanel {
     private final JButton editButton = new JButton("Edit");
     private final JButton resetButton = new JButton("Reset password");
     private final JButton activeButton = new JButton("Deactivate");
+    private final JButton addButton = Ui.primary("Add user");
+    private final JLabel countLabel = Ui.pageSubtitle("Loading staff accounts…");
 
     public UsersPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
-        setLayout(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
         Ui.styleTable(table);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
@@ -42,23 +44,35 @@ public final class UsersPanel extends JPanel {
         }
         table.getSelectionModel().addListSelectionListener(e -> updateButtons());
 
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
-        JButton addButton = new JButton("Add user");
         addButton.addActionListener(e -> addUser());
         editButton.addActionListener(e -> editUser());
         resetButton.addActionListener(e -> resetPassword());
         activeButton.addActionListener(e -> toggleActive());
         JButton refreshButton = new JButton("Refresh");
         refreshButton.addActionListener(e -> refresh());
-        toolbar.add(addButton);
-        toolbar.add(editButton);
-        toolbar.add(resetButton);
-        toolbar.add(activeButton);
-        toolbar.add(Box.createHorizontalStrut(10));
-        toolbar.add(refreshButton);
 
-        add(toolbar, BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(refreshButton);
+        actions.add(activeButton);
+        actions.add(resetButton);
+        actions.add(editButton);
+        actions.add(addButton);
+
+        JPanel text = new JPanel();
+        text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
+        text.setOpaque(false);
+        text.add(Ui.pageTitle("Staff accounts"));
+        text.add(javax.swing.Box.createVerticalStrut(3));
+        text.add(countLabel);
+
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        header.add(text, BorderLayout.WEST);
+        header.add(actions, BorderLayout.EAST);
+
+        add(header, BorderLayout.NORTH);
+        add(Ui.card(Ui.tableScroll(table)), BorderLayout.CENTER);
         add(hint(), BorderLayout.SOUTH);
 
         updateButtons();
@@ -76,7 +90,12 @@ public final class UsersPanel extends JPanel {
     }
 
     private void refresh() {
-        Async.run(this, () -> services.users().list(actor), model::setRows);
+        Async.run(this, () -> services.users().list(actor), users -> {
+            model.setRows(users);
+            long active = users.stream().filter(User::active).count();
+            countLabel.setText(users.size() + (users.size() == 1 ? " account" : " accounts")
+                    + "  ·  " + active + " active");
+        });
     }
 
     private void addUser() {

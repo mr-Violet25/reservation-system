@@ -51,8 +51,8 @@ public final class ReservationsPanel extends JPanel {
     private final JButton refreshButton = new JButton("Refresh");
     private final PaymentsTableModel historyModel = new PaymentsTableModel();
     private final JTable historyTable = new JTable(historyModel);
-    private final JLabel historyTitle = new JLabel("Payments");
-    private final JLabel resultLabel = new JLabel(" ");
+    private final JLabel historyTitle = Ui.sectionLabel("Payments");
+    private final JLabel resultLabel = Ui.pageSubtitle("Loading reservations…");
 
     public ReservationsPanel(Services services, User actor) {
         this.services = services;
@@ -61,18 +61,28 @@ public final class ReservationsPanel extends JPanel {
         fromPicker = filterDatePicker();
         toPicker = filterDatePicker();
 
-        setLayout(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 12));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
-        add(buildToolbar(), BorderLayout.NORTH);
+        JPanel top = new JPanel();
+        top.setLayout(new javax.swing.BoxLayout(top, javax.swing.BoxLayout.Y_AXIS));
+        top.setOpaque(false);
+        top.add(buildHeader());
+        top.add(javax.swing.Box.createVerticalStrut(14));
+        top.add(buildToolbar());
+        add(top, BorderLayout.NORTH);
         add(buildContent(), BorderLayout.CENTER);
 
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {50, 150, 130, 105, 105, 60, 60, 105, 100, 105, 85, 105};
+        int[] widths = {48, 140, 118, 100, 100, 80, 80, 100, 95, 105, 100, 110};
         for (int column = 0; column < widths.length; column++) {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
+        }
+        // Keep the short headers from being elided on a narrow window.
+        for (int column : new int[] {5, 6}) {
+            table.getColumnModel().getColumn(column).setMinWidth(74);
         }
         for (int column : new int[] {7, 8, 9}) {
             table.getColumnModel().getColumn(column).setCellRenderer(Ui.moneyRenderer());
@@ -107,9 +117,28 @@ public final class ReservationsPanel extends JPanel {
         refresh();
     }
 
-    private javax.swing.JSplitPane buildContent() {
-        JScrollPane tableScroll = new JScrollPane(table);
+    private JPanel buildHeader() {
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        newButton.setText("New reservation");
+        Ui.primary(newButton);
+        actions.add(refreshButton);
+        actions.add(newButton);
 
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        JPanel text = new JPanel();
+        text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
+        text.setOpaque(false);
+        text.add(Ui.pageTitle("Reservations"));
+        text.add(javax.swing.Box.createVerticalStrut(3));
+        text.add(resultLabel);
+        header.add(text, BorderLayout.WEST);
+        header.add(actions, BorderLayout.EAST);
+        return header;
+    }
+
+    private javax.swing.JSplitPane buildContent() {
         Ui.styleTable(historyTable);
         historyTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         int[] widths = {140, 110, 110, 160, 260};
@@ -118,25 +147,26 @@ public final class ReservationsPanel extends JPanel {
         }
         historyTable.getColumnModel().getColumn(1).setCellRenderer(Ui.moneyRenderer());
 
-        JPanel historyPanel = new JPanel(new BorderLayout(0, 4));
-        historyPanel.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
-        historyPanel.add(historyTitle, BorderLayout.NORTH);
-        historyPanel.add(new JScrollPane(historyTable), BorderLayout.CENTER);
+        JPanel tableCard = Ui.card(Ui.tableScroll(table));
+        JPanel historyCard = Ui.card(historyTitle, Ui.tableScroll(historyTable));
 
         javax.swing.JSplitPane split = new javax.swing.JSplitPane(
-                javax.swing.JSplitPane.VERTICAL_SPLIT, tableScroll, historyPanel);
-        split.setResizeWeight(0.72);
-        split.setDividerLocation(380);
+                javax.swing.JSplitPane.VERTICAL_SPLIT, tableCard, historyCard);
+        split.setResizeWeight(0.7);
+        split.setDividerLocation(360);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setOpaque(false);
         return split;
     }
 
     private void loadHistory(ReservationListItem item) {
         if (item == null) {
             historyModel.clear();
-            historyTitle.setText("Payments");
+            historyTitle.setText("PAYMENTS");
             return;
         }
-        historyTitle.setText("Payments for reservation #" + item.id() + " · " + item.guestName());
+        historyTitle.setText(("Payments for reservation #" + item.id() + " · " + item.guestName())
+                .toUpperCase(java.util.Locale.ROOT));
         Async.run(historyTable, () -> services.payments().history(actor, item.id()),
                 historyModel::setRows);
     }
@@ -153,15 +183,14 @@ public final class ReservationsPanel extends JPanel {
     }
 
     private JPanel buildToolbar() {
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        buttons.add(newButton);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        buttons.setOpaque(false);
         buttons.add(editButton);
         buttons.add(checkInButton);
         buttons.add(checkOutButton);
-        buttons.add(cancelButton);
         buttons.add(paymentButton);
-        buttons.add(refreshButton);
-        buttons.add(resultLabel);
+        cancelButton.setForeground(Theme.DANGER);
+        buttons.add(cancelButton);
 
         statusCombo.addItem("All statuses");
         for (ReservationStatus status : ReservationStatus.values()) {
@@ -170,13 +199,16 @@ public final class ReservationsPanel extends JPanel {
         statusCombo.addActionListener(e -> refresh());
 
         JPanel filters = new JPanel(new GridBagLayout());
+        filters.setOpaque(false);
         GridBagConstraints constraints = new GridBagConstraints();
-        constraints.insets = new Insets(6, 0, 0, 8);
+        constraints.insets = new Insets(0, 0, 0, 8);
         constraints.anchor = GridBagConstraints.WEST;
 
         constraints.gridx = 0;
         filters.add(new JLabel("Search"), constraints);
         constraints.gridx = 1;
+        searchField.setPreferredSize(new Dimension(200, 30));
+        Ui.placeholder(searchField, "Guest, room or #id");
         filters.add(searchField, constraints);
         constraints.gridx = 2;
         filters.add(statusCombo, constraints);
@@ -206,10 +238,14 @@ public final class ReservationsPanel extends JPanel {
         constraints.weightx = 1;
         filters.add(new JLabel(""), constraints);
 
+        JPanel filterCard = Ui.card(filters);
+
         JPanel toolbar = new JPanel();
-        toolbar.setLayout(new BorderLayout());
-        toolbar.add(buttons, BorderLayout.NORTH);
-        toolbar.add(filters, BorderLayout.SOUTH);
+        toolbar.setLayout(new javax.swing.BoxLayout(toolbar, javax.swing.BoxLayout.Y_AXIS));
+        toolbar.setOpaque(false);
+        toolbar.add(filterCard);
+        toolbar.add(javax.swing.Box.createVerticalStrut(10));
+        toolbar.add(buttons);
         return toolbar;
     }
 

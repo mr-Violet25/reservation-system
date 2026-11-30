@@ -13,7 +13,7 @@ import java.util.Map;
 /** Rooms down the side, days across the top, guest names in booked cells. */
 public final class CalendarTableModel extends AbstractTableModel {
 
-    private static final DateTimeFormatter HEADER = DateTimeFormatter.ofPattern("EEE d");
+    private static final DateTimeFormatter WEEKDAY = DateTimeFormatter.ofPattern("EEE");
 
     private List<Room> rooms = List.of();
     private LocalDate start = LocalDate.now();
@@ -72,7 +72,10 @@ public final class CalendarTableModel extends AbstractTableModel {
 
     @Override
     public String getColumnName(int column) {
-        return HEADER.format(dateAt(column));
+        LocalDate date = dateAt(column);
+        return "<html><div style='text-align:center;'><span style='font-size:9px;'>"
+                + WEEKDAY.format(date) + "</span><br><b>" + date.getDayOfMonth()
+                + "</b></div></html>";
     }
 
     @Override

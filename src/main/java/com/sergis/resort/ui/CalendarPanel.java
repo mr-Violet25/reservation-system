@@ -51,22 +51,26 @@ public final class CalendarPanel extends JPanel {
     public CalendarPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
-        setLayout(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
         jumpPicker = datePicker();
         jumpPicker.setDate(LocalDate.now());
 
+        rangeLabel.setFont(Theme.font(Font.PLAIN, 13));
+        rangeLabel.setForeground(Theme.MUTED);
+
         add(buildHeader(), BorderLayout.NORTH);
 
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        table.setRowHeight(30);
+        table.setRowHeight(34);
+        table.getTableHeader().setPreferredSize(new Dimension(0, 48));
         table.setShowGrid(false);
         table.setCellSelectionEnabled(false);
         table.setRowSelectionAllowed(false);
         table.setColumnSelectionAllowed(false);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setDefaultRenderer(Object.class, new CalendarCellRenderer(model));
+        table.setDefaultRenderer(Object.class, new CalendarCellRenderer(model, table));
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
@@ -81,15 +85,14 @@ public final class CalendarPanel extends JPanel {
             }
         });
 
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        add(Ui.card(Ui.tableScroll(table)), BorderLayout.CENTER);
 
-        rangeLabel.setFont(rangeLabel.getFont().deriveFont(Font.BOLD));
         load();
     }
 
     private JPanel buildHeader() {
-        JPanel header = new JPanel(new BorderLayout());
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        controls.setOpaque(false);
         JButton previous = new JButton("‹ 14 days");
         previous.addActionListener(e -> {
             start = start.minusDays(DAYS);
@@ -111,8 +114,6 @@ public final class CalendarPanel extends JPanel {
         controls.add(previous);
         controls.add(next);
         controls.add(today);
-        controls.add(new JLabel("Jump to"));
-        controls.add(jumpPicker);
         JButton go = new JButton("Go");
         go.addActionListener(e -> {
             if (jumpPicker.getDate() != null) {
@@ -120,11 +121,45 @@ public final class CalendarPanel extends JPanel {
                 load();
             }
         });
-        controls.add(go);
 
-        header.add(controls, BorderLayout.WEST);
-        header.add(rangeLabel, BorderLayout.EAST);
-        return header;
+        JPanel jump = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        jump.setOpaque(false);
+        jump.add(new JLabel("Jump to"));
+        jump.add(jumpPicker);
+        jump.add(go);
+        jump.add(javax.swing.Box.createHorizontalStrut(14));
+        jump.add(legend("Confirmed", CONFIRMED));
+        jump.add(legend("Checked in", CHECKED_IN));
+
+        JPanel headerText = new JPanel();
+        headerText.setLayout(new javax.swing.BoxLayout(headerText, javax.swing.BoxLayout.Y_AXIS));
+        headerText.setOpaque(false);
+        headerText.add(Ui.pageTitle("Calendar"));
+        headerText.add(javax.swing.Box.createVerticalStrut(3));
+        headerText.add(rangeLabel);
+
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        header.add(headerText, BorderLayout.WEST);
+        header.add(controls, BorderLayout.EAST);
+
+        JPanel top = new JPanel();
+        top.setLayout(new javax.swing.BoxLayout(top, javax.swing.BoxLayout.Y_AXIS));
+        top.setOpaque(false);
+        top.add(header);
+        top.add(javax.swing.Box.createVerticalStrut(14));
+        top.add(Ui.card(jump));
+        return top;
+    }
+
+    private static JLabel legend(String text, java.awt.Color colour) {
+        JLabel label = new JLabel("  " + text + "  ");
+        label.setOpaque(true);
+        label.setBackground(colour);
+        label.setFont(Theme.font(Font.PLAIN, 11));
+        label.setForeground(Theme.TEXT);
+        label.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+        return label;
     }
 
     private void load() {
@@ -146,7 +181,7 @@ public final class CalendarPanel extends JPanel {
                 : data.rooms().size() + " rooms"));
 
         for (int column = 0; column < model.getColumnCount(); column++) {
-            table.getColumnModel().getColumn(column).setPreferredWidth(84);
+            table.getColumnModel().getColumn(column).setPreferredWidth(72);
         }
         JList<String> rowHeader = new JList<>(model.roomNames().toArray(new String[0]));
         rowHeader.setFixedCellWidth(150);
@@ -190,23 +225,31 @@ public final class CalendarPanel extends JPanel {
     private static final class CalendarCellRenderer implements TableCellRenderer {
 
         private final CalendarTableModel model;
+        private final JTable table;
         private final JLabel label = new JLabel();
 
-        private CalendarCellRenderer(CalendarTableModel model) {
+        private CalendarCellRenderer(CalendarTableModel model, JTable table) {
             this.model = model;
+            this.table = table;
             label.setOpaque(true);
-            label.setFont(label.getFont().deriveFont(Font.PLAIN, label.getFont().getSize2D() - 1f));
-            label.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 1, GRID));
+            label.setFont(Theme.font(Font.PLAIN, 11));
+            label.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 1, GRID),
+                    BorderFactory.createEmptyBorder(0, 7, 0, 6)));
         }
 
         @Override
-        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+        public Component getTableCellRendererComponent(JTable source, Object value, boolean isSelected,
                                                        boolean hasFocus, int row, int column) {
             ReservationListItem reservation = model.getReservation(row, column);
             label.setText(value == null ? "" : value.toString());
             label.setToolTipText(null);
+            LocalDate date = model.dateAt(column);
+            boolean weekend = date.getDayOfWeek() == java.time.DayOfWeek.SATURDAY
+                    || date.getDayOfWeek() == java.time.DayOfWeek.SUNDAY;
             if (reservation == null) {
-                label.setBackground(Color.WHITE);
+                label.setBackground(date.equals(LocalDate.now()) ? new Color(0xEF, 0xF5, 0xF5)
+                        : (weekend ? Theme.WEEKEND : Color.WHITE));
                 label.setForeground(table.getForeground());
             } else {
                 label.setBackground(reservation.status() == ReservationStatus.CHECKED_IN

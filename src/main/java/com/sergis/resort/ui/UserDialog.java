@@ -87,14 +87,24 @@ public final class UserDialog extends JDialog {
         }
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.setOpaque(false);
         JButton cancelButton = new JButton("Cancel");
         cancelButton.addActionListener(e -> dispose());
         saveButton.addActionListener(e -> save());
         buttons.add(cancelButton);
         buttons.add(saveButton);
 
+        form.setOpaque(false);
+        getContentPane().setBackground(Theme.SURFACE);
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        top.add(Ui.dialogHeader(existing == null ? "Add staff account" : "Edit staff account",
+                existing == null ? "Create a login for a team member"
+                        : "@" + existing.username()), BorderLayout.NORTH);
+        top.add(form, BorderLayout.CENTER);
+
         setLayout(new BorderLayout());
-        add(form, BorderLayout.CENTER);
+        add(top, BorderLayout.CENTER);
         add(buttons, BorderLayout.SOUTH);
         getRootPane().setDefaultButton(saveButton);
         pack();

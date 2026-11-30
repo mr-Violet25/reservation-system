@@ -39,6 +39,9 @@ public final class MainFrame extends JFrame {
         JPanel header = buildHeader();
 
         JTabbedPane tabs = new JTabbedPane();
+        tabs.setFont(Theme.font(Font.PLAIN, 13));
+        tabs.setBorder(BorderFactory.createEmptyBorder(6, 10, 0, 10));
+        tabs.setBackground(Theme.SURFACE);
         if (user.role().has(Permission.VIEW_TODAY)) {
             tabs.addTab("Today", new TodayPanel(services, user));
         }
@@ -71,6 +74,9 @@ public final class MainFrame extends JFrame {
         setMinimumSize(new Dimension(1020, 660));
         setSize(1220, 780);
         setLocationRelativeTo(null);
+        // Start with focus on the tabs, not on the header's Change password button,
+        // which would otherwise show a focus ring as soon as the window opens.
+        SwingUtilities.invokeLater(tabs::requestFocusInWindow);
     }
 
     public void setLogoutAction(Runnable logoutAction) {
@@ -78,14 +84,57 @@ public final class MainFrame extends JFrame {
     }
 
     private JPanel buildHeader() {
-        JPanel header = new JPanel(new BorderLayout());
-        header.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setBackground(Theme.SURFACE);
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
+                BorderFactory.createEmptyBorder(12, 20, 12, 20)));
 
-        JLabel title = new JLabel("Sergi's Beach Resort and Hotel");
-        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 4f));
+        JLabel mark = new JLabel("S", JLabel.CENTER);
+        mark.setOpaque(true);
+        mark.setBackground(Theme.ACCENT);
+        mark.setForeground(java.awt.Color.WHITE);
+        mark.setFont(Theme.font(Font.BOLD, 18));
+        mark.setPreferredSize(new Dimension(38, 38));
+        mark.putClientProperty("JComponent.roundRect", true);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        JLabel who = new JLabel(user.fullName() + "  ·  " + user.role());
+        JPanel brandText = new JPanel();
+        brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
+        brandText.setOpaque(false);
+        JLabel name = new JLabel("Sergi's Beach Resort");
+        name.setFont(Theme.font(Font.BOLD, 17));
+        name.setForeground(Theme.TEXT);
+        JLabel tagline = new JLabel("Reservation system");
+        tagline.setFont(Theme.font(Font.PLAIN, 11));
+        tagline.setForeground(Theme.MUTED);
+        brandText.add(name);
+        brandText.add(Box.createVerticalStrut(2));
+        brandText.add(tagline);
+
+        JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        brand.setOpaque(false);
+        brand.add(mark);
+        brand.add(brandText);
+
+        JLabel who = new JLabel(user.fullName(), JLabel.RIGHT);
+        who.setFont(Theme.font(Font.BOLD, 13));
+        JLabel role = new JLabel(UserDialog.roleLabel(user.role()).toUpperCase(java.util.Locale.ROOT));
+        role.setFont(Theme.font(Font.BOLD, 10));
+        role.setForeground(Theme.ACCENT);
+        role.setOpaque(true);
+        role.setBackground(Theme.ACCENT_SOFT);
+        role.setBorder(BorderFactory.createEmptyBorder(2, 8, 2, 8));
+        role.putClientProperty("JComponent.roundRect", true);
+
+        JPanel identity = new JPanel();
+        identity.setLayout(new BoxLayout(identity, BoxLayout.Y_AXIS));
+        identity.setOpaque(false);
+        who.setAlignmentX(JLabel.RIGHT_ALIGNMENT);
+        role.setAlignmentX(JLabel.RIGHT_ALIGNMENT);
+        identity.add(who);
+        identity.add(Box.createVerticalStrut(3));
+        identity.add(role);
+
         JButton changePassword = new JButton("Change password");
         changePassword.addActionListener(e -> changePassword());
         JButton logout = new JButton("Log out");
@@ -94,12 +143,15 @@ public final class MainFrame extends JFrame {
                 logoutAction.run();
             }
         });
-        actions.add(who);
-        actions.add(Box.createHorizontalStrut(8));
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
+        actions.add(identity);
+        actions.add(Box.createHorizontalStrut(4));
         actions.add(changePassword);
         actions.add(logout);
 
-        header.add(title, BorderLayout.WEST);
+        header.add(brand, BorderLayout.WEST);
         header.add(actions, BorderLayout.EAST);
         return header;
     }

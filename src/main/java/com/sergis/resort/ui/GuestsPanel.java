@@ -29,8 +29,9 @@ public final class GuestsPanel extends JPanel {
     private final GuestsTableModel model = new GuestsTableModel();
     private final JTable table = new JTable(model);
     private final JTextField searchField = new JTextField(24);
-    private final JButton addButton = new JButton("Add guest");
+    private final JButton addButton = Ui.primary("Add guest");
     private final JButton editButton = new JButton("Edit guest");
+    private final JLabel countLabel = Ui.pageSubtitle("Loading guests…");
     private final GuestHistoryTableModel historyModel = new GuestHistoryTableModel();
     private final JTable historyTable = new JTable(historyModel);
     private final JLabel historyTitle = new JLabel("Reservations");
@@ -39,8 +40,8 @@ public final class GuestsPanel extends JPanel {
     public GuestsPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
-        setLayout(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
         Ui.styleTable(table);
         table.setAutoCreateRowSorter(false);
@@ -51,22 +52,47 @@ public final class GuestsPanel extends JPanel {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
 
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        toolbar.add(searchField);
-        JButton searchButton = new JButton("Search");
-        searchButton.addActionListener(e -> refresh());
-        toolbar.add(searchButton);
-
         boolean canManage = actor.role().has(Permission.MANAGE_GUESTS);
         addButton.setVisible(canManage);
         editButton.setVisible(canManage);
         addButton.addActionListener(e -> addGuest());
         editButton.addActionListener(e -> editGuest());
-        toolbar.add(addButton);
-        toolbar.add(editButton);
         editButton.setEnabled(false);
 
-        add(toolbar, BorderLayout.NORTH);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(editButton);
+        actions.add(addButton);
+
+        JPanel text = new JPanel();
+        text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
+        text.setOpaque(false);
+        text.add(Ui.pageTitle("Guests"));
+        text.add(javax.swing.Box.createVerticalStrut(3));
+        text.add(countLabel);
+
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        header.add(text, BorderLayout.WEST);
+        header.add(actions, BorderLayout.EAST);
+
+        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        toolbar.setOpaque(false);
+        searchField.setPreferredSize(new Dimension(280, 30));
+        Ui.placeholder(searchField, "Name, phone or email");
+        toolbar.add(searchField);
+        JButton searchButton = new JButton("Search");
+        searchButton.addActionListener(e -> refresh());
+        toolbar.add(searchButton);
+
+        JPanel top = new JPanel();
+        top.setLayout(new javax.swing.BoxLayout(top, javax.swing.BoxLayout.Y_AXIS));
+        top.setOpaque(false);
+        top.add(header);
+        top.add(javax.swing.Box.createVerticalStrut(14));
+        top.add(Ui.card(toolbar));
+
+        add(top, BorderLayout.NORTH);
         add(buildContent(), BorderLayout.CENTER);
 
         searchField.addActionListener(e -> refresh());
@@ -100,15 +126,17 @@ public final class GuestsPanel extends JPanel {
             historyTable.getColumnModel().getColumn(column).setCellRenderer(Ui.paddedTextRenderer());
         }
 
-        JPanel historyPanel = new JPanel(new BorderLayout(0, 4));
-        historyPanel.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
-        historyPanel.add(historyTitle, BorderLayout.NORTH);
-        historyPanel.add(new JScrollPane(historyTable), BorderLayout.CENTER);
+        historyTitle.setFont(Theme.font(java.awt.Font.BOLD, 11));
+        historyTitle.setForeground(Theme.MUTED);
 
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
-                new JScrollPane(table), historyPanel);
-        split.setResizeWeight(0.66);
-        split.setDividerLocation(380);
+        JPanel tableCard = Ui.card(Ui.tableScroll(table));
+        JPanel historyCard = Ui.card(historyTitle, Ui.tableScroll(historyTable));
+
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableCard, historyCard);
+        split.setResizeWeight(0.6);
+        split.setDividerLocation(300);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setOpaque(false);
         return split;
     }
 
@@ -140,6 +168,8 @@ public final class GuestsPanel extends JPanel {
         Async.run(this, () -> services.guests().search(actor, searchField.getText()),
                 guests -> {
                     model.setRows(guests);
+                    countLabel.setText(guests.isEmpty() ? "No guests found"
+                            : guests.size() + (guests.size() == 1 ? " guest" : " guests"));
                     updateButtons();
                 });
     }

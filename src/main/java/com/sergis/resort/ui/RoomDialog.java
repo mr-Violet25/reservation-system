@@ -60,15 +60,25 @@ public final class RoomDialog extends JDialog {
                 + "Existing reservations keep the price they were booked at.</html>");
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.setOpaque(false);
         JButton cancelButton = new JButton("Cancel");
         cancelButton.addActionListener(e -> dispose());
         saveButton.addActionListener(e -> save());
         buttons.add(cancelButton);
         buttons.add(saveButton);
 
+        form.setOpaque(false);
+        getContentPane().setBackground(Theme.SURFACE);
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        top.add(Ui.dialogHeader(existing == null ? "New room" : "Edit room",
+                "Rooms and cottages guests can book"), BorderLayout.NORTH);
+        top.add(form, BorderLayout.CENTER);
+
         setLayout(new BorderLayout());
-        add(form, BorderLayout.CENTER);
+        add(top, BorderLayout.CENTER);
         JPanel south = new JPanel(new BorderLayout());
+        south.setOpaque(false);
         south.setBorder(BorderFactory.createEmptyBorder(0, 20, 12, 20));
         south.add(hint, BorderLayout.WEST);
         south.add(buttons, BorderLayout.EAST);

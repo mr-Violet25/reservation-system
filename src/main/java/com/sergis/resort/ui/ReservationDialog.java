@@ -196,9 +196,15 @@ public final class ReservationDialog extends JDialog {
 
         JPanel summary = new JPanel();
         summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
+        summary.setBackground(Theme.SURFACE);
+        summary.putClientProperty("JComponent.roundRect", true);
         summary.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder("Summary"),
-                BorderFactory.createEmptyBorder(4, 8, 6, 8)));
+                BorderFactory.createLineBorder(Theme.BORDER),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        JLabel summaryHeading = Ui.sectionLabel("Summary");
+        summaryHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        summary.add(summaryHeading);
+        summary.add(Box.createVerticalStrut(6));
         summary.add(summaryRow("Nights", nightsValue));
         summary.add(summaryRow("Subtotal", subtotalValue));
         summary.add(summaryRow("Discount", discountValue));
@@ -208,8 +214,10 @@ public final class ReservationDialog extends JDialog {
         summary.add(summaryRow("Total", totalValue, totalLabel));
         summaryMessage.setForeground(SystemColor.textInactiveText);
         summary.add(summaryMessage);
+        summary.setPreferredSize(new Dimension(330, summary.getPreferredSize().height));
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        buttons.setOpaque(false);
         JButton cancelButton = new JButton("Cancel");
         cancelButton.addActionListener(e -> dispose());
         saveButton.addActionListener(e -> save());
@@ -218,12 +226,27 @@ public final class ReservationDialog extends JDialog {
         buttons.add(saveButton);
 
         JPanel south = new JPanel(new BorderLayout());
-        south.setBorder(BorderFactory.createEmptyBorder(6, 12, 12, 12));
-        south.add(summary, BorderLayout.CENTER);
+        south.setOpaque(false);
+        south.setBorder(BorderFactory.createEmptyBorder(6, 18, 14, 18));
+        south.add(summary, BorderLayout.EAST);
         south.add(buttons, BorderLayout.SOUTH);
 
+        JPanel top = new JPanel();
+        top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+        top.setOpaque(false);
+        top.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JPanel header = Ui.dialogHeader(existing == null ? "New reservation" : "Edit reservation",
+                existing == null ? "Hold a room for a guest"
+                        : "Reservation #" + existing.id() + "  ·  " + existing.guestName());
+        header.setAlignmentX(Component.LEFT_ALIGNMENT);
+        form.setOpaque(false);
+        form.setAlignmentX(Component.LEFT_ALIGNMENT);
+        top.add(header);
+        top.add(form);
+
+        getContentPane().setBackground(Theme.SURFACE);
         setLayout(new BorderLayout());
-        add(form, BorderLayout.NORTH);
+        add(top, BorderLayout.NORTH);
         add(south, BorderLayout.SOUTH);
         getRootPane().setDefaultButton(saveButton);
 
@@ -590,6 +613,8 @@ public final class ReservationDialog extends JDialog {
 
     private static JPanel summaryRow(String label, JLabel value, JLabel labelComponent) {
         JPanel row = new JPanel(new BorderLayout());
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
         row.add(labelComponent, BorderLayout.WEST);
         value.setHorizontalAlignment(JLabel.RIGHT);
         value.setPreferredSize(new Dimension(110, value.getPreferredSize().height));

@@ -30,6 +30,7 @@ public final class Main {
         Logging.install();
         SwingUtilities.invokeLater(() -> {
             installLookAndFeel();
+            com.sergis.resort.ui.Theme.install();
             Database database;
             try {
                 database = new Database();

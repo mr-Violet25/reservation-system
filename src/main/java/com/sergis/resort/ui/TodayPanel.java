@@ -8,18 +8,18 @@ import com.sergis.resort.service.ReservationListItem;
 import com.sergis.resort.service.TodaySnapshot;
 
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 /**
  * The default screen for the front desk: today's arrivals and departures, who is in house,
@@ -30,8 +30,11 @@ public final class TodayPanel extends JPanel {
     private final Services services;
     private final User actor;
 
-    private final JLabel dateLabel = new JLabel("Today");
+    private final JLabel dateLabel = Ui.pageSubtitle("Today");
     private final JLabel availabilityLabel = new JLabel("Rooms available tonight: -");
+    private final JLabel arrivalsTitle = Ui.sectionLabel("Arrivals today");
+    private final JLabel departuresTitle = Ui.sectionLabel("Departures today");
+    private final JLabel inHouseTitle = Ui.sectionLabel("In house");
 
     private final StayTableModel arrivalsModel = new StayTableModel();
     private final StayTableModel departuresModel = new StayTableModel();
@@ -42,45 +45,52 @@ public final class TodayPanel extends JPanel {
 
     private final JButton checkInButton = new JButton("Check in");
     private final JButton checkOutButton = new JButton("Check out");
-    private final JButton paymentButton = new JButton("Add payment");
-
-    private final JPanel arrivalsSection;
-    private final JPanel departuresSection;
-    private final JPanel inHouseSection;
+    private final JButton paymentButton = Ui.primary("Add payment");
+    private final JButton refreshButton = new JButton("Refresh");
 
     public TodayPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
-        setLayout(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+        setLayout(new BorderLayout(0, 16));
+        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
-        dateLabel.setFont(dateLabel.getFont().deriveFont(Font.BOLD,
-                dateLabel.getFont().getSize2D() + 4f));
-        availabilityLabel.setFont(availabilityLabel.getFont().deriveFont(Font.BOLD));
+        availabilityLabel.setFont(Theme.font(Font.BOLD, 12));
+        availabilityLabel.setForeground(Theme.ACCENT);
+        availabilityLabel.setOpaque(true);
+        availabilityLabel.setBackground(Theme.ACCENT_SOFT);
+        availabilityLabel.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        availabilityLabel.putClientProperty("JComponent.roundRect", true);
 
-        JPanel heading = new JPanel(new BorderLayout());
-        heading.add(dateLabel, BorderLayout.WEST);
-        heading.add(availabilityLabel, BorderLayout.EAST);
-        add(heading, BorderLayout.NORTH);
+        JPanel text = new JPanel();
+        text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
+        text.setOpaque(false);
+        text.add(Ui.pageTitle("Today"));
+        text.add(javax.swing.Box.createVerticalStrut(3));
+        text.add(dateLabel);
 
-        JPanel sections = new JPanel();
-        sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
-        arrivalsSection = section("Arrivals today", arrivalsTable);
-        departuresSection = section("Departures today", departuresTable);
-        inHouseSection = section("In house", inHouseTable);
-        sections.add(arrivalsSection);
-        sections.add(departuresSection);
-        sections.add(inHouseSection);
-        add(sections, BorderLayout.CENTER);
-
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        JButton refreshButton = new JButton("Refresh");
-        refreshButton.addActionListener(e -> refresh());
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.setOpaque(false);
+        actions.add(availabilityLabel);
+        actions.add(javax.swing.Box.createHorizontalStrut(6));
         actions.add(refreshButton);
         actions.add(checkInButton);
         actions.add(checkOutButton);
         actions.add(paymentButton);
-        add(actions, BorderLayout.SOUTH);
+
+        JPanel header = new JPanel(new BorderLayout(16, 0));
+        header.setOpaque(false);
+        header.add(text, BorderLayout.WEST);
+        header.add(actions, BorderLayout.EAST);
+        add(header, BorderLayout.NORTH);
+
+        JPanel sections = new JPanel(new GridLayout(3, 1, 0, 12));
+        sections.setOpaque(false);
+        sections.add(Ui.card(arrivalsTitle, Ui.tableScroll(arrivalsTable)));
+        sections.add(Ui.card(departuresTitle, Ui.tableScroll(departuresTable)));
+        sections.add(Ui.card(inHouseTitle, Ui.tableScroll(inHouseTable)));
+        add(sections, BorderLayout.CENTER);
+
+        refreshButton.addActionListener(e -> refresh());
 
         prepareTable(arrivalsTable);
         prepareTable(departuresTable);
@@ -92,16 +102,6 @@ public final class TodayPanel extends JPanel {
 
         updateButtons();
         refresh();
-    }
-
-    private JPanel section(String title, JTable table) {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setBorder(BorderFactory.createTitledBorder(title));
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.setPreferredSize(new Dimension(900, 150));
-        panel.add(scroll, BorderLayout.CENTER);
-        panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 190));
-        return panel;
     }
 
     private void prepareTable(JTable table) {
@@ -139,23 +139,23 @@ public final class TodayPanel extends JPanel {
     }
 
     private void render(TodaySnapshot snapshot) {
-        dateLabel.setText("Today · " + Ui.date(snapshot.date()));
+        dateLabel.setText(snapshot.date().format(
+                DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy")));
         arrivalsModel.setRows(snapshot.arrivals());
         departuresModel.setRows(snapshot.departures());
         inHouseModel.setRows(snapshot.inHouse());
-        setSectionTitle(arrivalsSection, "Arrivals today", snapshot.arrivals().size());
-        setSectionTitle(departuresSection, "Departures today", snapshot.departures().size());
-        setSectionTitle(inHouseSection, "In house", snapshot.inHouse().size());
-        availabilityLabel.setText("Rooms available tonight: " + snapshot.roomsAvailableTonight());
+        setSectionTitle(arrivalsTitle, "Arrivals today", snapshot.arrivals().size());
+        setSectionTitle(departuresTitle, "Departures today", snapshot.departures().size());
+        setSectionTitle(inHouseTitle, "In house", snapshot.inHouse().size());
+        availabilityLabel.setText(snapshot.roomsAvailableTonight()
+                + (snapshot.roomsAvailableTonight() == 1 ? " room free tonight" : " rooms free tonight"));
         updateButtons();
     }
 
     /** "Arrivals today · none" reads better than an empty table with no explanation. */
-    private static void setSectionTitle(JPanel section, String title, int count) {
-        if (section.getBorder() instanceof javax.swing.border.TitledBorder border) {
-            border.setTitle(title + (count == 0 ? "  ·  none" : "  ·  " + count));
-            section.repaint();
-        }
+    private static void setSectionTitle(JLabel label, String title, int count) {
+        label.setText((title + (count == 0 ? "  ·  none" : "  ·  " + count))
+                .toUpperCase(java.util.Locale.ROOT));
     }
 
     private ReservationListItem selected() {
