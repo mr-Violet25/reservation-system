@@ -1,8 +1,14 @@
 # Sergi's Beach Resort and Hotel — Reservation System
 
-A desktop reservation system for a small beach resort: rooms and cottages, guests,
-bookings, deposits and payments, check-in/check-out, a fourteen-day calendar, reports
-and an audit trail. Java 17 + Swing, MySQL 8, one runnable JAR.
+A reservation system for a small beach resort with two parts:
+
+1. **Desktop app (Java 17 + Swing)** — front-desk operations: rooms, guests, bookings,
+   deposits and payments, check-in/check-out, a fourteen-day calendar, reports, and an
+   audit trail. Runs locally with MySQL 8, packaged as one runnable JAR.
+2. **Online reservation portal (Node.js + Socket.io)** — a public web page where guests
+   can book rooms online, plus a real-time chat widget (AI-first with human escalation).
+   Online bookings and chat messages appear in the desktop app. Shares the same MySQL
+   database; everything runs on localhost, no cloud services.
 
 ## Requirements
 
@@ -11,6 +17,13 @@ and an audit trail. Java 17 + Swing, MySQL 8, one runnable JAR.
 | Java | 17 (Temurin 17 tested) | `java -version` must report 17 or newer |
 | MySQL | 8.0 | XAMPP's MariaDB 10.11 also works; the schema is unchanged |
 | Maven | not required | use the bundled wrapper (`mvnw` / `mvnw.cmd`) |
+| Node.js | 18+ | For the online reservation portal (`node -v`) |
+
+## Architecture
+
+- **Desktop app:** Java 17 + Swing + MySQL 8 (JDBC/HikariCP). One runnable JAR. Handles all front-desk operations and business rules.
+- **Online portal:** Node.js / Express + Socket.io. Shares the same `sergis_resort` MySQL database — no sync, no Firebase, no cloud services. Everything runs on localhost.
+- **Data flow:** Guests book online → Node writes reservation (source `ONLINE`) to MySQL → desktop app polls for new online reservations and displays them in its tables. Chat messages go through Socket.io, stored in MySQL, with AI replying first and human escalation when needed.
 
 ## 1. Create the database and the application account
 
@@ -102,6 +115,28 @@ recreate it on another PC, right-click `start-resort.bat` → *Show more options
 
 The script looks for MySQL under `%XAMPP%\mysql\bin`, `C:\xampp`, `D:\xampp` and
 `C:\Program Files\xampp`; adjust the `MYSQLD` lines if your XAMPP lives elsewhere.
+
+### Online portal setup (Node.js)
+
+The portal lives in a sibling `portal/` directory (not yet created). Once created:
+
+```bash
+cd portal
+npm install
+npm start
+```
+
+Configure `portal/.env`:
+
+```ini
+DB_URL=jdbc:mysql://127.0.0.1:3306/sergis_resort?useUnicode=true&characterEncoding=UTF-8
+DB_USER=sergis_app
+DB_PASSWORD=your-password
+PORT=3000
+```
+
+The portal shares the same `sergis_resort` database as the desktop app. New online
+reservations appear in the desktop app after it polls (every 30–60 seconds by default).
 
 ### First run
 

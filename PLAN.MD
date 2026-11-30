@@ -18,7 +18,12 @@ Instructions for the implementing agent. Read this whole file before writing cod
 - Reports: occupancy and revenue for a date range; CSV export of reservations
 - User management and audit log viewer (Admin)
 - Audit trail of every important change
-**Out of scope for v1** — see §12.
+**Out of scope for v1 desktop core** — see §12.
+
+**In scope for online reservation portal (v1.5):**
+- Public web booking page: guest picks room, dates, and guest count; creates a reservation with source `ONLINE` in the shared MySQL database
+- Real-time chat widget: AI replies first; escalates to a human manager when the AI can't answer
+- Online reservations and chat messages surface in the desktop Swing app (polling a local endpoint / Socket.io)
  
 ## 2. Fixed technical decisions (do not change without asking)
  
@@ -37,7 +42,10 @@ Instructions for the implementing agent. Read this whole file before writing cod
 | Money | `BigDecimal`, stored as `DECIMAL(10,2)`, rounded `HALF_UP` to 2 places, displayed as Philippine peso (`₱1,234.50`) |
 | Look and feel | FlatLaf (`com.formdev:flatlaf`) for a modern, consistent look; falls back to system L&F if it fails to load |
 | Date input | Swing has no date picker: use `LGoodDatePicker` (`com.github.lgooddatepicker:LGoodDatePicker`) |
- 
+| Online portal | Node.js / Express + Socket.io; shares the same `sergis_resort` MySQL database |
+| Chat / real-time | Socket.io; messages stored in MySQL; AI replies first, human escalation on failure |
+| Cloud services | None — everything runs on localhost; no Firebase or third-party messaging services |
+
 Do not add other dependencies without asking.
  
 ## 3. Architecture
@@ -358,8 +366,6 @@ Design so these can be added later, but do not implement them now:
 - Official receipts or invoices, PDF confirmations and receipts, printing layouts
 - Day-use, hourly, or function-hall bookings; other bookable items (boats, activities, meals)
 - Group or block bookings; waitlists; overbooking
-- Booking source/channel tracking and any booking-site integration
-- SMS, email, or Messenger notifications
 - Housekeeping status tracking
 - Guest ID capture, detailed guest profiles, blacklist, data-retention rules
 - Importing existing records from logbooks or spreadsheets
@@ -373,4 +379,34 @@ Design so these can be added later, but do not implement them now:
 - Cancellation and refund policy; deposit requirements
 - Number of staff, roles, and computers; network and where MySQL will live
 - Required printed documents and reports
+
+## 14. Online Reservation Portal (v1.5)
+
+### Scope
+- Public web booking page: guest selects room, check-in/check-out dates, and guest count; creates a reservation with source `ONLINE` in the shared `sergis_resort` MySQL database
+- Real-time chat widget: AI replies first; escalates to a human manager when the AI cannot answer
+- Online reservations and chat messages surface in the desktop Swing app
+
+### Architecture
+- **Shared database:** The portal and the desktop app both read/write the same MySQL `sergis_resort` database. No sync, no Firebase, no cloud services — everything runs on localhost.
+- **Portal:** Node.js / Express HTTP API serving a small web frontend (HTML/JS). Writes reservations and guests into MySQL using the same domain rules as the desktop service layer.
+- **Chat:** Socket.io for real-time messaging between guest and staff. Messages stored in a `chat_messages` MySQL table. AI provides the first reply; messages flagged `needs_human` are routed to a manager.
+- **Desktop integration:** The Swing app polls a local endpoint (or connects as a Socket.io client) every 30–60 seconds for new online reservations and new chat messages, then refreshes its tables in place.
+
+### Data additions (new migration `V2__...`)
+- `reservations.booking_source ENUM('FRONT_DESK','ONLINE')` — defaults to `FRONT_DESK`
+- `chat_messages(id, conversation_id, sender_type, sender_name, message, ai_handled, needs_human, created_at)`
+- `conversations(id, guest_name, guest_email, status, created_at, updated_at)`
+
+### Phases
+1. **Foundation:** `V2__schema.sql` additions; Node/Express project skeleton; shared DB config
+2. **Booking portal:** Public booking form + API writing `reservations`/`guests` to MySQL; desktop polls and displays new online reservations
+3. **Chat:** Socket.io chat widget; AI first reply; human escalation flag; manager view
+4. **Desktop chat surface:** Swing app shows new chat messages and lets staff reply
+
+### Non-goals for v1.5
+- Mobile push notifications, SMS, email (chat is in-app/web only)
+- Firebase or any third-party messaging service
+- Payment processing through the portal (deposits/payments remain desktop-side)
+
  
