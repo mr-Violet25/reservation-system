@@ -93,6 +93,10 @@ public final class Ui {
         JOptionPane.showMessageDialog(parent, message, "Done", JOptionPane.INFORMATION_MESSAGE);
     }
 
+    public static void warn(Component parent, String title, String message) {
+        JOptionPane.showMessageDialog(parent, message, title, JOptionPane.WARNING_MESSAGE);
+    }
+
     public static String prompt(Component parent, String message, String title) {
         return JOptionPane.showInputDialog(parent, message, title, JOptionPane.QUESTION_MESSAGE);
     }

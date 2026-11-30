@@ -150,7 +150,7 @@ public final class ReservationDialog extends JDialog {
         JPanel guestPicker = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         guestPicker.add(guestSearchField);
         JButton searchGuests = new JButton("Find");
-        searchGuests.addActionListener(e -> loadGuests(guestSearchField.getText()));
+        searchGuests.addActionListener(e -> findGuests());
         guestPicker.add(searchGuests);
         guestCombo.setPreferredSize(new Dimension(230, 26));
         roomCombo.setPreferredSize(new Dimension(340, 26));
@@ -310,7 +310,7 @@ public final class ReservationDialog extends JDialog {
                 }
             }
         });
-        guestSearchField.addActionListener(e -> loadGuests(guestSearchField.getText()));
+        guestSearchField.addActionListener(e -> findGuests());
         newGuestButton.addActionListener(e -> {
             Guest created = GuestDialog.show(this, services, actor, null);
             if (created != null) {
@@ -344,6 +344,15 @@ public final class ReservationDialog extends JDialog {
     }
 
     private void loadGuests(String query) {
+        loadGuests(query, false);
+    }
+
+    /** What the Find button and Enter in the search field do. */
+    private void findGuests() {
+        loadGuests(guestSearchField.getText(), true);
+    }
+
+    private void loadGuests(String query, boolean reveal) {
         Async.run(guestCombo, () -> services.guests().search(actor, query), found -> {
             Guest wanted = pendingGuestId == null ? (Guest) guestCombo.getSelectedItem() : null;
             populating = true;
@@ -356,11 +365,38 @@ public final class ReservationDialog extends JDialog {
                     selectGuest(targetId);
                 }
                 pendingGuestId = null;
+                if (reveal && !found.isEmpty() && selectedGuest() == null) {
+                    guestCombo.setSelectedIndex(0);
+                }
             } finally {
                 populating = false;
             }
             updateSaveEnabled();
+            if (reveal) {
+                revealGuests(found.size(), query);
+            }
         });
+    }
+
+    /**
+     * Shows the search result instead of leaving it behind a closed list: clicking Find used to
+     * clear the selection with nothing on screen, so the matches were invisible until the arrow
+     * was clicked again.
+     */
+    private void revealGuests(int matches, String query) {
+        if (matches == 0) {
+            String term = query == null ? "" : query.trim();
+            Ui.warn(this, "No matching guests", term.isEmpty()
+                    ? "There are no guests yet. Use \u201cNew guest\u2026\u201d to add the first one."
+                    : "No guest matches \u201c" + term + "\u201d. Try part of the name, phone or email, "
+                            + "or use \u201cNew guest\u2026\u201d.");
+            return;
+        }
+        if (!guestCombo.isShowing()) {
+            return;
+        }
+        guestCombo.requestFocusInWindow();
+        guestCombo.showPopup();
     }
 
     private void loadRooms() {
