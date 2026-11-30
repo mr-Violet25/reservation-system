@@ -113,6 +113,7 @@ public final class PaymentDialog extends JDialog {
         pack();
         setMinimumSize(new Dimension(520, getHeight()));
         setLocationRelativeTo(owner);
+        Ui.installEscape(this);
 
         loadSummary();
     }

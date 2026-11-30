@@ -44,6 +44,10 @@ public final class TodayPanel extends JPanel {
     private final JButton checkOutButton = new JButton("Check out");
     private final JButton paymentButton = new JButton("Add payment");
 
+    private final JPanel arrivalsSection;
+    private final JPanel departuresSection;
+    private final JPanel inHouseSection;
+
     public TodayPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
@@ -61,9 +65,12 @@ public final class TodayPanel extends JPanel {
 
         JPanel sections = new JPanel();
         sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
-        sections.add(section("Arrivals today", arrivalsTable));
-        sections.add(section("Departures today", departuresTable));
-        sections.add(section("In house", inHouseTable));
+        arrivalsSection = section("Arrivals today", arrivalsTable);
+        departuresSection = section("Departures today", departuresTable);
+        inHouseSection = section("In house", inHouseTable);
+        sections.add(arrivalsSection);
+        sections.add(departuresSection);
+        sections.add(inHouseSection);
         add(sections, BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -136,8 +143,19 @@ public final class TodayPanel extends JPanel {
         arrivalsModel.setRows(snapshot.arrivals());
         departuresModel.setRows(snapshot.departures());
         inHouseModel.setRows(snapshot.inHouse());
+        setSectionTitle(arrivalsSection, "Arrivals today", snapshot.arrivals().size());
+        setSectionTitle(departuresSection, "Departures today", snapshot.departures().size());
+        setSectionTitle(inHouseSection, "In house", snapshot.inHouse().size());
         availabilityLabel.setText("Rooms available tonight: " + snapshot.roomsAvailableTonight());
         updateButtons();
+    }
+
+    /** "Arrivals today · none" reads better than an empty table with no explanation. */
+    private static void setSectionTitle(JPanel section, String title, int count) {
+        if (section.getBorder() instanceof javax.swing.border.TitledBorder border) {
+            border.setTitle(title + (count == 0 ? "  ·  none" : "  ·  " + count));
+            section.repaint();
+        }
     }
 
     private ReservationListItem selected() {

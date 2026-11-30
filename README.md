@@ -1,0 +1,189 @@
+# Sergi's Beach Resort and Hotel — Reservation System
+
+A desktop reservation system for a small beach resort: rooms and cottages, guests,
+bookings, deposits and payments, check-in/check-out, a fourteen-day calendar, reports
+and an audit trail. Java 17 + Swing, MySQL 8, one runnable JAR.
+
+## Requirements
+
+| Component | Version used | Notes |
+|---|---|---|
+| Java | 17 (Temurin 17 tested) | `java -version` must report 17 or newer |
+| MySQL | 8.0 | XAMPP's MariaDB 10.11 also works; the schema is unchanged |
+| Maven | not required | use the bundled wrapper (`mvnw` / `mvnw.cmd`) |
+
+## 1. Create the database and the application account
+
+Run these once, as a MySQL administrator. Replace the password with your own; the
+application account needs only the rights it uses.
+
+```sql
+CREATE DATABASE IF NOT EXISTS sergis_resort
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'sergis_app'@'localhost' IDENTIFIED BY 'choose-a-strong-password';
+CREATE USER 'sergis_app'@'127.0.0.1' IDENTIFIED BY 'choose-a-strong-password';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON sergis_resort.*
+  TO 'sergis_app'@'localhost', 'sergis_app'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+Then load the schema as that account (it creates the tables, settings and the sample
+room list):
+
+```bash
+mysql -u sergis_app -p < sql/V1__schema.sql
+```
+
+The schema scripts are numbered and applied in order, exactly once. Never edit a script
+that has already been applied — add `V2__...` instead. See `sql/README`.
+
+## 2. Point the application at the database
+
+```bash
+cp db.properties.example src/main/resources/db.properties
+```
+
+Edit `src/main/resources/db.properties`:
+
+```properties
+db.url=jdbc:mysql://127.0.0.1:3306/sergis_resort?useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+db.username=sergis_app
+db.password=choose-a-strong-password
+```
+
+`src/main/resources/db.properties` is git-ignored. Never commit real credentials, and
+never use the `root` MySQL account for the application.
+
+## 3. Build and run
+
+```bash
+# run from the build directory
+./mvnw exec:java
+
+# or build the runnable JAR (runs the tests first)
+./mvnw package
+java -jar target/sergis-resort.jar
+```
+
+Windows: `mvnw.cmd exec:java`, `mvnw.cmd package`. The JAR embeds `db.properties` at
+build time, so rebuild after changing it.
+
+### First run
+
+With an empty `users` table the app opens **first-run setup** and asks for the first
+Admin: username, full name and a password entered twice (minimum 8 characters). There is
+no default password. After that, every launch starts at the sign-in screen.
+
+### Roles
+
+| | Front Desk | Manager | Admin |
+|---|:-:|:-:|:-:|
+| Today, Reservations, Calendar, Guests, Rooms | ✓ | ✓ | ✓ |
+| Book, edit, cancel, check in/out, take payment | ✓ | ✓ | ✓ |
+| Discounts beyond the front-desk limit | | ✓ | ✓ |
+| Refunds | | ✓ | ✓ |
+| Rooms and rates | | ✓ | ✓ |
+| Reports and CSV export | | ✓ | ✓ |
+| Staff accounts | | | ✓ |
+| Audit log | | | ✓ |
+
+Tabs the signed-in user cannot use are not shown at all. The front-desk discount limit
+(default 10%) lives in the `settings` table.
+
+## 4. Backups
+
+`mysqldump` is enough for this database. Both scripts read connection settings from the
+environment and prompt for the password unless `MYSQL_PWD` is set.
+
+```bash
+# Linux / macOS / Git Bash
+DB_USER=sergis_app ./scripts/backup.sh
+# -> backups/sergis_resort-20261201-180000.sql
+```
+
+```bat
+rem Windows
+set MYSQLDUMP=C:\xampp\mysql\bin\mysqldump.exe
+scripts\backup.bat
+```
+
+Restore into a fresh database:
+
+```bash
+mysql -u sergis_app -p sergis_resort < backups/sergis_resort-YYYYmmdd-HHMMSS.sql
+```
+
+Take a dump before applying any schema change and at the end of every business day.
+`scripts/` uses `--single-transaction`, so a running system stays consistent while the
+dump is taken.
+
+## 5. Demo data
+
+For a client demo, after the first Admin exists:
+
+```bash
+mysql -u sergis_app -p sergis_resort < sql/seed-demo.sql
+```
+
+It adds four guests, an arrival today, an in-house stay, a future booking and a cancelled
+booking with a deposit refund, with dates relative to today. Never run it on real data.
+The script is separate from the schema so it can be deleted without touching migrations.
+
+## 6. Tests
+
+```bash
+./mvnw test                       # unit tests, no database needed
+./mvnw test -Dintegration=true    # adds the double-booking test against MySQL
+```
+
+The integration test uses the same `db.properties`, skips itself when the database is
+unreachable, and cleans up the rows it creates.
+
+### Manual checklist (run against real MySQL)
+
+1. Start the app on two machines (or two copies). Book the same room for the same dates
+   from both: exactly one succeeds, the other gets the "already booked" message.
+2. Full lifecycle: book with a deposit → check in → add a payment → check out. Then book
+   again, cancel, and refund the deposit (Manager). Balances and status read
+   UNPAID / PARTIAL / PAID correctly throughout.
+3. Sign in as Front Desk, Manager and Admin in turn: each sees exactly the tabs and
+   buttons in the table above. Confirm a Front Desk user cannot discount above 10% and
+   cannot issue a refund.
+4. Stop MySQL while the app is open: screens show a clear error instead of freezing.
+   Start MySQL again and refresh; the app recovers without restarting.
+5. Export a report CSV and open it in Excel: peso amounts, accents and dates are correct
+   (the file is UTF-8 with a BOM).
+6. Kill the network/MySQL during a report generation: the button re-enables and the
+   message is the generic "something went wrong" one, with a stack trace in `logs/`.
+
+## 7. Where things live
+
+```
+src/main/java/com/sergis/resort/
+├── Main.java, Services.java, Logging.java
+├── model/        records and enums (no Swing, no SQL)
+├── repo/         JDBC repositories, connection pool, transactions
+├── service/      all business rules; the UI can only call these
+├── security/     password hashing, permissions, password policy
+└── ui/           Swing screens and dialogs
+sql/              numbered migrations + demo seed
+scripts/          backup scripts
+logs/             rotating application log (git-ignored)
+```
+
+Logs go to `logs/app-0.log`, rotating at 1 MB with three files kept. If the app will not
+start, this file names the cause (usually a missing or wrong `db.properties`).
+
+## 8. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| "db.properties not found on the classpath" | Copy `db.properties.example` to `src/main/resources/db.properties`, then rebuild the JAR. |
+| "Communications link failure" | MySQL is not running, or the host/port in `db.url` is wrong. With XAMPP, start MySQL in the control panel. |
+| "Access denied for user" | Wrong password in `db.properties`, or the grant in step 1 was not applied. |
+| Dates or accents look wrong | Keep `?characterEncoding=UTF-8` in `db.url` and load the schema without changing the client charset. |
+| Login says "invalid username or password" | Deliberately generic. After 5 failed attempts the username is locked for 5 minutes. |
+| The last Admin cannot be deactivated/demoted | Intentional: create or promote another active Admin first. |
+| Reports export shows `???` in Excel | Open the CSV with UTF-8, or use Excel's "Data → From Text" — the file already contains a BOM. |

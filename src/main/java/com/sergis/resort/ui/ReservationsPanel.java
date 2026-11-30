@@ -52,6 +52,7 @@ public final class ReservationsPanel extends JPanel {
     private final PaymentsTableModel historyModel = new PaymentsTableModel();
     private final JTable historyTable = new JTable(historyModel);
     private final JLabel historyTitle = new JLabel("Payments");
+    private final JLabel resultLabel = new JLabel(" ");
 
     public ReservationsPanel(Services services, User actor) {
         this.services = services;
@@ -160,6 +161,7 @@ public final class ReservationsPanel extends JPanel {
         buttons.add(cancelButton);
         buttons.add(paymentButton);
         buttons.add(refreshButton);
+        buttons.add(resultLabel);
 
         statusCombo.addItem("All statuses");
         for (ReservationStatus status : ReservationStatus.values()) {
@@ -221,6 +223,8 @@ public final class ReservationsPanel extends JPanel {
 
         Async.run(this, () -> services.reservations().search(actor, text, status, from, to), rows -> {
             model.setRows(rows);
+            resultLabel.setText(rows.isEmpty() ? "No reservations match these filters."
+                    : rows.size() + (rows.size() == 1 ? " reservation" : " reservations"));
             updateButtons();
         });
     }

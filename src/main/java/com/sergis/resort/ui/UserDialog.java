@@ -100,6 +100,7 @@ public final class UserDialog extends JDialog {
         pack();
         setMinimumSize(new Dimension(400, getHeight()));
         setLocationRelativeTo(owner);
+        Ui.installEscape(this);
     }
 
     public static void show(Component parent, Services services, User actor, User existing,

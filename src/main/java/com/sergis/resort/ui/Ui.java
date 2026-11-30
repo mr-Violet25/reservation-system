@@ -80,6 +80,13 @@ public final class Ui {
         return JOptionPane.showInputDialog(parent, message, title, JOptionPane.QUESTION_MESSAGE);
     }
 
+    /** Escape closes a dialog without saving, as users expect from every window. */
+    public static void installEscape(javax.swing.JDialog dialog) {
+        dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+    }
+
     public static void setWaiting(Component component, boolean waiting) {
         component.setCursor(Cursor.getPredefinedCursor(waiting ? Cursor.WAIT_CURSOR : Cursor.DEFAULT_CURSOR));
         component.setEnabled(!waiting);

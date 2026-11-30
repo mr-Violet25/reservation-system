@@ -141,7 +141,9 @@ public final class CalendarPanel extends JPanel {
     private void render(LocalDate requestedStart, Data data) {
         start = requestedStart;
         model.setData(data.rooms(), start, DAYS, data.reservations());
-        rangeLabel.setText(Ui.date(start) + "  –  " + Ui.date(start.plusDays(DAYS - 1)));
+        rangeLabel.setText(Ui.date(start) + "  –  " + Ui.date(start.plusDays(DAYS - 1))
+                + "  ·  " + (data.rooms().isEmpty() ? "no active rooms"
+                : data.rooms().size() + " rooms"));
 
         for (int column = 0; column < model.getColumnCount(); column++) {
             table.getColumnModel().getColumn(column).setPreferredWidth(84);

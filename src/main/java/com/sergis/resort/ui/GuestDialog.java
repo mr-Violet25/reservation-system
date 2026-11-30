@@ -93,6 +93,7 @@ public final class GuestDialog extends JDialog {
         setMinimumSize(new Dimension(430, 280));
         pack();
         setLocationRelativeTo(owner);
+        Ui.installEscape(this);
     }
 
     public static Guest show(Component parent, Services services, User actor, Guest existing) {

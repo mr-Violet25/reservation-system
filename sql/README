@@ -7,6 +7,7 @@ number instead (`V2__...`).
 | Order | Script | Purpose |
 |---|---|---|
 | 1 | `V1__schema.sql` | Creates the `sergis_resort` database, all tables, settings and sample rooms |
+| — | `seed-demo.sql` | Optional demo guests/reservations/payments; never run on real data |
 
 ## Applying
 
@@ -19,6 +20,7 @@ mysql -u sergis_app -p < sql/V1__schema.sql
 ## Notes
 
 - The sample rooms are placeholder data; the client supplies the real list later.
-- Demo/seed data belongs in a separate script (Phase 7), never in a schema migration.
+- Demo/seed data lives in `seed-demo.sql`, never in a schema migration. It needs the
+  first Admin to exist and uses dates relative to `CURDATE()`.
 - The application's MySQL account should own only `sergis_resort` and hold the minimum
   rights it needs (see the project README), never `root`.

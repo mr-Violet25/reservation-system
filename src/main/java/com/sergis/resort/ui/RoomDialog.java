@@ -87,6 +87,7 @@ public final class RoomDialog extends JDialog {
         setMinimumSize(new Dimension(470, 250));
         pack();
         setLocationRelativeTo(owner);
+        Ui.installEscape(this);
     }
 
     public static Room show(Component parent, Services services, User actor, Room existing) {

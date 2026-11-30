@@ -1,0 +1,13 @@
+# Copy this file to src/main/resources/db.properties and fill in your values.
+# src/main/resources/db.properties is git-ignored: never commit real credentials.
+
+# MySQL 8 (or MariaDB 10.11 from XAMPP). Use 127.0.0.1 rather than localhost so the
+# connector uses TCP instead of a named pipe/socket.
+db.url=jdbc:mysql://127.0.0.1:3306/sergis_resort?useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true&useSSL=false
+db.username=sergis_app
+db.password=change-me
+
+# Pool sizing. Five connections is plenty for a front desk with a couple of terminals.
+db.pool.maximumPoolSize=5
+db.pool.minimumIdle=1
+db.pool.connectionTimeoutMs=10000

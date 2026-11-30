@@ -120,6 +120,7 @@ public final class ReservationDialog extends JDialog {
         pack();
         setMinimumSize(new Dimension(600, 470));
         setLocationRelativeTo(owner);
+        Ui.installEscape(this);
     }
 
     public static void show(Component parent, Services services, User actor,
