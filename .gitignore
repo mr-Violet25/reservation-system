@@ -4,6 +4,10 @@ target/
 # Local credentials (commit db.properties.example instead)
 src/main/resources/db.properties
 
+# Online portal local credentials and dependencies
+portal/.env
+portal/node_modules/
+
 # Runtime logs
 logs/
 

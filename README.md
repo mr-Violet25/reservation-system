@@ -129,9 +129,11 @@ npm start
 Configure `portal/.env`:
 
 ```ini
-DB_URL=jdbc:mysql://127.0.0.1:3306/sergis_resort?useUnicode=true&characterEncoding=UTF-8
+DB_HOST=127.0.0.1
+DB_PORT=3306
 DB_USER=sergis_app
 DB_PASSWORD=your-password
+DB_NAME=sergis_resort
 PORT=3000
 ```
 

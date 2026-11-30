@@ -7,6 +7,7 @@ number instead (`V2__...`).
 | Order | Script | Purpose |
 |---|---|---|
 | 1 | `V1__schema.sql` | Creates the `sergis_resort` database, all tables, settings and sample rooms |
+| 2 | `V2__schema.sql` | Online reservation portal: `booking_source` on reservations, nullable `created_by`, plus `conversations` and `chat_messages` tables for real-time chat |
 | — | `seed-demo.sql` | Optional demo guests/reservations/payments; never run on real data |
 
 ## Applying

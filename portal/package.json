@@ -1,0 +1,20 @@
+{
+  "name": "sergis-resort-portal",
+  "version": "1.0.0",
+  "description": "Online reservation portal and real-time chat for Sergi's Beach Resort",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "mysql2": "^3.9.0",
+    "socket.io": "^4.7.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
