@@ -40,6 +40,10 @@ public final class GuestsPanel extends JPanel {
         table.setAutoCreateRowSorter(false);
         RowSorter<GuestsTableModel> sorter = new TableRowSorter<>(model);
         table.setRowSorter(sorter);
+        int[] widths = {220, 150, 230, 400};
+        for (int column = 0; column < widths.length; column++) {
+            table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
+        }
 
         JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         toolbar.add(searchField);

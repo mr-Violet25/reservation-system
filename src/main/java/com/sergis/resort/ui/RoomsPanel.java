@@ -36,6 +36,11 @@ public final class RoomsPanel extends JPanel {
 
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        int[] widths = {200, 200, 90, 130, 110};
+        for (int column = 0; column < widths.length; column++) {
+            table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
+        }
         table.getColumnModel().getColumn(3).setCellRenderer(Ui.moneyRenderer());
 
         boolean canManage = actor.role().has(Permission.MANAGE_ROOMS);

@@ -99,6 +99,14 @@ public final class Ui {
         return renderer;
     }
 
+    /** Left padding so text columns never butt against a right-aligned money column. */
+    public static javax.swing.table.TableCellRenderer paddedTextRenderer() {
+        javax.swing.table.DefaultTableCellRenderer renderer =
+                new javax.swing.table.DefaultTableCellRenderer();
+        renderer.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 10, 0, 10));
+        return renderer;
+    }
+
     /** Common table styling: readable rows and click-to-sort headers. */
     public static void styleTable(javax.swing.JTable table) {
         table.setAutoCreateRowSorter(true);

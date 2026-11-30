@@ -93,12 +93,8 @@ public final class ReservationDialog extends JDialog {
         this.onSaved = onSaved;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 
-        DatePickerSettings checkInSettings = new DatePickerSettings();
-        DatePickerSettings checkOutSettings = new DatePickerSettings();
-        checkInPicker = new DatePicker(checkInSettings);
-        checkOutPicker = new DatePicker(checkOutSettings);
-        checkInPicker.setPreferredSize(new Dimension(170, 26));
-        checkOutPicker.setPreferredSize(new Dimension(170, 26));
+        checkInPicker = datePicker();
+        checkOutPicker = datePicker();
 
         quoteTimer = new Timer(250, e -> refreshQuote());
         quoteTimer.setRepeats(false);
@@ -119,7 +115,7 @@ public final class ReservationDialog extends JDialog {
 
         updateSaveEnabled();
         pack();
-        setMinimumSize(new Dimension(560, 620));
+        setMinimumSize(new Dimension(600, 470));
         setLocationRelativeTo(owner);
     }
 
@@ -143,7 +139,8 @@ public final class ReservationDialog extends JDialog {
         JButton searchGuests = new JButton("Find");
         searchGuests.addActionListener(e -> loadGuests(guestSearchField.getText()));
         guestPicker.add(searchGuests);
-        guestCombo.setPreferredSize(new Dimension(200, 26));
+        guestCombo.setPreferredSize(new Dimension(230, 26));
+        roomCombo.setPreferredSize(new Dimension(340, 26));
         guestPicker.add(guestCombo);
         guestPicker.add(newGuestButton);
         addRow(form, constraints, 0, "Guest *", guestPicker);
@@ -213,7 +210,7 @@ public final class ReservationDialog extends JDialog {
         south.add(buttons, BorderLayout.SOUTH);
 
         setLayout(new BorderLayout());
-        add(form, BorderLayout.CENTER);
+        add(form, BorderLayout.NORTH);
         add(south, BorderLayout.SOUTH);
         getRootPane().setDefaultButton(saveButton);
 
@@ -564,6 +561,16 @@ public final class ReservationDialog extends JDialog {
         };
     }
 
+    private static DatePicker datePicker() {
+        DatePickerSettings settings = new DatePickerSettings();
+        // Same date style as the tables, so dates never look like two different systems.
+        settings.setFormatForDatesCommonEra("MMM d, yyyy");
+        settings.setFormatForDatesBeforeCommonEra("MMM d, yyyy");
+        DatePicker picker = new DatePicker(settings);
+        picker.setPreferredSize(new Dimension(170, 26));
+        return picker;
+    }
+
     private static JPanel summaryRow(String label, JLabel value) {
         return summaryRow(label, value, new JLabel(label));
     }
@@ -572,6 +579,7 @@ public final class ReservationDialog extends JDialog {
         JPanel row = new JPanel(new BorderLayout());
         row.add(labelComponent, BorderLayout.WEST);
         value.setHorizontalAlignment(JLabel.RIGHT);
+        value.setPreferredSize(new Dimension(110, value.getPreferredSize().height));
         row.add(value, BorderLayout.EAST);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 22));
         return row;

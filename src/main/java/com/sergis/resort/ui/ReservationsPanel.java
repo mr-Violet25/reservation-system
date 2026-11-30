@@ -53,14 +53,8 @@ public final class ReservationsPanel extends JPanel {
         this.services = services;
         this.actor = actor;
 
-        DatePickerSettings fromSettings = new DatePickerSettings();
-        DatePickerSettings toSettings = new DatePickerSettings();
-        fromSettings.setAllowEmptyDates(true);
-        toSettings.setAllowEmptyDates(true);
-        fromPicker = new DatePicker(fromSettings);
-        toPicker = new DatePicker(toSettings);
-        fromPicker.setPreferredSize(new Dimension(150, 26));
-        toPicker.setPreferredSize(new Dimension(150, 26));
+        fromPicker = filterDatePicker();
+        toPicker = filterDatePicker();
 
         setLayout(new BorderLayout(0, 8));
         setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
@@ -70,11 +64,16 @@ public final class ReservationsPanel extends JPanel {
 
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.getColumnModel().getColumn(0).setMaxWidth(60);
-        table.getColumnModel().getColumn(5).setMaxWidth(70);
-        table.getColumnModel().getColumn(6).setMaxWidth(70);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        int[] widths = {50, 150, 130, 105, 105, 60, 60, 105, 100, 105, 85, 105};
+        for (int column = 0; column < widths.length; column++) {
+            table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
+        }
         for (int column : new int[] {7, 8, 9}) {
             table.getColumnModel().getColumn(column).setCellRenderer(Ui.moneyRenderer());
+        }
+        for (int column : new int[] {1, 2, 10, 11}) {
+            table.getColumnModel().getColumn(column).setCellRenderer(Ui.paddedTextRenderer());
         }
 
         table.getSelectionModel().addListSelectionListener(e -> updateButtons());
@@ -252,6 +251,16 @@ public final class ReservationsPanel extends JPanel {
             services.reservations().cancel(actor, selected.id());
             return null;
         }, ignored -> refresh());
+    }
+
+    private static DatePicker filterDatePicker() {
+        DatePickerSettings settings = new DatePickerSettings();
+        settings.setAllowEmptyDates(true);
+        settings.setFormatForDatesCommonEra("MMM d, yyyy");
+        settings.setFormatForDatesBeforeCommonEra("MMM d, yyyy");
+        DatePicker picker = new DatePicker(settings);
+        picker.setPreferredSize(new Dimension(150, 26));
+        return picker;
     }
 
     private ReservationListItem selectedRow() {
