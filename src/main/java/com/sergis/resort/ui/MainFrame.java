@@ -45,11 +45,23 @@ public final class MainFrame extends JFrame {
         if (user.role().has(Permission.VIEW_RESERVATIONS)) {
             tabs.addTab("Reservations", new ReservationsPanel(services, user));
         }
+        if (user.role().has(Permission.VIEW_CALENDAR)) {
+            tabs.addTab("Calendar", new CalendarPanel(services, user));
+        }
         if (user.role().has(Permission.VIEW_GUESTS)) {
             tabs.addTab("Guests", new GuestsPanel(services, user));
         }
         if (user.role().has(Permission.VIEW_ROOMS)) {
             tabs.addTab("Rooms", new RoomsPanel(services, user));
+        }
+        if (user.role().has(Permission.VIEW_REPORTS)) {
+            tabs.addTab("Reports", new ReportsPanel(services, user));
+        }
+        if (user.role().has(Permission.MANAGE_USERS)) {
+            tabs.addTab("Users", new UsersPanel(services, user));
+        }
+        if (user.role().has(Permission.VIEW_AUDIT_LOG)) {
+            tabs.addTab("Audit log", new AuditPanel(services, user));
         }
 
         setLayout(new BorderLayout());

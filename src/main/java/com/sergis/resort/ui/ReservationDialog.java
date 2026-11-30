@@ -84,13 +84,15 @@ public final class ReservationDialog extends JDialog {
     private boolean populating;
 
     private ReservationDialog(Window owner, Services services, User actor,
-                              ReservationListItem existing, Runnable onSaved) {
+                              ReservationListItem existing, Runnable onSaved,
+                              Integer initialRoomId, LocalDate initialCheckIn) {
         super(owner, existing == null ? "New reservation" : "Edit reservation #" + existing.id(),
                 ModalityType.APPLICATION_MODAL);
         this.services = services;
         this.actor = actor;
         this.existing = existing;
         this.onSaved = onSaved;
+        this.pendingRoomId = initialRoomId;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 
         checkInPicker = datePicker();
@@ -103,8 +105,9 @@ public final class ReservationDialog extends JDialog {
         installListeners();
 
         if (existing == null) {
-            checkInPicker.setDate(LocalDate.now());
-            checkOutPicker.setDate(LocalDate.now().plusDays(1));
+            LocalDate start = initialCheckIn == null ? LocalDate.now() : initialCheckIn;
+            checkInPicker.setDate(start);
+            checkOutPicker.setDate(start.plusDays(1));
         }
 
         loadGuests("");
@@ -122,7 +125,16 @@ public final class ReservationDialog extends JDialog {
     public static void show(Component parent, Services services, User actor,
                             ReservationListItem existing, Runnable onSaved) {
         Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent);
-        new ReservationDialog(owner, services, actor, existing, onSaved).setVisible(true);
+        new ReservationDialog(owner, services, actor, existing, onSaved, null, null)
+                .setVisible(true);
+    }
+
+    /** New reservation with the room and arrival date already chosen, as used by the calendar. */
+    public static void showNew(Component parent, Services services, User actor, Room room,
+                               LocalDate checkIn, Runnable onSaved) {
+        Window owner = parent == null ? null : SwingUtilities.getWindowAncestor(parent);
+        new ReservationDialog(owner, services, actor, null, onSaved, room.id(), checkIn)
+                .setVisible(true);
     }
 
     private void buildUi() {

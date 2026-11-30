@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -352,6 +353,20 @@ class ReservationServiceTest {
         assertEquals(1, snapshot.departures().size());
         assertEquals(1, snapshot.inHouse().size());
         assertEquals(1, snapshot.roomsAvailableTonight());
+    }
+
+    @Test
+    void calendarListsOnlyOccupyingStaysInTheWindow() throws Exception {
+        Reservation confirmed = create(villa, TODAY, TODAY.plusDays(2), 2, null);
+        Reservation cancelled = create(room101, TODAY, TODAY.plusDays(2), 2, null);
+        service.cancel(frontDesk, cancelled.id());
+        reservations.seed(guest.id(), room101.id(), TODAY.minusDays(3), TODAY,
+                ReservationStatus.CHECKED_OUT, new BigDecimal("7500.00"), new BigDecimal("7500.00"));
+
+        List<ReservationListItem> items = service.calendar(frontDesk, TODAY, TODAY.plusDays(14));
+
+        assertEquals(1, items.size());
+        assertEquals(confirmed.id(), items.get(0).id());
     }
 
     @Test

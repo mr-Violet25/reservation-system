@@ -37,7 +37,8 @@ public record Services(
         RoomService rooms,
         ReservationService reservations,
         PaymentService payments,
-        ReportService reports) {
+        ReportService reports,
+        AuditService audit) {
 
     public static Services wire(Database database, Clock clock) {
         UserRepository userRepository = new JdbcUserRepository(database);
@@ -60,6 +61,7 @@ public record Services(
                 new ReservationService(roomRepository, guestRepository, reservationRepository,
                         paymentRepository, settingsRepository, audit, transactions, clock),
                 new PaymentService(reservationRepository, paymentRepository, audit, transactions),
-                new ReportService(roomRepository, reservationRepository));
+                new ReportService(roomRepository, reservationRepository),
+                audit);
     }
 }

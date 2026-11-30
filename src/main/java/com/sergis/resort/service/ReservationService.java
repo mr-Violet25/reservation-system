@@ -251,6 +251,22 @@ public final class ReservationService {
         return reservations.search(text == null ? "" : text.trim(), status, from, to);
     }
 
+    /**
+     * Occupying reservations that touch {@code [from, to)}, for the calendar grid. Cancelled
+     * and checked-out stays are left out because their rooms are free again.
+     */
+    public List<ReservationListItem> calendar(User actor, LocalDate from, LocalDate to)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.VIEW_CALENDAR);
+        if (from == null || to == null || !to.isAfter(from)) {
+            throw new BookingException("The calendar range needs an end date after the start date.");
+        }
+        return reservations.search("", null, from, to).stream()
+                .filter(item -> item.status() == ReservationStatus.CONFIRMED
+                        || item.status() == ReservationStatus.CHECKED_IN)
+                .toList();
+    }
+
     /** Arrivals, departures, in-house guests and free rooms for the current day. */
     public TodaySnapshot today(User actor) throws AccessDeniedException {
         Authz.require(actor, Permission.VIEW_TODAY);
