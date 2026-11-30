@@ -45,6 +45,13 @@ public interface ReservationRepository {
      */
     int updateStatus(int id, ReservationStatus expected, ReservationStatus next);
 
+    /**
+     * Table search. {@code text} matches guest name, room name or reservation number;
+     * the other filters are optional and null means "any".
+     */
+    List<ReservationListItem> search(String text, ReservationStatus status,
+                                     LocalDate from, LocalDate to);
+
     List<ReservationExportRow> exportRows(LocalDate from, LocalDate to);
 
     int occupiedRoomNights(LocalDate from, LocalDate to);

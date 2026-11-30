@@ -1,0 +1,270 @@
+package com.sergis.resort.ui;
+
+import com.github.lgooddatepicker.components.DatePicker;
+import com.github.lgooddatepicker.components.DatePickerSettings;
+import com.sergis.resort.Services;
+import com.sergis.resort.model.ReservationStatus;
+import com.sergis.resort.model.Role;
+import com.sergis.resort.model.User;
+import com.sergis.resort.service.ReservationListItem;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.time.LocalDate;
+
+/**
+ * Reservations tab: search and filters on top, the table below, and the actions the plan
+ * allows for the selected row. Every action re-checks the rules in the service layer.
+ */
+public final class ReservationsPanel extends JPanel {
+
+    private final Services services;
+    private final User actor;
+    private final ReservationsTableModel model = new ReservationsTableModel();
+    private final JTable table = new JTable(model);
+    private final JTextField searchField = new JTextField(16);
+    private final JComboBox<Object> statusCombo = new JComboBox<>();
+    private final DatePicker fromPicker;
+    private final DatePicker toPicker;
+
+    private final JButton newButton = new JButton("New reservation");
+    private final JButton editButton = new JButton("Edit");
+    private final JButton checkInButton = new JButton("Check in");
+    private final JButton checkOutButton = new JButton("Check out");
+    private final JButton cancelButton = new JButton("Cancel booking");
+    private final JButton refreshButton = new JButton("Refresh");
+
+    public ReservationsPanel(Services services, User actor) {
+        this.services = services;
+        this.actor = actor;
+
+        DatePickerSettings fromSettings = new DatePickerSettings();
+        DatePickerSettings toSettings = new DatePickerSettings();
+        fromSettings.setAllowEmptyDates(true);
+        toSettings.setAllowEmptyDates(true);
+        fromPicker = new DatePicker(fromSettings);
+        toPicker = new DatePicker(toSettings);
+        fromPicker.setPreferredSize(new Dimension(150, 26));
+        toPicker.setPreferredSize(new Dimension(150, 26));
+
+        setLayout(new BorderLayout(0, 8));
+        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
+
+        add(buildToolbar(), BorderLayout.NORTH);
+        add(new JScrollPane(table), BorderLayout.CENTER);
+
+        Ui.styleTable(table);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.getColumnModel().getColumn(0).setMaxWidth(60);
+        table.getColumnModel().getColumn(5).setMaxWidth(70);
+        table.getColumnModel().getColumn(6).setMaxWidth(70);
+        for (int column : new int[] {7, 8, 9}) {
+            table.getColumnModel().getColumn(column).setCellRenderer(Ui.moneyRenderer());
+        }
+
+        table.getSelectionModel().addListSelectionListener(e -> updateButtons());
+        table.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 2) {
+                    editReservation();
+                }
+            }
+        });
+
+        newButton.addActionListener(e -> newReservation());
+        editButton.addActionListener(e -> editReservation());
+        checkInButton.addActionListener(e -> checkIn());
+        checkOutButton.addActionListener(e -> checkOut());
+        cancelButton.addActionListener(e -> cancelReservation());
+        refreshButton.addActionListener(e -> refresh());
+
+        setPreferredSize(new Dimension(1000, 600));
+        updateButtons();
+        refresh();
+    }
+
+    private JPanel buildToolbar() {
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        buttons.add(newButton);
+        buttons.add(editButton);
+        buttons.add(checkInButton);
+        buttons.add(checkOutButton);
+        buttons.add(cancelButton);
+        buttons.add(refreshButton);
+
+        statusCombo.addItem("All statuses");
+        for (ReservationStatus status : ReservationStatus.values()) {
+            statusCombo.addItem(status);
+        }
+        statusCombo.addActionListener(e -> refresh());
+
+        JPanel filters = new JPanel(new GridBagLayout());
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.insets = new Insets(6, 0, 0, 8);
+        constraints.anchor = GridBagConstraints.WEST;
+
+        constraints.gridx = 0;
+        filters.add(new JLabel("Search"), constraints);
+        constraints.gridx = 1;
+        filters.add(searchField, constraints);
+        constraints.gridx = 2;
+        filters.add(statusCombo, constraints);
+        constraints.gridx = 3;
+        filters.add(new JLabel("From"), constraints);
+        constraints.gridx = 4;
+        filters.add(fromPicker, constraints);
+        constraints.gridx = 5;
+        filters.add(new JLabel("To"), constraints);
+        constraints.gridx = 6;
+        filters.add(toPicker, constraints);
+        constraints.gridx = 7;
+        JButton applyButton = new JButton("Apply");
+        applyButton.addActionListener(e -> refresh());
+        filters.add(applyButton, constraints);
+        constraints.gridx = 8;
+        JButton clearFilters = new JButton("Clear filters");
+        clearFilters.addActionListener(e -> {
+            searchField.setText("");
+            statusCombo.setSelectedIndex(0);
+            fromPicker.setDate(null);
+            toPicker.setDate(null);
+            refresh();
+        });
+        filters.add(clearFilters, constraints);
+        constraints.gridx = 9;
+        constraints.weightx = 1;
+        filters.add(new JLabel(""), constraints);
+
+        JPanel toolbar = new JPanel();
+        toolbar.setLayout(new BorderLayout());
+        toolbar.add(buttons, BorderLayout.NORTH);
+        toolbar.add(filters, BorderLayout.SOUTH);
+        return toolbar;
+    }
+
+    /** Reloads the table with the current filters. */
+    public void refresh() {
+        String text = searchField.getText();
+        ReservationStatus status = statusCombo.getSelectedItem() instanceof ReservationStatus value
+                ? value : null;
+        LocalDate from = fromPicker.getDate();
+        LocalDate to = toPicker.getDate();
+
+        Async.run(this, () -> services.reservations().search(actor, text, status, from, to), rows -> {
+            model.setRows(rows);
+            updateButtons();
+        });
+    }
+
+    private void newReservation() {
+        ReservationDialog.show(this, services, actor, null, this::refresh);
+    }
+
+    private void editReservation() {
+        ReservationListItem selected = selectedRow();
+        if (selected == null) {
+            return;
+        }
+        if (selected.status() != ReservationStatus.CONFIRMED) {
+            Ui.info(this, "Only confirmed reservations can be edited. "
+                    + "An in-house stay's dates can be shortened from the check-in screen.");
+            return;
+        }
+        ReservationDialog.show(this, services, actor, selected, this::refresh);
+    }
+
+    private void checkIn() {
+        ReservationListItem selected = selectedRow();
+        if (selected == null) {
+            return;
+        }
+
+        final String reason;
+        if (LocalDate.now().isBefore(selected.checkIn())) {
+            if (actor.role() == Role.FRONT_DESK) {
+                Ui.info(this, "This guest is not due until " + Ui.date(selected.checkIn()) + ".");
+                return;
+            }
+            String entered = Ui.prompt(this,
+                    "This guest is not due until " + Ui.date(selected.checkIn())
+                            + ". Enter the reason for checking in early:",
+                    "Early check-in");
+            if (entered == null) {
+                return;
+            }
+            reason = entered;
+        } else {
+            reason = null;
+        }
+
+        Async.run(this, () -> {
+            services.reservations().checkIn(actor, selected.id(), reason);
+            return null;
+        }, ignored -> refresh());
+    }
+
+    private void checkOut() {
+        ReservationListItem selected = selectedRow();
+        if (selected == null) {
+            return;
+        }
+        if (!Ui.confirm(this, "Check out " + selected.guestName() + " from " + selected.roomName() + "?",
+                "Check out")) {
+            return;
+        }
+        Async.run(this, () -> {
+            services.reservations().checkOut(actor, selected.id());
+            return null;
+        }, ignored -> refresh());
+    }
+
+    private void cancelReservation() {
+        ReservationListItem selected = selectedRow();
+        if (selected == null) {
+            return;
+        }
+        String message = "Cancel reservation #" + selected.id() + " for " + selected.guestName() + "?";
+        if (selected.paid().signum() > 0) {
+            message += "\n\n" + Ui.money(selected.paid())
+                    + " has been paid; a refund may be due if your policy allows one.";
+        }
+        if (!Ui.confirm(this, message, "Cancel reservation")) {
+            return;
+        }
+
+        Async.run(this, () -> {
+            services.reservations().cancel(actor, selected.id());
+            return null;
+        }, ignored -> refresh());
+    }
+
+    private ReservationListItem selectedRow() {
+        int viewRow = table.getSelectedRow();
+        return viewRow < 0 ? null : model.get(table.convertRowIndexToModel(viewRow));
+    }
+
+    private void updateButtons() {
+        ReservationListItem selected = selectedRow();
+        boolean hasSelection = selected != null;
+        editButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
+        checkInButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
+        checkOutButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CHECKED_IN);
+        cancelButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
+    }
+}

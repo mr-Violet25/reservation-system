@@ -14,6 +14,7 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -84,7 +85,7 @@ public final class ReservationService {
         BigDecimal subtotal = price(room, checkIn, checkOut);
         BigDecimal total = applyDiscount(subtotal, discount);
         ReservationDraft draft = new ReservationDraft(guestId, roomId, checkIn, checkOut, numGuests,
-                subtotal, discount, total, trim(notes), actor.id());
+                subtotal, discount, total, validateNotes(notes), actor.id());
 
         return transactions.run(() -> {
             // Locking the room row here is what makes the re-check safe: a second booking of
@@ -140,7 +141,8 @@ public final class ReservationService {
         BigDecimal subtotal = price(room, checkIn, checkOut);
         Reservation updated = new Reservation(existing.id(), existing.guestId(), roomId, checkIn,
                 checkOut, numGuests, subtotal, discount, applyDiscount(subtotal, discount),
-                ReservationStatus.CONFIRMED, trim(notes), existing.createdBy(), existing.createdAt());
+                ReservationStatus.CONFIRMED, validateNotes(notes), existing.createdBy(),
+                existing.createdAt());
 
         transactions.run(() -> {
             rooms.lock(roomId);
@@ -239,6 +241,45 @@ public final class ReservationService {
     public Optional<Reservation> find(User actor, int reservationId) throws AccessDeniedException {
         Authz.require(actor, Permission.VIEW_RESERVATIONS);
         return reservations.findById(reservationId);
+    }
+
+    /** Reservations for the table, newest first. Null filters mean "any". */
+    public List<ReservationListItem> search(User actor, String text, ReservationStatus status,
+                                            LocalDate from, LocalDate to)
+            throws AccessDeniedException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        return reservations.search(text == null ? "" : text.trim(), status, from, to);
+    }
+
+    /**
+     * Active rooms that are free for the half-open range, excluding the reservation being
+     * edited so it does not rule out its own room.
+     */
+    public List<Room> availableRooms(User actor, LocalDate checkIn, LocalDate checkOut,
+                                     Integer excludeReservationId)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.VIEW_ROOMS);
+        validateDates(checkIn, checkOut);
+        return rooms.findActive().stream()
+                .filter(room -> !reservations.overlaps(room.id(), checkIn, checkOut,
+                        excludeReservationId))
+                .toList();
+    }
+
+    /**
+     * Prices a prospective stay so the dialog can show the summary while the user types.
+     * Applies the same discount rules as saving, so an over-limit discount fails here too.
+     */
+    public ReservationQuote quote(User actor, int roomId, LocalDate checkIn, LocalDate checkOut,
+                                  BigDecimal discountPercent)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        Room room = requireBookableRoom(roomId);
+        validateDates(checkIn, checkOut);
+        BigDecimal discount = resolveDiscount(actor, discountPercent);
+        BigDecimal subtotal = price(room, checkIn, checkOut);
+        return new ReservationQuote(ChronoUnit.DAYS.between(checkIn, checkOut), subtotal, discount,
+                applyDiscount(subtotal, discount));
     }
 
     private Reservation shortenStay(User actor, Reservation existing, int roomId,
@@ -407,5 +448,13 @@ public final class ReservationService {
         }
         String clean = value.trim();
         return clean.isEmpty() ? null : clean;
+    }
+
+    private static String validateNotes(String notes) throws BookingException {
+        String clean = trim(notes);
+        if (clean != null && clean.length() > 500) {
+            throw new BookingException("Notes must be at most 500 characters.");
+        }
+        return clean;
     }
 }

@@ -4,6 +4,7 @@ import com.sergis.resort.model.Reservation;
 import com.sergis.resort.model.ReservationStatus;
 import com.sergis.resort.service.ReservationDraft;
 import com.sergis.resort.service.ReservationExportRow;
+import com.sergis.resort.service.ReservationListItem;
 import com.sergis.resort.service.ReservationRepository;
 
 import java.math.BigDecimal;
@@ -162,6 +163,66 @@ public final class JdbcReservationRepository implements ReservationRepository {
                 return statement.executeUpdate();
             }
         });
+    }
+
+    @Override
+    public List<ReservationListItem> search(String text, ReservationStatus status,
+                                            LocalDate from, LocalDate to) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT res.id, g.full_name AS guest_name, r.name AS room_name, res.check_in, "
+                        + "res.check_out, res.num_guests, res.total, res.status, "
+                        + "COALESCE(p.paid, 0) AS paid FROM reservations res "
+                        + "JOIN guests g ON g.id = res.guest_id "
+                        + "JOIN rooms r ON r.id = res.room_id "
+                        + "LEFT JOIN (SELECT reservation_id, SUM(amount) AS paid FROM payments "
+                        + "GROUP BY reservation_id) p ON p.reservation_id = res.id WHERE 1 = 1");
+        List<Object> parameters = new ArrayList<>();
+
+        if (text != null && !text.isBlank()) {
+            String like = "%" + text.trim() + "%";
+            sql.append(" AND (g.full_name LIKE ? OR r.name LIKE ? OR CAST(res.id AS CHAR) LIKE ?)");
+            parameters.add(like);
+            parameters.add(like);
+            parameters.add(like);
+        }
+        if (status != null) {
+            sql.append(" AND res.status = ?");
+            parameters.add(status.name());
+        }
+        if (from != null) {
+            sql.append(" AND res.check_out > ?");
+            parameters.add(Date.valueOf(from));
+        }
+        if (to != null) {
+            sql.append(" AND res.check_in < ?");
+            parameters.add(Date.valueOf(to));
+        }
+        sql.append(" ORDER BY res.check_in DESC, res.id DESC");
+
+        List<ReservationListItem> result = new ArrayList<>();
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql.toString())) {
+                for (int i = 0; i < parameters.size(); i++) {
+                    statement.setObject(i + 1, parameters.get(i));
+                }
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        result.add(new ReservationListItem(
+                                rs.getInt("id"),
+                                rs.getString("guest_name"),
+                                rs.getString("room_name"),
+                                rs.getDate("check_in").toLocalDate(),
+                                rs.getDate("check_out").toLocalDate(),
+                                rs.getInt("num_guests"),
+                                rs.getBigDecimal("total"),
+                                rs.getBigDecimal("paid"),
+                                ReservationStatus.valueOf(rs.getString("status"))));
+                    }
+                }
+                return null;
+            }
+        });
+        return result;
     }
 
     @Override

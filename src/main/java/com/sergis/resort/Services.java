@@ -1,0 +1,65 @@
+package com.sergis.resort;
+
+import com.sergis.resort.repo.Database;
+import com.sergis.resort.repo.JdbcAuditRepository;
+import com.sergis.resort.repo.JdbcGuestRepository;
+import com.sergis.resort.repo.JdbcPaymentRepository;
+import com.sergis.resort.repo.JdbcReservationRepository;
+import com.sergis.resort.repo.JdbcRoomRepository;
+import com.sergis.resort.repo.JdbcSettingsRepository;
+import com.sergis.resort.repo.JdbcTransactionRunner;
+import com.sergis.resort.repo.JdbcUserRepository;
+import com.sergis.resort.security.PasswordHasher;
+import com.sergis.resort.service.AuditService;
+import com.sergis.resort.service.AuthService;
+import com.sergis.resort.service.GuestRepository;
+import com.sergis.resort.service.GuestService;
+import com.sergis.resort.service.PaymentRepository;
+import com.sergis.resort.service.PaymentService;
+import com.sergis.resort.service.ReportService;
+import com.sergis.resort.service.ReservationRepository;
+import com.sergis.resort.service.ReservationService;
+import com.sergis.resort.service.RoomRepository;
+import com.sergis.resort.service.RoomService;
+import com.sergis.resort.service.SettingsRepository;
+import com.sergis.resort.service.TransactionRunner;
+import com.sergis.resort.service.UserRepository;
+import com.sergis.resort.service.UserService;
+
+import java.time.Clock;
+
+/** Builds every repository and service once, and hands them to the screens. */
+public record Services(
+        Database database,
+        AuthService auth,
+        UserService users,
+        GuestService guests,
+        RoomService rooms,
+        ReservationService reservations,
+        PaymentService payments,
+        ReportService reports) {
+
+    public static Services wire(Database database, Clock clock) {
+        UserRepository userRepository = new JdbcUserRepository(database);
+        GuestRepository guestRepository = new JdbcGuestRepository(database);
+        RoomRepository roomRepository = new JdbcRoomRepository(database);
+        ReservationRepository reservationRepository = new JdbcReservationRepository(database);
+        PaymentRepository paymentRepository = new JdbcPaymentRepository(database);
+        SettingsRepository settingsRepository = new JdbcSettingsRepository(database);
+        TransactionRunner transactions = new JdbcTransactionRunner(database);
+
+        AuditService audit = new AuditService(new JdbcAuditRepository(database));
+        PasswordHasher hasher = new PasswordHasher();
+
+        return new Services(
+                database,
+                new AuthService(userRepository, audit, hasher, clock),
+                new UserService(userRepository, audit, hasher),
+                new GuestService(guestRepository, audit),
+                new RoomService(roomRepository, reservationRepository, audit, clock),
+                new ReservationService(roomRepository, guestRepository, reservationRepository,
+                        paymentRepository, settingsRepository, audit, transactions, clock),
+                new PaymentService(reservationRepository, paymentRepository, audit, transactions),
+                new ReportService(roomRepository, reservationRepository));
+    }
+}

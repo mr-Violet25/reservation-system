@@ -1,0 +1,33 @@
+package com.sergis.resort.service;
+
+import com.sergis.resort.model.PaymentStatus;
+import com.sergis.resort.model.ReservationStatus;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+
+/** One row of the reservations table: the stay, its guest and room names, and the money. */
+public record ReservationListItem(
+        int id,
+        String guestName,
+        String roomName,
+        LocalDate checkIn,
+        LocalDate checkOut,
+        int numGuests,
+        BigDecimal total,
+        BigDecimal paid,
+        ReservationStatus status) {
+
+    public long nights() {
+        return ChronoUnit.DAYS.between(checkIn, checkOut);
+    }
+
+    public BigDecimal balance() {
+        return total.subtract(paid);
+    }
+
+    public PaymentStatus paymentStatus() {
+        return PaymentStatus.of(total, paid);
+    }
+}

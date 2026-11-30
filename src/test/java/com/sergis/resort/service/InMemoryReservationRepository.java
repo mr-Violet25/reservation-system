@@ -101,6 +101,33 @@ final class InMemoryReservationRepository implements ReservationRepository {
     }
 
     @Override
+    public List<ReservationListItem> search(String text, ReservationStatus status,
+                                            LocalDate from, LocalDate to) {
+        String needle = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT);
+        List<ReservationListItem> rows = new ArrayList<>();
+        reservations.values().stream()
+                .filter(reservation -> status == null || reservation.status() == status)
+                .filter(reservation -> from == null || reservation.checkOut().isAfter(from))
+                .filter(reservation -> to == null || reservation.checkIn().isBefore(to))
+                .filter(reservation -> needle.isEmpty()
+                        || Integer.toString(reservation.id()).contains(needle)
+                        || roomNames.getOrDefault(reservation.roomId(), "")
+                                .toLowerCase(java.util.Locale.ROOT).contains(needle))
+                .sorted((a, b) -> b.checkIn().compareTo(a.checkIn()))
+                .forEach(reservation -> rows.add(new ReservationListItem(
+                        reservation.id(),
+                        "Guest " + reservation.guestId(),
+                        roomNames.getOrDefault(reservation.roomId(), "Room"),
+                        reservation.checkIn(),
+                        reservation.checkOut(),
+                        reservation.numGuests(),
+                        reservation.total(),
+                        BigDecimal.ZERO,
+                        reservation.status())));
+        return rows;
+    }
+
+    @Override
     public List<ReservationExportRow> exportRows(LocalDate from, LocalDate to) {
         List<ReservationExportRow> rows = new ArrayList<>();
         for (Reservation reservation : reservations.values()) {

@@ -1,0 +1,11 @@
+package com.sergis.resort.service;
+
+import java.math.BigDecimal;
+
+/** A priced stay preview for the reservation dialog. Computed by the service, never the UI. */
+public record ReservationQuote(
+        long nights,
+        BigDecimal subtotal,
+        BigDecimal discountPercent,
+        BigDecimal total) {
+}
