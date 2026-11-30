@@ -44,6 +44,62 @@ function aiReply(message) {
     };
   }
 
+  if (/(payment|pay|cash|gcash|maya|bank transfer|card|credit|deposit)/.test(text)) {
+    return {
+      reply: 'We accept cash, GCash, Maya, bank transfer, and credit/debit cards. A deposit is taken when you book online; the balance can be settled at the front desk when you arrive.',
+      handled: true
+    };
+  }
+
+  if (/(cancel|cancellation|refund)/.test(text)) {
+    return {
+      reply: 'Confirmed reservations can be cancelled. If you\'ve already paid a deposit, our front desk can help with a refund. Would you like to cancel, or can I help with something else?',
+      handled: true
+    };
+  }
+
+  if (/(pet|dog|cat|animal)/.test(text)) {
+    return {
+      reply: 'Pets are welcome in our beachfront cottages by prior arrangement. There may be a small cleaning fee — please ask the front desk when you book.',
+      handled: true
+    };
+  }
+
+  if (/(extra|additional|more|bed|person|guest|people)/.test(text)) {
+    return {
+      reply: 'Each room has a maximum capacity. If you need an extra bed or are bringing more guests than the room sleeps, let us know and we\'ll check what\'s available.',
+      handled: true
+    };
+  }
+
+  if (/(airport|transfer|pick.?up|shuttle|taxi|transport)/.test(text)) {
+    return {
+      reply: 'We can arrange airport transfers and tricycle pick-up from the port. Please let us know your arrival time and flight or ferry details so we can have a driver ready.',
+      handled: true
+    };
+  }
+
+  if (/(room type|cottage|standard|family|villa|room 101|room 201|cottage a|cottage b|villa sergi)/.test(text)) {
+    return {
+      reply: 'We have Standard Rooms (₱2,500/night), Family Rooms (₱4,500/night), Beachfront Cottages (₱6,000/night), and Villa Sergi (₱12,000/night). Would you like to check availability for specific dates?',
+      handled: true
+    };
+  }
+
+  if (/(contact|phone|call|reach|number|address|where|locat|find)/.test(text)) {
+    return {
+      reply: 'You can reach the front desk at the resort during check-in hours. Our team is happy to help with anything you need before or during your stay.',
+      handled: true
+    };
+  }
+
+  if (/(thank|thanks|bye|goodbye|see you)/.test(text)) {
+    return {
+      reply: 'You\'re welcome! We look forward to hosting you at Sergi\'s Beach Resort. Have a great day!',
+      handled: true
+    };
+  }
+
   if (/(book|reservation|reserve|availability|available)/.test(text)) {
     return {
       reply: 'You can book a room right here on our website. Pick your dates, choose a room, and we\'ll confirm your reservation instantly.',

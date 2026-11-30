@@ -35,7 +35,7 @@ public final class ChatService {
 
     /** Staff replies to a waiting conversation and marks it resolved. */
     public void staffReply(User actor, int conversationId, String senderName, String message)
-            throws AccessDeniedException {
+            throws AccessDeniedException, BookingException {
         Authz.require(actor, Permission.VIEW_RESERVATIONS);
         if (senderName == null || senderName.isBlank()) {
             throw new BookingException("Your name is required to send a reply.");
