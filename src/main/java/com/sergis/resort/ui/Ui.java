@@ -95,7 +95,7 @@ public final class Ui {
                         setText(value instanceof BigDecimal amount ? money(amount) : "");
                     }
                 };
-        renderer.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 6, 0, 6));
+        renderer.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 10, 0, 10));
         return renderer;
     }
 

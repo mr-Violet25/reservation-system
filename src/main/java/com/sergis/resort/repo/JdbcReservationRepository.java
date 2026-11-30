@@ -29,6 +29,13 @@ public final class JdbcReservationRepository implements ReservationRepository {
     private static final String COLUMNS = "id, guest_id, room_id, check_in, check_out, num_guests, "
             + "subtotal, discount_percent, total, status, notes, created_by, created_at";
     private static final String BLOCKING = "status IN ('CONFIRMED','CHECKED_IN')";
+    private static final String LIST_SELECT = "SELECT res.id, g.full_name AS guest_name, "
+            + "r.name AS room_name, res.check_in, res.check_out, res.num_guests, res.total, "
+            + "res.status, COALESCE(p.paid, 0) AS paid FROM reservations res "
+            + "JOIN guests g ON g.id = res.guest_id "
+            + "JOIN rooms r ON r.id = res.room_id "
+            + "LEFT JOIN (SELECT reservation_id, SUM(amount) AS paid FROM payments "
+            + "GROUP BY reservation_id) p ON p.reservation_id = res.id";
 
     private final Database database;
 
@@ -168,14 +175,7 @@ public final class JdbcReservationRepository implements ReservationRepository {
     @Override
     public List<ReservationListItem> search(String text, ReservationStatus status,
                                             LocalDate from, LocalDate to) {
-        StringBuilder sql = new StringBuilder(
-                "SELECT res.id, g.full_name AS guest_name, r.name AS room_name, res.check_in, "
-                        + "res.check_out, res.num_guests, res.total, res.status, "
-                        + "COALESCE(p.paid, 0) AS paid FROM reservations res "
-                        + "JOIN guests g ON g.id = res.guest_id "
-                        + "JOIN rooms r ON r.id = res.room_id "
-                        + "LEFT JOIN (SELECT reservation_id, SUM(amount) AS paid FROM payments "
-                        + "GROUP BY reservation_id) p ON p.reservation_id = res.id WHERE 1 = 1");
+        StringBuilder sql = new StringBuilder(LIST_SELECT).append(" WHERE 1 = 1");
         List<Object> parameters = new ArrayList<>();
 
         if (text != null && !text.isBlank()) {
@@ -198,10 +198,33 @@ public final class JdbcReservationRepository implements ReservationRepository {
             parameters.add(Date.valueOf(to));
         }
         sql.append(" ORDER BY res.check_in DESC, res.id DESC");
+        return queryList(sql.toString(), parameters);
+    }
 
+    @Override
+    public List<ReservationListItem> arrivalsOn(LocalDate date) {
+        return queryList(LIST_SELECT + " WHERE res.check_in = ? AND res.status = 'CONFIRMED'"
+                        + " ORDER BY r.name",
+                List.of(Date.valueOf(date)));
+    }
+
+    @Override
+    public List<ReservationListItem> departuresOn(LocalDate date) {
+        return queryList(LIST_SELECT + " WHERE res.check_out = ? AND res.status = 'CHECKED_IN'"
+                        + " ORDER BY r.name",
+                List.of(Date.valueOf(date)));
+    }
+
+    @Override
+    public List<ReservationListItem> inHouse() {
+        return queryList(LIST_SELECT + " WHERE res.status = 'CHECKED_IN'"
+                + " ORDER BY res.check_out, r.name", List.of());
+    }
+
+    private List<ReservationListItem> queryList(String sql, List<Object> parameters) {
         List<ReservationListItem> result = new ArrayList<>();
         database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(sql.toString())) {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 for (int i = 0; i < parameters.size(); i++) {
                     statement.setObject(i + 1, parameters.get(i));
                 }

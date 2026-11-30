@@ -339,6 +339,29 @@ class ReservationServiceTest {
     }
 
     @Test
+    void todayListsArrivalsDeparturesInHouseAndFreeRooms() throws Exception {
+        Reservation arrival = create(room101, TODAY, TODAY.plusDays(2), 2, null);
+        reservations.seed(guest.id(), villa.id(), TODAY.minusDays(1), TODAY,
+                ReservationStatus.CHECKED_IN, new BigDecimal("12000.00"), new BigDecimal("12000.00"));
+
+        TodaySnapshot snapshot = service.today(frontDesk);
+
+        assertEquals(TODAY, snapshot.date());
+        assertEquals(1, snapshot.arrivals().size());
+        assertEquals(arrival.id(), snapshot.arrivals().get(0).id());
+        assertEquals(1, snapshot.departures().size());
+        assertEquals(1, snapshot.inHouse().size());
+        assertEquals(1, snapshot.roomsAvailableTonight());
+    }
+
+    @Test
+    void todayRequiresTheTodayPermission() {
+        User deactivated = new User(9, "old", "Old", Role.FRONT_DESK, false,
+                LocalDateTime.now(), null);
+        assertThrows(AccessDeniedException.class, () -> service.today(deactivated));
+    }
+
+    @Test
     void everyFeatureUsesTheInjectedToday() throws Exception {
         // Booking today is allowed because "today" comes from the clock, not the system date.
         Reservation created = create(room101, TODAY, TODAY.plusDays(2), 2, null);

@@ -47,7 +47,11 @@ public final class ReservationsPanel extends JPanel {
     private final JButton checkInButton = new JButton("Check in");
     private final JButton checkOutButton = new JButton("Check out");
     private final JButton cancelButton = new JButton("Cancel booking");
+    private final JButton paymentButton = new JButton("Add payment");
     private final JButton refreshButton = new JButton("Refresh");
+    private final PaymentsTableModel historyModel = new PaymentsTableModel();
+    private final JTable historyTable = new JTable(historyModel);
+    private final JLabel historyTitle = new JLabel("Payments");
 
     public ReservationsPanel(Services services, User actor) {
         this.services = services;
@@ -60,7 +64,7 @@ public final class ReservationsPanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
 
         add(buildToolbar(), BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        add(buildContent(), BorderLayout.CENTER);
 
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -76,7 +80,10 @@ public final class ReservationsPanel extends JPanel {
             table.getColumnModel().getColumn(column).setCellRenderer(Ui.paddedTextRenderer());
         }
 
-        table.getSelectionModel().addListSelectionListener(e -> updateButtons());
+        table.getSelectionModel().addListSelectionListener(e -> {
+            updateButtons();
+            loadHistory(selectedRow());
+        });
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -91,11 +98,57 @@ public final class ReservationsPanel extends JPanel {
         checkInButton.addActionListener(e -> checkIn());
         checkOutButton.addActionListener(e -> checkOut());
         cancelButton.addActionListener(e -> cancelReservation());
+        paymentButton.addActionListener(e -> addPayment());
         refreshButton.addActionListener(e -> refresh());
 
         setPreferredSize(new Dimension(1000, 600));
         updateButtons();
         refresh();
+    }
+
+    private javax.swing.JSplitPane buildContent() {
+        JScrollPane tableScroll = new JScrollPane(table);
+
+        Ui.styleTable(historyTable);
+        historyTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        int[] widths = {140, 110, 110, 160, 260};
+        for (int column = 0; column < widths.length; column++) {
+            historyTable.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
+        }
+        historyTable.getColumnModel().getColumn(1).setCellRenderer(Ui.moneyRenderer());
+
+        JPanel historyPanel = new JPanel(new BorderLayout(0, 4));
+        historyPanel.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+        historyPanel.add(historyTitle, BorderLayout.NORTH);
+        historyPanel.add(new JScrollPane(historyTable), BorderLayout.CENTER);
+
+        javax.swing.JSplitPane split = new javax.swing.JSplitPane(
+                javax.swing.JSplitPane.VERTICAL_SPLIT, tableScroll, historyPanel);
+        split.setResizeWeight(0.72);
+        split.setDividerLocation(380);
+        return split;
+    }
+
+    private void loadHistory(ReservationListItem item) {
+        if (item == null) {
+            historyModel.clear();
+            historyTitle.setText("Payments");
+            return;
+        }
+        historyTitle.setText("Payments for reservation #" + item.id() + " · " + item.guestName());
+        Async.run(historyTable, () -> services.payments().history(actor, item.id()),
+                historyModel::setRows);
+    }
+
+    private void addPayment() {
+        ReservationListItem selected = selectedRow();
+        if (selected == null) {
+            return;
+        }
+        PaymentDialog.show(this, services, actor, selected, () -> {
+            refresh();
+            loadHistory(selected);
+        });
     }
 
     private JPanel buildToolbar() {
@@ -105,6 +158,7 @@ public final class ReservationsPanel extends JPanel {
         buttons.add(checkInButton);
         buttons.add(checkOutButton);
         buttons.add(cancelButton);
+        buttons.add(paymentButton);
         buttons.add(refreshButton);
 
         statusCombo.addItem("All statuses");
@@ -275,5 +329,6 @@ public final class ReservationsPanel extends JPanel {
         checkInButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
         checkOutButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CHECKED_IN);
         cancelButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
+        paymentButton.setEnabled(hasSelection);
     }
 }

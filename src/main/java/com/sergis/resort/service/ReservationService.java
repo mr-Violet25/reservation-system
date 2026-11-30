@@ -251,6 +251,21 @@ public final class ReservationService {
         return reservations.search(text == null ? "" : text.trim(), status, from, to);
     }
 
+    /** Arrivals, departures, in-house guests and free rooms for the current day. */
+    public TodaySnapshot today(User actor) throws AccessDeniedException {
+        Authz.require(actor, Permission.VIEW_TODAY);
+        LocalDate today = LocalDate.now(clock);
+        LocalDate tomorrow = today.plusDays(1);
+        int availableTonight = (int) rooms.findActive().stream()
+                .filter(room -> !reservations.overlaps(room.id(), today, tomorrow, null))
+                .count();
+        return new TodaySnapshot(today,
+                reservations.arrivalsOn(today),
+                reservations.departuresOn(today),
+                reservations.inHouse(),
+                availableTonight);
+    }
+
     /**
      * Active rooms that are free for the half-open range, excluding the reservation being
      * edited so it does not rule out its own room.

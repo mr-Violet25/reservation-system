@@ -39,6 +39,9 @@ public final class MainFrame extends JFrame {
         JPanel header = buildHeader();
 
         JTabbedPane tabs = new JTabbedPane();
+        if (user.role().has(Permission.VIEW_TODAY)) {
+            tabs.addTab("Today", new TodayPanel(services, user));
+        }
         if (user.role().has(Permission.VIEW_RESERVATIONS)) {
             tabs.addTab("Reservations", new ReservationsPanel(services, user));
         }

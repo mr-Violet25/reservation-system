@@ -128,6 +128,41 @@ final class InMemoryReservationRepository implements ReservationRepository {
     }
 
     @Override
+    public List<ReservationListItem> arrivalsOn(LocalDate date) {
+        return listItems(reservation -> reservation.status() == ReservationStatus.CONFIRMED
+                && reservation.checkIn().equals(date));
+    }
+
+    @Override
+    public List<ReservationListItem> departuresOn(LocalDate date) {
+        return listItems(reservation -> reservation.status() == ReservationStatus.CHECKED_IN
+                && reservation.checkOut().equals(date));
+    }
+
+    @Override
+    public List<ReservationListItem> inHouse() {
+        return listItems(reservation -> reservation.status() == ReservationStatus.CHECKED_IN);
+    }
+
+    private List<ReservationListItem> listItems(
+            java.util.function.Predicate<Reservation> filter) {
+        List<ReservationListItem> rows = new ArrayList<>();
+        reservations.values().stream().filter(filter)
+                .sorted((a, b) -> a.checkIn().compareTo(b.checkIn()))
+                .forEach(reservation -> rows.add(new ReservationListItem(
+                        reservation.id(),
+                        "Guest " + reservation.guestId(),
+                        roomNames.getOrDefault(reservation.roomId(), "Room"),
+                        reservation.checkIn(),
+                        reservation.checkOut(),
+                        reservation.numGuests(),
+                        reservation.total(),
+                        BigDecimal.ZERO,
+                        reservation.status())));
+        return rows;
+    }
+
+    @Override
     public List<ReservationExportRow> exportRows(LocalDate from, LocalDate to) {
         List<ReservationExportRow> rows = new ArrayList<>();
         for (Reservation reservation : reservations.values()) {

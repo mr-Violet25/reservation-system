@@ -52,6 +52,15 @@ public interface ReservationRepository {
     List<ReservationListItem> search(String text, ReservationStatus status,
                                      LocalDate from, LocalDate to);
 
+    /** Confirmed reservations whose check-in is exactly {@code date}. */
+    List<ReservationListItem> arrivalsOn(LocalDate date);
+
+    /** Checked-in reservations whose check-out is exactly {@code date}. */
+    List<ReservationListItem> departuresOn(LocalDate date);
+
+    /** Everyone currently in house, by check-out date. */
+    List<ReservationListItem> inHouse();
+
     List<ReservationExportRow> exportRows(LocalDate from, LocalDate to);
 
     int occupiedRoomNights(LocalDate from, LocalDate to);
