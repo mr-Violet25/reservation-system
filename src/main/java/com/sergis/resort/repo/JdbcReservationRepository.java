@@ -202,6 +202,12 @@ public final class JdbcReservationRepository implements ReservationRepository {
     }
 
     @Override
+    public List<ReservationListItem> forGuest(int guestId) {
+        return queryList(LIST_SELECT + " WHERE res.guest_id = ?"
+                + " ORDER BY res.check_in DESC, res.id DESC", List.of(guestId));
+    }
+
+    @Override
     public List<ReservationListItem> arrivalsOn(LocalDate date) {
         return queryList(LIST_SELECT + " WHERE res.check_in = ? AND res.status = 'CONFIRMED'"
                         + " ORDER BY r.name",

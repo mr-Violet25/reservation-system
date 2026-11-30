@@ -128,6 +128,14 @@ final class InMemoryReservationRepository implements ReservationRepository {
     }
 
     @Override
+    public List<ReservationListItem> forGuest(int guestId) {
+        List<ReservationListItem> items = new ArrayList<>(
+                listItems(reservation -> reservation.guestId() == guestId));
+        java.util.Collections.reverse(items);
+        return items;
+    }
+
+    @Override
     public List<ReservationListItem> arrivalsOn(LocalDate date) {
         return listItems(reservation -> reservation.status() == ReservationStatus.CONFIRMED
                 && reservation.checkIn().equals(date));

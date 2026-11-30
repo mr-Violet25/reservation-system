@@ -52,6 +52,9 @@ public interface ReservationRepository {
     List<ReservationListItem> search(String text, ReservationStatus status,
                                      LocalDate from, LocalDate to);
 
+    /** Every reservation for one guest, newest first. */
+    List<ReservationListItem> forGuest(int guestId);
+
     /** Confirmed reservations whose check-in is exactly {@code date}. */
     List<ReservationListItem> arrivalsOn(LocalDate date);
 

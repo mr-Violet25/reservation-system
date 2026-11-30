@@ -7,7 +7,9 @@ import com.sergis.resort.model.User;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JSplitPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
@@ -29,6 +31,10 @@ public final class GuestsPanel extends JPanel {
     private final JTextField searchField = new JTextField(24);
     private final JButton addButton = new JButton("Add guest");
     private final JButton editButton = new JButton("Edit guest");
+    private final GuestHistoryTableModel historyModel = new GuestHistoryTableModel();
+    private final JTable historyTable = new JTable(historyModel);
+    private final JLabel historyTitle = new JLabel("Reservations");
+    private int historyGeneration;
 
     public GuestsPanel(Services services, User actor) {
         this.services = services;
@@ -61,10 +67,13 @@ public final class GuestsPanel extends JPanel {
         editButton.setEnabled(false);
 
         add(toolbar, BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        add(buildContent(), BorderLayout.CENTER);
 
         searchField.addActionListener(e -> refresh());
-        table.getSelectionModel().addListSelectionListener(e -> updateButtons());
+        table.getSelectionModel().addListSelectionListener(e -> {
+            updateButtons();
+            loadHistory(selectedGuest());
+        });
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -76,6 +85,55 @@ public final class GuestsPanel extends JPanel {
 
         setPreferredSize(new Dimension(900, 560));
         refresh();
+    }
+
+    /** The guest list on top, that guest's booking history underneath. */
+    private JSplitPane buildContent() {
+        Ui.styleTable(historyTable);
+        historyTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        int[] widths = {150, 110, 110, 70, 120, 120};
+        for (int column = 0; column < widths.length; column++) {
+            historyTable.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
+        }
+        historyTable.getColumnModel().getColumn(4).setCellRenderer(Ui.moneyRenderer());
+        for (int column : new int[] {0, 5}) {
+            historyTable.getColumnModel().getColumn(column).setCellRenderer(Ui.paddedTextRenderer());
+        }
+
+        JPanel historyPanel = new JPanel(new BorderLayout(0, 4));
+        historyPanel.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+        historyPanel.add(historyTitle, BorderLayout.NORTH);
+        historyPanel.add(new JScrollPane(historyTable), BorderLayout.CENTER);
+
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+                new JScrollPane(table), historyPanel);
+        split.setResizeWeight(0.66);
+        split.setDividerLocation(380);
+        return split;
+    }
+
+    private void loadHistory(Guest guest) {
+        int generation = ++historyGeneration;
+        if (guest == null) {
+            historyModel.clear();
+            historyTitle.setText("Reservations");
+            return;
+        }
+        historyTitle.setText("Reservations for " + guest.fullName());
+        Async.runQuietly(() -> services.reservations().history(actor, guest.id()), rows -> {
+            if (generation != historyGeneration) {
+                return; // The user picked another guest while this was loading.
+            }
+            historyModel.setRows(rows);
+            historyTitle.setText("Reservations for " + guest.fullName()
+                    + (rows.isEmpty() ? "  ·  none yet" : "  ·  " + rows.size()));
+        }, error -> {
+            if (generation == historyGeneration) {
+                historyModel.clear();
+                historyTitle.setText("Reservations for " + guest.fullName());
+                Ui.showError(this, error);
+            }
+        });
     }
 
     private void refresh() {

@@ -356,6 +356,21 @@ class ReservationServiceTest {
     }
 
     @Test
+    void guestHistoryListsOnlyThatGuestsBookingsNewestFirst() throws Exception {
+        Reservation later = create(room101, TODAY, TODAY.plusDays(2), 2, null);
+        Reservation sooner = create(villa, TODAY.plusDays(1), TODAY.plusDays(3), 2, null);
+        reservations.seed(guest.id() + 1, room101.id(), TODAY.plusDays(4),
+                TODAY.plusDays(5), ReservationStatus.CONFIRMED,
+                new BigDecimal("2500.00"), BigDecimal.ZERO);
+
+        List<ReservationListItem> items = service.history(frontDesk, guest.id());
+
+        assertEquals(2, items.size());
+        assertEquals(sooner.id(), items.get(0).id());
+        assertEquals(later.id(), items.get(1).id());
+    }
+
+    @Test
     void calendarListsOnlyOccupyingStaysInTheWindow() throws Exception {
         Reservation confirmed = create(villa, TODAY, TODAY.plusDays(2), 2, null);
         Reservation cancelled = create(room101, TODAY, TODAY.plusDays(2), 2, null);

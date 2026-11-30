@@ -251,6 +251,13 @@ public final class ReservationService {
         return reservations.search(text == null ? "" : text.trim(), status, from, to);
     }
 
+    /** Every booking for one guest, newest first, for the guest screen's history panel. */
+    public List<ReservationListItem> history(User actor, int guestId)
+            throws AccessDeniedException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        return reservations.forGuest(guestId);
+    }
+
     /**
      * Occupying reservations that touch {@code [from, to)}, for the calendar grid. Cancelled
      * and checked-out stays are left out because their rooms are free again.

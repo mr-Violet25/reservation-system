@@ -135,11 +135,13 @@ The script is separate from the schema so it can be deleted without touching mig
 
 ```bash
 ./mvnw test                       # unit tests, no database needed
-./mvnw test -Dintegration=true    # adds the double-booking test against MySQL
+./mvnw test -Dintegration=true    # adds the database tests against MySQL
 ```
 
-The integration test uses the same `db.properties`, skips itself when the database is
-unreachable, and cleans up the rows it creates.
+The integration tests use the same `db.properties`, skip themselves when the database is
+unreachable, and clean up the rows they create. `TwoInstanceBookingIntegrationTest` opens
+two separate connection pools (as two app copies would) and races the same booking; run it
+alone with `./mvnw test -Dintegration=true -Dtest=TwoInstanceBookingIntegrationTest`.
 
 ### Manual checklist (run against real MySQL)
 
