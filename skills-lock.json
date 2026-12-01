@@ -56,6 +56,13 @@
       "sourceType": "github",
       "skillPath": "skills/704-technologies-sql/SKILL.md",
       "computedHash": "c4f4421e11135cabbecfff23fd1d2eda2b14df4ab9e2f11b505389d6ff4e9eba"
+    },
+    "ui-ux-pro-max": {
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": null,
+      "sourceType": "github",
+      "skillPath": ".agents/skills/ui-ux-pro-max/SKILL.md",
+      "computedHash": null
     }
   }
 }

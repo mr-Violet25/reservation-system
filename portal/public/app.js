@@ -13,6 +13,8 @@ let chatUnread = 0;
 /*  Data                                                              */
 /* ------------------------------------------------------------------ */
 
+const ROOM_IMAGE = 'images/hero-beach.svg';
+
 const rooms = [
   {
     id: 1,
@@ -21,7 +23,8 @@ const rooms = [
     capacity: 'Up to 2 Guests',
     beds: '1 Double/Full Bed • Private Bathroom',
     highlights: 'Air-conditioned, flat-screen TV, refrigerator, free Wi-Fi. Ideal for couples or solo travelers heading to Kalanggaman Island.',
-    icon: 'fa-solid fa-bed'
+    icon: 'fa-solid fa-bed',
+    image: ROOM_IMAGE
   },
   {
     id: 2,
@@ -30,7 +33,8 @@ const rooms = [
     capacity: 'Up to 2 Guests',
     beds: '1 Queen Bed • Private Bathroom (~161 sq ft)',
     highlights: 'Upgraded space with queen bedding, air conditioning, refrigerator, flat-screen TV, and free Wi-Fi.',
-    icon: 'fa-solid fa-bed'
+    icon: 'fa-solid fa-bed',
+    image: ROOM_IMAGE
   },
   {
     id: 3,
@@ -39,7 +43,8 @@ const rooms = [
     capacity: 'Up to 4 Guests',
     beds: '2 Bunk Beds • Private Bathroom',
     highlights: 'Budget-friendly setup for small groups or barkadas, equipped with A/C, refrigerator, TV, and free Wi-Fi.',
-    icon: 'fa-solid fa-bed'
+    icon: 'fa-solid fa-bed',
+    image: ROOM_IMAGE
   },
   {
     id: 4,
@@ -48,7 +53,8 @@ const rooms = [
     capacity: 'Up to 8 Guests',
     beds: '2 Queen Beds + 4 Single/Twin Beds + 1 Futon • Private Bathroom (~538 sq ft)',
     highlights: 'Spacious family suite with air conditioning, refrigerator, TV, and easy access to the beach.',
-    icon: 'fa-solid fa-bed'
+    icon: 'fa-solid fa-bed',
+    image: ROOM_IMAGE
   },
   {
     id: 5,
@@ -57,7 +63,8 @@ const rooms = [
     capacity: 'Up to 14 Guests',
     beds: '4 Full Beds • Shared Bathroom (~1,615 sq ft)',
     highlights: 'Private balcony with sea view, dedicated dining area, refrigerator, A/C, and room for large reunions or company outings.',
-    icon: 'fa-solid fa-house'
+    icon: 'fa-solid fa-house',
+    image: ROOM_IMAGE
   }
 ];
 
@@ -85,7 +92,7 @@ function renderRooms() {
   grid.innerHTML = rooms.map(room => `
     <article class="room-card">
       <div class="room-image">
-        <i class="${room.icon}"></i>
+        <img src="${escapeHtml(room.image)}" alt="${escapeHtml(room.name)}" loading="lazy" />
       </div>
       <div class="room-body">
         <h3>${escapeHtml(room.name)}</h3>

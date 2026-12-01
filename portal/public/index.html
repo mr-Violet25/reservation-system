@@ -50,9 +50,9 @@
         <a href="#contact">Location &amp; Contact</a>
       </div>
 
-      <a class="btn btn-primary nav-cta" href="#rooms">Book Now</a>
+      <a class="btn btn-primary nav-cta btn-solid" href="#rooms">Book Now</a>
 
-      <button class="nav-toggle" aria-label="Toggle menu">
+      <button class="nav-toggle" aria-label="Toggle menu" aria-expanded="false">
         <i class="fa-solid fa-bars"></i>
       </button>
     </div>
@@ -60,23 +60,27 @@
 
   <!-- Hero -->
   <header class="hero" id="home">
-    <div class="hero-content">
-      <span class="hero-badge">Palompon, Leyte &bull; Beachfront</span>
-      <h1 class="hero-title">Wake Up to Sea Breezes in Palompon, Leyte</h1>
-      <p class="hero-sub">
-        Located in tranquil Sitio Buaya, Barangay Sabang, Sergi&rsquo;s Beach Resort offers direct beachfront access,
-        budget-friendly rooms, and open-air cottages just 5 minutes from Palompon town proper and the Kalanggaman Island port.
-      </p>
-      <div class="hero-ctas">
-        <a href="https://www.facebook.com/sergibeachresort" class="btn btn-outline" target="_blank" rel="noopener">
-          <i class="fa-brands fa-facebook-messenger"></i> Message Us to Book
-        </a>
-        <a href="#rooms" class="btn btn-solid">Explore Rooms &amp; Rates</a>
+    <div class="hero-wrapper">
+      <div class="hero-bg">
+        <img src="images/hero-beach.svg" alt="Beachfront view of Sergi's Beach Resort Palompon" loading="eager" />
       </div>
-    </div>
-    <div class="hero-image">
-      <div class="hero-img-placeholder">
-        <i class="fa-solid fa-water"></i>
+      <div class="hero-shape"></div>
+      <div class="hero-content">
+        <span class="hero-badge"><i class="fa-solid fa-location-dot"></i> Palompon, Leyte &bull; Beachfront</span>
+        <h1 class="hero-title">Wake Up to Sea Breezes in Palompon, Leyte</h1>
+        <p class="hero-sub">
+          Located in tranquil Sitio Buaya, Barangay Sabang, Sergi&rsquo;s Beach Resort offers direct beachfront access,
+          budget-friendly rooms, and open-air cottages just 5 minutes from Palompon town proper and the Kalanggaman Island port.
+        </p>
+        <div class="hero-ctas">
+          <a href="https://www.facebook.com/sergibeachresort" class="btn btn-outline" target="_blank" rel="noopener">
+            <i class="fa-brands fa-facebook-messenger"></i> Message Us to Book
+          </a>
+          <a href="#rooms" class="btn btn-solid">Explore Rooms &amp; Rates</a>
+        </div>
+      </div>
+      <div class="hero-illustration">
+        <img src="images/hero-beach.svg" alt="Beachfront cottages at Sergi's Beach Resort" loading="lazy" />
       </div>
     </div>
   </header>
@@ -123,6 +127,24 @@
           <p class="section-desc">
             Visiting for the day? Enjoy our sandy shoreline, picnic areas, and open-air cottages from 6:00 AM to 8:00 PM.
           </p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-sun"></i></div>
+            <h4>Day Use Entrance</h4>
+            <p>₱30 / head &bull; 6:00 AM – 8:00 PM &bull; Children 5 and below free</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-hut"></i></div>
+            <h4>Open Beach Cottage</h4>
+            <p>₱350 / cottage &bull; Fits up to 15 guests &bull; Steps from the shoreline</p>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon"><i class="fa-solid fa-utensils"></i></div>
+            <h4>Corkage Guide</h4>
+            <p>FREE for 1–2 dishes &bull; ₱300–₱500 for more &bull; Waived on ₱1,000+ food orders</p>
+          </div>
         </div>
 
         <div class="fee-table">
@@ -195,7 +217,7 @@
           </div>
 
           <div class="card">
-            <div class="card-icon" style="background: #E4F2EF; color: #0F766E;">
+            <div class="card-icon" style="background: var(--accent-soft); color: var(--accent-dark);">
               <i class="fa-solid fa-champagne-glasses"></i>
             </div>
             <h3>Weddings, Debuts &amp; Corporate Events</h3>
@@ -236,23 +258,38 @@
             <h3>FAQ</h3>
             <div class="faq">
               <div class="faq-item">
-                <button class="faq-question">What are check-in and check-out times?</button>
+                <button class="faq-question">
+                  <span>What are check-in and check-out times?</span>
+                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                </button>
                 <div class="faq-answer">Standard check-in is 2:00 PM and check-out is 12:00 PM (noon). Early check-in is subject to room availability.</div>
               </div>
               <div class="faq-item">
-                <button class="faq-question">What do I need at check-in?</button>
+                <button class="faq-question">
+                  <span>What do I need at check-in?</span>
+                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                </button>
                 <div class="faq-answer">A valid government-issued ID and a cash deposit for incidentals.</div>
               </div>
               <div class="faq-item">
-                <button class="faq-question">What is the cancellation policy?</button>
+                <button class="faq-question">
+                  <span>What is the cancellation policy?</span>
+                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                </button>
                 <div class="faq-answer">Please notify us at least 24 hours before your check-in date for cancellations or rebooking.</div>
               </div>
               <div class="faq-item">
-                <button class="faq-question">Are pets allowed?</button>
+                <button class="faq-question">
+                  <span>Are pets allowed?</span>
+                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                </button>
                 <div class="faq-answer">Policies vary depending on booking platform — please message our front desk directly prior to arrival if you plan to bring pets.</div>
               </div>
               <div class="faq-item">
-                <button class="faq-question">Is there a swimming pool?</button>
+                <button class="faq-question">
+                  <span>Is there a swimming pool?</span>
+                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                </button>
                 <div class="faq-answer">No, Sergi's Beach Resort is a natural beachfront property with direct sea swimming access.</div>
               </div>
             </div>
@@ -325,13 +362,45 @@
 
   <!-- Footer -->
   <footer class="footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <i class="fa-solid fa-palm-tree"></i>
-        <span>Sergi's Beach Resort</span>
+    <div class="footer-inner">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <i class="fa-solid fa-palm-tree"></i>
+          <span>Sergi's Beach Resort</span>
+        </div>
+        <p class="footer-tagline">Your Peaceful Beachfront Escape in Palompon, Leyte &bull; Relax by the Sea—Just 5 Minutes from the Kalanggaman Island Jump-Off</p>
+
+        <div class="footer-links">
+          <div class="footer-col">
+            <h4>Stay</h4>
+            <ul>
+              <li><a href="#rooms">Rooms &amp; Rates</a></li>
+              <li><a href="#day-tour">Day Tour &amp; Cottages</a></li>
+              <li><a href="#dining-events">Dining &amp; Events</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Visit</h4>
+            <ul>
+              <li><a href="#contact">Location &amp; Contact</a></li>
+              <li><a href="#policies">Policies &amp; FAQ</a></li>
+              <li><a href="tel:+639056183919">+63 905 618 3919</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h4>Follow</h4>
+            <ul>
+              <li><a href="https://www.facebook.com/sergibeachresort" target="_blank" rel="noopener">Facebook</a></li>
+              <li><a href="mailto:sergisresortandhotel@gmail.com">Email</a></li>
+              <li><a href="#">Messenger</a></li>
+            </ul>
+          </div>
+        </div>
       </div>
-      <p class="footer-tagline">Your Peaceful Beachfront Escape in Palompon, Leyte &bull; Relax by the Sea—Just 5 Minutes from the Kalanggaman Island Jump-Off</p>
-      <p class="footer-copy">&copy; 2026 Sergi's Beach Resort and Hotel. All rights reserved.</p>
+
+      <div class="footer-bottom">
+        <p class="footer-copy">&copy; 2026 Sergi's Beach Resort and Hotel. All rights reserved.</p>
+      </div>
     </div>
   </footer>
 
