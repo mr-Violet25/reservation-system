@@ -1074,11 +1074,14 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+const STAR_FILLED = '<svg class="star-icon star-filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
+const STAR_EMPTY = '<svg class="star-icon star-empty" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+
 function renderStars(ratingOutOf10) {
   const starsOutOf5 = Math.round(ratingOutOf10 / 2);
   let html = '';
   for (let i = 0; i < 5; i++) {
-    html += i < starsOutOf5 ? '★' : '☆';
+    html += i < starsOutOf5 ? STAR_FILLED : STAR_EMPTY;
   }
   return html;
 }
