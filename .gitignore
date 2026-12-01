@@ -6,6 +6,7 @@ src/main/resources/db.properties
 
 # Online portal local credentials and dependencies
 portal/.env
+portal/src/.env
 portal/node_modules/
 
 # Runtime logs
