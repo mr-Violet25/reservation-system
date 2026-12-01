@@ -1,0 +1,79 @@
+[
+  {
+    "source": "booking.com",
+    "resort_name": "My Resort",
+    "author": "Anonymous",
+    "rating": null,
+    "text": "",
+    "date": "",
+    "language": "en",
+    "review_url": "https://www.booking.com/hotel/ph/sergi-39-s-resort-and.html?chal_t=1796086356598&force_referer=https%3A%2F%2Fwww.google.com%2F&tab=reviews",
+    "scraped_at": ""
+  },
+  {
+    "source": "agoda",
+    "resort_name": "My Resort",
+    "author": "Anonymous",
+    "rating": null,
+    "text": "10.0 Exceptional Ma-Ann from Philippines Couple Deluxe Queen Room Stayed 1 night in October 2026",
+    "date": "",
+    "language": "en",
+    "review_url": "https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&ds=elOreWga%2BfgSwQC3",
+    "scraped_at": ""
+  },
+  {
+    "source": "agoda",
+    "resort_name": "My Resort",
+    "author": "Anonymous",
+    "rating": null,
+    "text": "10.0 Exceptional Julianne from Philippines Group Classic Quadruple Room Stayed 2 nights in March 2026",
+    "date": "",
+    "language": "en",
+    "review_url": "https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&ds=elOreWga%2BfgSwQC3",
+    "scraped_at": ""
+  },
+  {
+    "source": "agoda",
+    "resort_name": "My Resort",
+    "author": "Anonymous",
+    "rating": null,
+    "text": "9.6 Exceptional Maria from Philippines Group Classic Quadruple Room Stayed 2 nights in April 2026",
+    "date": "",
+    "language": "en",
+    "review_url": "https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&ds=elOreWga%2BfgSwQC3",
+    "scraped_at": ""
+  },
+  {
+    "source": "agoda",
+    "resort_name": "My Resort",
+    "author": "Anonymous",
+    "rating": null,
+    "text": "10.0 Exceptional Carlo from United States Couple Deluxe Queen Room Stayed 2 nights in February 2026",
+    "date": "",
+    "language": "en",
+    "review_url": "https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&ds=elOreWga%2BfgSwQC3",
+    "scraped_at": ""
+  },
+  {
+    "source": "agoda",
+    "resort_name": "My Resort",
+    "author": "Anonymous",
+    "rating": null,
+    "text": "8.8 Excellent Stephanie from Philippines Solo traveler Standard Double Room Stayed 3 nights in August 2026",
+    "date": "",
+    "language": "en",
+    "review_url": "https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&ds=elOreWga%2BfgSwQC3",
+    "scraped_at": ""
+  },
+  {
+    "source": "agoda",
+    "resort_name": "My Resort",
+    "author": "Anonymous",
+    "rating": null,
+    "text": "10.0 Exceptional Rhea from Philippines Group Four-Bedroom House Stayed 1 night in December 2025",
+    "date": "",
+    "language": "en",
+    "review_url": "https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&ds=elOreWga%2BfgSwQC3",
+    "scraped_at": ""
+  }
+]
