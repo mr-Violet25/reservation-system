@@ -12,6 +12,7 @@ const roomRoutes = require('./routes/rooms');
 const guestRoutes = require('./routes/guests');
 const siteRoutes = require('./routes/site');
 const chatSocket = require('./socket/chat');
+const { startOnlineHoldSweeper } = require('./lib/onlineHold');
 
 const app = express();
 app.disable('x-powered-by');
@@ -19,6 +20,8 @@ app.use(cors());
 // Booking forms are small; a cap keeps a huge body from tying up the server.
 app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
+// Serve project-level photo assets (e.g. photos/hero.png) used by the public site.
+app.use('/photos', express.static(path.join(__dirname, '..', '..', 'photos')));
 
 // Photos uploaded from the desktop app's Website tab land here.
 fs.mkdirSync(path.join(__dirname, '..', 'public', 'uploads'), { recursive: true });
@@ -78,6 +81,7 @@ const io = new Server(server, {
 });
 
 chatSocket(io, pool);
+startOnlineHoldSweeper(pool);
 
 const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, () => {

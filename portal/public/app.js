@@ -88,9 +88,15 @@ function renderInline(value) {
   return escapeHtml(value).replace(/\*([^*]+)\*/g, '<em>$1</em>');
 }
 
+/** Absolute URL for an uploaded photo path, or an empty string when there is none. */
+function roomImageUrl(imagePath) {
+  if (!imagePath) return '';
+  return imagePath.startsWith('/') ? imagePath : '/' + imagePath;
+}
+
 /** Uploaded photo when there is one; otherwise the site's hatched placeholder. */
 function mediaBlock({ imagePath, alt, tag, modifier = '', extra = '' }) {
-  const url = imagePath ? (imagePath.startsWith('/') ? imagePath : '/' + imagePath) : '';
+  const url = roomImageUrl(imagePath);
   if (url) {
     return `<div class="media ${modifier} media--photo">
       <img class="media__img" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" />
@@ -274,8 +280,6 @@ const els = {
   bookingForm: document.getElementById('booking-form'),
   bookingMsg: document.getElementById('booking-msg'),
   bookingSuccess: document.getElementById('booking-success'),
-  checkInInput: document.getElementById('check-in'),
-  checkOutInput: document.getElementById('check-out'),
   numGuestsInput: document.getElementById('num-guests'),
   btnCheckAvailability: document.getElementById('btn-check-availability'),
   panelDates: document.getElementById('panel-dates'),
@@ -292,7 +296,13 @@ const els = {
   summaryNights: document.getElementById('summary-nights'),
   summaryGuests: document.getElementById('summary-guests'),
   summaryRoom: document.getElementById('summary-room'),
-  summaryTotal: document.getElementById('summary-total')
+  summaryTotal: document.getElementById('summary-total'),
+  roomBanner: document.getElementById('room-banner'),
+  roomBannerImg: document.getElementById('room-banner-img'),
+  roomBannerEmpty: document.getElementById('room-banner-empty'),
+  roomBannerType: document.getElementById('room-banner-type'),
+  roomBannerName: document.getElementById('room-banner-name'),
+  roomBannerRate: document.getElementById('room-banner-rate')
 };
 
 /* ── Initialization ───────────────────────────────────────────────── */
@@ -309,14 +319,10 @@ document.addEventListener('DOMContentLoaded', () => {
   initScrollProgress();
   initReveals();
   initToastContainer();
-  initQuickSearch();
+  initAvailabilityModal();
   initSite();
   initRooms();
 
-  // Set min date for check-in (today)
-  const today = toIsoDate(new Date());
-  if (els.checkInInput) els.checkInInput.min = today;
-  if (els.checkOutInput) els.checkOutInput.min = today;
 });
 
 /* ── Rooms Rendering (public display) ──────────────────────────────── */
@@ -411,36 +417,143 @@ function renderRooms(roomList) {
   });
 }
 
-/* ── Quick availability search (hero) ──────────────────────────────── */
+/* ── Availability modal ────────────────────────────────────────────── */
 
-function initQuickSearch() {
-  const form = document.getElementById('quick-search-form');
-  if (!form) return;
+function initAvailabilityModal() {
+  const modal = document.getElementById('availability-modal');
+  const form = document.getElementById('availability-form');
+  if (!modal || !form) return;
 
-  const quickIn = document.getElementById('quick-check-in');
-  const quickOut = document.getElementById('quick-check-out');
-  const quickGuests = document.getElementById('quick-guests');
+  const checkInField = createDateField({ inputId: 'availability-check-in', pickerId: 'availability-check-in-picker', errorId: 'availability-check-in-error' });
+  const checkOutField = createDateField({ inputId: 'availability-check-out', pickerId: 'availability-check-out-picker', errorId: 'availability-check-out-error' });
+  const guestsInput = document.getElementById('availability-guests');
+  const closeEls = modal.querySelectorAll('[data-availability-close]');
+
+  let triggerEl = null;
 
   const today = toIsoDate(new Date());
-  quickIn.min = today;
-  quickIn.value = today;
-  quickOut.min = today;
-  quickOut.value = addDays(today, 2);
+  checkInField.picker.min = today;
+  checkOutField.picker.min = today;
+  if (!checkInField.getIso()) checkInField.setIso(today);
+  if (!checkOutField.getIso()) checkOutField.setIso(addDays(today, 2));
 
-  quickIn.addEventListener('change', () => {
-    quickOut.min = quickIn.value;
-    if (quickOut.value && quickOut.value <= quickIn.value) {
-      quickOut.value = addDays(quickIn.value, 1);
+  const validateOrder = () => {
+    const inIso = checkInField.getIso();
+    const outIso = checkOutField.getIso();
+    if (inIso && outIso && outIso <= inIso) {
+      checkOutField.setError('Check-out must be after check-in.');
+      return false;
     }
+    return true;
+  };
+
+  const openModal = (trigger) => {
+    triggerEl = trigger || null;
+
+    // A mobile menu may be open behind the dialog.
+    document.getElementById('nav-list')?.classList.remove('active');
+    document.getElementById('main-nav')?.classList.remove('open');
+    document.getElementById('site-header')?.classList.remove('nav-open');
+    document.getElementById('nav-toggle')?.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('no-scroll');
+
+    // Dates go stale if the page stays open past midnight.
+    const now = toIsoDate(new Date());
+    checkInField.picker.min = now;
+    checkOutField.picker.min = now;
+    const inIso = checkInField.getIso();
+    if (!inIso || inIso < now) checkInField.setIso(now);
+    const outIso = checkOutField.getIso();
+    if (!outIso || outIso <= checkInField.getIso()) checkOutField.setIso(addDays(checkInField.getIso(), 2));
+
+    checkInField.setError('');
+    checkOutField.setError('');
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    checkInField.input.focus({ preventScroll: true });
+  };
+
+  const closeModal = () => {
+    if (!modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    if (!document.getElementById('booking-modal')?.classList.contains('open')) {
+      document.body.style.overflow = '';
+    }
+    if (triggerEl) {
+      triggerEl.focus({ preventScroll: true });
+      triggerEl = null;
+    }
+  };
+
+  document.querySelectorAll('[data-availability-open]').forEach(trigger => {
+    trigger.addEventListener('click', () => openModal(trigger));
+  });
+
+  closeEls.forEach(el => el.addEventListener('click', closeModal));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+  });
+
+  // Keep focus inside the dialog while it is open.
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(modal.querySelectorAll('button, input, select, a[href]'))
+      .filter(el => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+
+  checkInField.input.addEventListener('input', () => {
+    checkOutField.picker.min = checkInField.getIso() || toIsoDate(new Date());
+  });
+
+  checkInField.input.addEventListener('blur', () => {
+    validateDateField(checkInField, 'check-in');
+    validateOrder();
+  });
+
+  checkOutField.input.addEventListener('blur', () => {
+    validateDateField(checkOutField, 'check-out');
+    validateOrder();
   });
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!quickIn.value || !quickOut.value) return;
-    openBookingModal(null, document.querySelector('#nav-book-now'), {
-      checkIn: quickIn.value,
-      checkOut: quickOut.value,
-      guests: parseInt(quickGuests.value, 10) || 2,
+    const checkIn = validateDateField(checkInField, 'check-in', { required: true });
+    const checkOut = validateDateField(checkOutField, 'check-out', { required: true });
+
+    if (!checkIn) {
+      checkInField.input.focus();
+      return;
+    }
+    if (!checkOut) {
+      checkOutField.input.focus();
+      return;
+    }
+
+    if (checkOut <= checkIn) {
+      checkOutField.setError('Check-out must be after check-in.');
+      checkOutField.input.focus();
+      return;
+    }
+
+    const source = triggerEl;
+    closeModal();
+    openBookingModal(null, source, {
+      checkIn,
+      checkOut,
+      guests: parseInt(guestsInput.value, 10) || 2,
       autoCheck: true
     });
   });
@@ -457,6 +570,159 @@ function addDays(isoDate, days) {
   const d = new Date(isoDate + 'T00:00:00');
   d.setDate(d.getDate() + days);
   return toIsoDate(d);
+}
+
+/* ── Date fields: typed MM/DD/YYYY plus the native calendar ───────── */
+
+/** YYYY-MM-DD to the MM/DD/YYYY a guest types and reads. */
+function isoToDateText(iso) {
+  if (!iso) return '';
+  const [year, month, day] = iso.split('-');
+  if (!year || !month || !day) return '';
+  return `${month}/${day}/${year}`;
+}
+
+/** Parse a typed MM/DD/YYYY date; `iso` is empty when the text is unusable. */
+function parseTypedDate(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return { iso: '', error: '' };
+
+  const match = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return { iso: '', error: 'Enter the date as MM/DD/YYYY, e.g. 12/24/2026.' };
+
+  const month = Number(match[1]);
+  const day = Number(match[2]);
+  const year = Number(match[3]);
+  if (year < 1900 || year > 2200) return { iso: '', error: 'Enter a valid four-digit year.' };
+
+  const date = new Date(year, month - 1, day);
+  if (date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return { iso: '', error: 'That date does not exist. Check the month and day.' };
+  }
+
+  return { iso: toIsoDate(date), error: '' };
+}
+
+/** Insert slashes as digits are typed, keeping the caret beside the last digit touched. */
+function formatTypedDate(input) {
+  const raw = input.value;
+  const caret = input.selectionStart == null ? raw.length : input.selectionStart;
+  const digitsBeforeCaret = raw.slice(0, caret).replace(/\D/g, '').length;
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+
+  let formatted = '';
+  for (let i = 0; i < digits.length; i++) {
+    if (i === 2 || i === 4) formatted += '/';
+    formatted += digits[i];
+  }
+  if (formatted === raw) return;
+
+  input.value = formatted;
+
+  let pos = 0;
+  let seen = 0;
+  while (pos < formatted.length && seen < digitsBeforeCaret) {
+    if (/\d/.test(formatted[pos])) seen++;
+    pos++;
+  }
+  // Stepping past the month keeps "12/" in front of the caret.
+  if (formatted[pos] === '/' && digitsBeforeCaret > 0 && digitsBeforeCaret % 2 === 0) pos++;
+  input.setSelectionRange(pos, pos);
+}
+
+/**
+ * Wire one date field: a text input for typing and a hidden native date input
+ * behind the calendar button. Returns null when the markup is absent.
+ */
+function createDateField({ inputId, pickerId, errorId, onChange }) {
+  const input = document.getElementById(inputId);
+  const picker = document.getElementById(pickerId);
+  const button = document.querySelector(`.date-field__button[data-date-picker="${inputId}"]`);
+  const errorEl = errorId ? document.getElementById(errorId) : null;
+  if (!input || !picker || !button) return null;
+
+  const setError = (message) => {
+    input.classList.toggle('input-error', Boolean(message));
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+    if (errorEl) {
+      errorEl.textContent = message || '';
+      errorEl.classList.toggle('is-visible', Boolean(message));
+    }
+  };
+
+  /** Keep the hidden picker on whatever valid date the text currently holds. */
+  const syncPicker = () => {
+    picker.value = parseTypedDate(input.value).iso;
+  };
+
+  input.addEventListener('input', () => {
+    formatTypedDate(input);
+    syncPicker();
+    setError('');
+    if (onChange) onChange();
+  });
+
+  // Tidy "1/5/2027" into "01/05/2027" once the guest leaves the field.
+  input.addEventListener('blur', () => {
+    const { iso } = parseTypedDate(input.value);
+    if (iso) input.value = isoToDateText(iso);
+    syncPicker();
+  });
+
+  button.addEventListener('click', () => {
+    syncPicker();
+    try {
+      if (typeof picker.showPicker === 'function') picker.showPicker();
+      else picker.focus();
+    } catch (err) {
+      picker.focus();
+    }
+  });
+
+  picker.addEventListener('change', () => {
+    input.value = isoToDateText(picker.value);
+    syncPicker();
+    setError('');
+    if (onChange) onChange();
+  });
+
+  return {
+    input,
+    picker,
+    setError,
+    getIso: () => parseTypedDate(input.value).iso,
+    setIso(iso) {
+      input.value = isoToDateText(iso);
+      picker.value = iso || '';
+      setError('');
+    }
+  };
+}
+
+/** Validate a typed date, show its inline error, and return ISO (or ''). */
+function validateDateField(field, label, { required = false } = {}) {
+  const text = field.input.value.trim();
+  const niceLabel = label.charAt(0).toUpperCase() + label.slice(1);
+
+  if (!text) {
+    field.setError(required ? `Please enter a ${label} date.` : '');
+    return '';
+  }
+
+  const { iso, error } = parseTypedDate(text);
+  if (error) {
+    field.setError(error);
+    return '';
+  }
+
+  if (iso < toIsoDate(new Date())) {
+    field.setError(`${niceLabel} cannot be in the past.`);
+    return '';
+  }
+
+  field.setError('');
+  return iso;
 }
 
 /* ── Navigation ───────────────────────────────────────────────────── */
@@ -1506,6 +1772,41 @@ function clearFieldErrors() {
 
 /* ── Booking Experience ───────────────────────────────────────────── */
 
+/** Fill the dialog's photo banner with the selected room, or hide it when there is none. */
+function showRoomBanner(roomId) {
+  const room = rooms.find(r => r.id === roomId);
+  if (!room) {
+    hideRoomBanner();
+    return;
+  }
+
+  const url = roomImageUrl(room.imagePath);
+
+  els.roomBanner.classList.add('is-visible');
+  els.roomBanner.classList.toggle('has-photo', !!url);
+  els.roomBannerImg.hidden = !url;
+  els.roomBannerEmpty.hidden = !!url;
+
+  if (url) {
+    els.roomBannerImg.src = url;
+    els.roomBannerImg.alt = `${room.name} at Sergi's Beach Resort`;
+  } else {
+    els.roomBannerImg.removeAttribute('src');
+    els.roomBannerImg.alt = '';
+  }
+
+  els.roomBannerType.textContent = room.type || room.tag || 'Room';
+  els.roomBannerName.textContent = room.name;
+  els.roomBannerRate.textContent = formatMoney(room.rate_per_night);
+}
+
+function hideRoomBanner() {
+  els.roomBanner.classList.remove('is-visible', 'has-photo');
+  els.roomBannerImg.hidden = true;
+  els.roomBannerImg.removeAttribute('src');
+  els.roomBannerImg.alt = '';
+}
+
 function initBooking() {
   const form = els.bookingForm;
   const modal = els.bookingModal;
@@ -1513,6 +1814,27 @@ function initBooking() {
   const closeBtn = els.bookingClose;
   const msg = els.bookingMsg;
   const submitBtn = els.bookingSubmit;
+
+  const todayIso = () => toIsoDate(new Date());
+  const checkInField = createDateField({ inputId: 'check-in', pickerId: 'check-in-picker', errorId: 'check-in-error' });
+  const checkOutField = createDateField({ inputId: 'check-out', pickerId: 'check-out-picker', errorId: 'check-out-error' });
+
+  const setCheckoutMin = () => {
+    if (checkOutField) checkOutField.picker.min = checkInField?.getIso() || todayIso();
+  };
+
+  const validateDateOrder = () => {
+    const inIso = checkInField?.getIso() || '';
+    const outIso = checkOutField?.getIso() || '';
+    if (inIso && outIso && outIso <= inIso) {
+      checkOutField.setError('Check-out must be after check-in.');
+      return false;
+    }
+    return true;
+  };
+
+  if (checkInField) checkInField.picker.min = todayIso();
+  if (checkOutField) checkOutField.picker.min = todayIso();
 
   // Open modal with optional preselected room and pre-filled dates
   window.openBookingModal = (preselectRoomId = null, triggerEl = null, prefill = null) => {
@@ -1522,6 +1844,7 @@ function initBooking() {
       selectedRoomId = preselectRoomId;
       const localRoom = rooms.find(r => r.id === preselectRoomId);
       if (localRoom) selectedRoomName = localRoom.name;
+      showRoomBanner(preselectRoomId);
     }
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -1533,11 +1856,10 @@ function initBooking() {
     showPanel('panel-dates');
     updateSteps(0);
 
-    if (prefill) {
-      if (prefill.checkIn) els.checkInInput.value = prefill.checkIn;
-      if (prefill.checkOut) els.checkOutInput.value = prefill.checkOut;
-      if (prefill.guests) els.numGuestsInput.value = String(prefill.guests);
-    }
+    checkInField?.setIso(prefill?.checkIn || '');
+    checkOutField?.setIso(prefill?.checkOut || '');
+    setCheckoutMin();
+    if (prefill?.guests) els.numGuestsInput.value = String(prefill.guests);
 
     // Move focus into modal for accessibility
     const focusEl = modal.querySelector('[autofocus], button, input') || closeBtn;
@@ -1563,32 +1885,44 @@ function initBooking() {
     if (e.key === 'Escape') closeBookingModal();
   });
 
-  // Date validation: check-out must be after check-in
-  els.checkInInput.addEventListener('change', () => {
-    if (els.checkOutInput.value && els.checkOutInput.value <= els.checkInInput.value) {
-      els.checkOutInput.value = '';
-    }
-    els.checkOutInput.min = els.checkInInput.value;
-  });
+  // Validate each date as the guest leaves it, including the order across fields.
+  if (checkInField && checkOutField) {
+    checkInField.input.addEventListener('input', setCheckoutMin);
+    checkInField.input.addEventListener('blur', () => {
+      validateDateField(checkInField, 'check-in');
+      setCheckoutMin();
+      if (checkOutField.input.value.trim()) validateDateOrder();
+    });
+    checkOutField.input.addEventListener('blur', () => {
+      validateDateField(checkOutField, 'check-out');
+      validateDateOrder();
+    });
+  }
 
   // Check availability
   els.btnCheckAvailability.addEventListener('click', async () => {
-    checkInDate = els.checkInInput.value;
-    checkOutDate = els.checkOutInput.value;
     numGuests = parseInt(els.numGuestsInput.value, 10) || 1;
 
     clearFieldErrors();
 
-    if (!checkInDate || !checkOutDate) {
-      setFieldError('check-in', 'Please choose check-in and check-out dates.');
+    const inIso = checkInField ? validateDateField(checkInField, 'check-in', { required: true }) : '';
+    const outIso = checkOutField ? validateDateField(checkOutField, 'check-out', { required: true }) : '';
+    if (!inIso) {
+      checkInField?.input.focus();
       return;
     }
-    const inDate = new Date(checkInDate);
-    const outDate = new Date(checkOutDate);
-    if (outDate <= inDate) {
-      setFieldError('check-out', 'Check-out must be after check-in.');
+    if (!outIso) {
+      checkOutField?.input.focus();
       return;
     }
+    if (!validateDateOrder()) {
+      checkOutField.input.focus();
+      return;
+    }
+
+    checkInDate = inIso;
+    checkOutDate = outIso;
+
     if (numGuests < 1 || numGuests > 14) {
       setFieldError('num-guests', 'Number of guests must be between 1 and 14.');
       return;
@@ -1626,6 +1960,13 @@ function initBooking() {
         if (selectedRoomId && availableRooms.some(r => r.id === selectedRoomId)) {
           const apiRoom = availableRooms.find(r => r.id === selectedRoomId);
           selectRoom(apiRoom.id, apiRoom.name, Number(apiRoom.rate_per_night));
+        } else if (selectedRoomId) {
+          // The room picked from its card is taken for these dates — ask for another.
+          selectedRoomId = null;
+          selectedRoomRate = null;
+          selectedRoomName = null;
+          hideRoomBanner();
+          els.btnContinueDetails.disabled = true;
         }
       }
     } catch (err) {
@@ -1683,6 +2024,7 @@ function initBooking() {
     selectedRoomId = roomId;
     selectedRoomRate = ratePerNight;
     selectedRoomName = roomName;
+    showRoomBanner(roomId);
 
     nights = (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
     estimatedTotal = Math.round(selectedRoomRate * nights * 100) / 100;
@@ -1804,6 +2146,7 @@ function resetBookingState() {
   nights = 0;
   els.btnContinueDetails.disabled = true;
   els.availabilityResults.style.display = 'none';
+  hideRoomBanner();
 }
 
 function showPanel(panelId) {

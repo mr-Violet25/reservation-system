@@ -52,6 +52,10 @@ mysql -u sergis_app -p < sql/V1__schema.sql
 The whole schema lives in that one file, so a new machine only needs this single
 script. It is safe to run once; do not re-run it on a database that already has data.
 
+A database created before the guest lookup indexes existed only needs the small
+migration `sql/V2__online_bookings.sql`, which adds them and the `online_hold_hours`
+setting. It is safe to re-run.
+
 ## 2. Point the application at the database
 
 ```bash
@@ -137,6 +141,7 @@ DB_USER=sergis_app
 DB_PASSWORD=your-password
 DB_NAME=sergis_resort
 PORT=3000
+# ONLINE_HOLD_HOURS=24      # optional; see below
 ```
 
 The portal shares the same `sergis_resort` database as the desktop app. New online
@@ -152,6 +157,14 @@ The chat access columns are created by `sql/V1__schema.sql` (the single schema f
 Apply that file before starting the portal; until its chat columns exist the portal turns
 the chat off (with a log line naming the script) instead of falling back to
 unauthenticated reads.
+
+Every online booking is recorded in the audit trail as user `ONLINE`, alongside the
+front-desk changes. Online bookings for future stays are otherwise held until the front
+desk acts on them. To expire them automatically, set `online_hold_hours` in the
+`settings` table (or `ONLINE_HOLD_HOURS` in `portal/.env`) to a positive number of hours:
+the portal then cancels an ONLINE, CONFIRMED booking that has no payments and whose stay
+has not started, once it is older than that. Each cancellation is audited as `ONLINE`.
+The default `0` turns this off, because no email is sent when a booking expires.
 
 ### Website tab (CMS)
 
@@ -277,7 +290,7 @@ conversations, and deletes everything it created.
 
 ```bash
 cd portal
-npm test                          # unit tests: chat tokens, limits, assistant replies
+npm test                          # unit tests: chat, limits, assistant, hold expiry
 npm start                         # in another terminal
 node scripts/smoke.js             # API, booking lock and Socket.IO checks
 npm run audit                     # visual check with the installed Chrome
@@ -288,6 +301,10 @@ every section, the booking dialog, the gallery lightbox, the FAQ and the chat wi
 (including a reload to prove the conversation resumes), and saves screenshots to
 `logs/visual/`. It fails on console errors, failed requests, horizontal overflow or a
 dialog that does not fit the window.
+
+CI runs the Java unit tests and the portal unit tests on every push and pull request
+(`.github/workflows/ci.yml`). The database integration, smoke and visual checks still run
+locally, since they need MySQL and a running portal.
 
 The integration tests use the same `db.properties`, skip themselves when the database is
 unreachable, and clean up the rows they create. `TwoInstanceBookingIntegrationTest` opens
@@ -321,7 +338,8 @@ src/main/java/com/sergis/resort/
 ├── service/      all business rules; the UI can only call these
 ├── security/     password hashing, permissions, password policy
 └── ui/           Swing screens and dialogs
-sql/              single schema file (V1__schema.sql) + commented demo block
+sql/              schema (V1__schema.sql), migration (V2__online_bookings.sql),
+                  commented demo data
 portal/           public website (Express API + static site)
 portal/public/uploads/  website photos uploaded from the desktop app
 scripts/          backup scripts

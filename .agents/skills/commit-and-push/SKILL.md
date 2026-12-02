@@ -15,7 +15,7 @@ commit it and push it without being asked, attributing the work only to `PurpleD
 
 - Author name: `PurpleDev`
 - Author email: `229639666+itz-emjey@users.noreply.github.com`
-- Remote: `origin` → `https://github.com/itz-emjey/reservation-system.git`
+- Remote: `origin` → `https://github.com/mr-Violet25/reservation-system.git`
 - Branch: `main`
 
 These are stored in repository-local git config, so plain `git commit` is already correct.

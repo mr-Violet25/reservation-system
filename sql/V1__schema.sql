@@ -43,7 +43,10 @@ CREATE TABLE guests (
   email VARCHAR(100),
   notes VARCHAR(500),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_guest_name (full_name)
+  INDEX idx_guest_name (full_name),
+  -- The portal matches repeat guests by email or phone on every online booking.
+  INDEX idx_guest_email (email),
+  INDEX idx_guest_phone (phone)
 );
 
 CREATE TABLE reservations (
@@ -90,12 +93,15 @@ CREATE TABLE settings (
 INSERT INTO settings VALUES
   ('front_desk_max_discount_percent','10'),
   ('check_in_time','14:00'),
-  ('check_out_time','12:00');
+  ('check_out_time','12:00'),
+  -- Hours an unpaid ONLINE booking may hold its room before the portal cancels it.
+  -- 0 keeps online bookings until the front desk acts on them.
+  ('online_hold_hours','0');
 
 CREATE TABLE audit_log (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  user_id INT NULL,                  -- NULL only for failed logins by unknown usernames
+  user_id INT NULL,                  -- NULL for failed logins and online portal actions
   username VARCHAR(50),
   action VARCHAR(40) NOT NULL,       -- e.g. RESERVATION_CREATED, PAYMENT_RECORDED, LOGIN_FAILED
   entity VARCHAR(30),                -- e.g. RESERVATION
