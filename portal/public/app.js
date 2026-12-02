@@ -933,10 +933,10 @@ function initGallery() {
     <div class="lightbox-content">
       <div class="lightbox-media-holder"></div>
       <div class="lightbox-caption"></div>
-    </div>
-    <div class="lightbox-nav">
-      <button class="lightbox-prev" type="button" aria-label="Previous image">&#10094;</button>
-      <button class="lightbox-next" type="button" aria-label="Next image">&#10095;</button>
+      <div class="lightbox-nav">
+        <button class="lightbox-prev" type="button" aria-label="Previous image">&#10094;</button>
+        <button class="lightbox-next" type="button" aria-label="Next image">&#10095;</button>
+      </div>
     </div>
   `;
   document.body.appendChild(lightbox);
