@@ -1646,6 +1646,10 @@ input, select, textarea {
 }
 
 .day-card__text {
+  /* Pushed to the card's foot so descriptions of different lengths still
+     line up across a row of equal-height cards. */
+  margin-top: auto;
+  padding-top: 0.35rem;
   font-size: 0.82rem;
   line-height: 1.7;
   color: rgba(242, 234, 223, 0.6);
