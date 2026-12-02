@@ -3021,6 +3021,129 @@ img.footer__wordmark {
   color: var(--sand);
 }
 
+/* Selected room photo, pinned to the top of the dialog through every step */
+.room-banner {
+  display: none;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: clamp(150px, 24vw, 200px);
+  overflow: hidden;
+  border-bottom: 1px solid var(--rule-soft);
+  background: radial-gradient(120% 110% at 18% 0%, #f7f0e4 0%, #ece2d1 58%, #e1d4bf 100%);
+}
+
+.room-banner.is-visible {
+  display: block;
+}
+
+.room-banner__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.room-banner__img[hidden],
+.room-banner__empty[hidden] {
+  display: none;
+}
+
+.room-banner__empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 11px, rgba(8, 33, 31, 0.045) 11px 12px),
+    radial-gradient(120% 110% at 18% 0%, #f7f0e4 0%, #ece2d1 58%, #e1d4bf 100%);
+}
+
+.room-banner__mark {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(2.2rem, 5vw, 3.2rem);
+  line-height: 1;
+  color: rgba(8, 33, 31, 0.18);
+}
+
+.room-banner__empty-label {
+  position: absolute;
+  left: 1.35rem;
+  bottom: 1.15rem;
+  font-size: 0.57rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(8, 33, 31, 0.44);
+}
+
+.room-banner__scrim {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(5, 20, 18, 0.82) 0%, rgba(5, 20, 18, 0.38) 42%, rgba(5, 20, 18, 0) 78%);
+  pointer-events: none;
+}
+
+.room-banner.has-photo .room-banner__scrim {
+  display: block;
+}
+
+.room-banner__info {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 1.15rem clamp(1.25rem, 4vw, 2rem);
+  color: var(--ink);
+}
+
+.room-banner.has-photo .room-banner__info {
+  color: var(--sand);
+}
+
+.room-banner__type {
+  margin-bottom: 0.2rem;
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.room-banner.has-photo .room-banner__type {
+  color: rgba(242, 234, 223, 0.78);
+}
+
+.room-banner__name {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(1.35rem, 4vw, 1.7rem);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.room-banner__rate {
+  margin-top: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.room-banner.has-photo .room-banner__rate {
+  color: rgba(242, 234, 223, 0.85);
+}
+
+.room-banner__rate #room-banner-rate {
+  font-weight: 600;
+  color: inherit;
+}
+
+.room-banner__unit {
+  font-weight: 400;
+  opacity: 0.78;
+}
+
 .modal-body {
   padding: clamp(1.5rem, 4vw, 2.5rem);
 }
@@ -3808,6 +3931,18 @@ img.footer__wordmark {
 
   .fee-table td:first-child::before {
     display: none;
+  }
+
+  .room-banner {
+    height: clamp(140px, 42vw, 180px);
+  }
+
+  .room-banner__info {
+    padding: 0.9rem 1.15rem;
+  }
+
+  .room-banner__name {
+    font-size: 1.25rem;
   }
 
   .booking-steps {

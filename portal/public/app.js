@@ -88,9 +88,15 @@ function renderInline(value) {
   return escapeHtml(value).replace(/\*([^*]+)\*/g, '<em>$1</em>');
 }
 
+/** Absolute URL for an uploaded photo path, or an empty string when there is none. */
+function roomImageUrl(imagePath) {
+  if (!imagePath) return '';
+  return imagePath.startsWith('/') ? imagePath : '/' + imagePath;
+}
+
 /** Uploaded photo when there is one; otherwise the site's hatched placeholder. */
 function mediaBlock({ imagePath, alt, tag, modifier = '', extra = '' }) {
-  const url = imagePath ? (imagePath.startsWith('/') ? imagePath : '/' + imagePath) : '';
+  const url = roomImageUrl(imagePath);
   if (url) {
     return `<div class="media ${modifier} media--photo">
       <img class="media__img" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" />
@@ -292,7 +298,13 @@ const els = {
   summaryNights: document.getElementById('summary-nights'),
   summaryGuests: document.getElementById('summary-guests'),
   summaryRoom: document.getElementById('summary-room'),
-  summaryTotal: document.getElementById('summary-total')
+  summaryTotal: document.getElementById('summary-total'),
+  roomBanner: document.getElementById('room-banner'),
+  roomBannerImg: document.getElementById('room-banner-img'),
+  roomBannerEmpty: document.getElementById('room-banner-empty'),
+  roomBannerType: document.getElementById('room-banner-type'),
+  roomBannerName: document.getElementById('room-banner-name'),
+  roomBannerRate: document.getElementById('room-banner-rate')
 };
 
 /* ── Initialization ───────────────────────────────────────────────── */
@@ -1603,6 +1615,41 @@ function clearFieldErrors() {
 
 /* ── Booking Experience ───────────────────────────────────────────── */
 
+/** Fill the dialog's photo banner with the selected room, or hide it when there is none. */
+function showRoomBanner(roomId) {
+  const room = rooms.find(r => r.id === roomId);
+  if (!room) {
+    hideRoomBanner();
+    return;
+  }
+
+  const url = roomImageUrl(room.imagePath);
+
+  els.roomBanner.classList.add('is-visible');
+  els.roomBanner.classList.toggle('has-photo', !!url);
+  els.roomBannerImg.hidden = !url;
+  els.roomBannerEmpty.hidden = !!url;
+
+  if (url) {
+    els.roomBannerImg.src = url;
+    els.roomBannerImg.alt = `${room.name} at Sergi's Beach Resort`;
+  } else {
+    els.roomBannerImg.removeAttribute('src');
+    els.roomBannerImg.alt = '';
+  }
+
+  els.roomBannerType.textContent = room.type || room.tag || 'Room';
+  els.roomBannerName.textContent = room.name;
+  els.roomBannerRate.textContent = formatMoney(room.rate_per_night);
+}
+
+function hideRoomBanner() {
+  els.roomBanner.classList.remove('is-visible', 'has-photo');
+  els.roomBannerImg.hidden = true;
+  els.roomBannerImg.removeAttribute('src');
+  els.roomBannerImg.alt = '';
+}
+
 function initBooking() {
   const form = els.bookingForm;
   const modal = els.bookingModal;
@@ -1619,6 +1666,7 @@ function initBooking() {
       selectedRoomId = preselectRoomId;
       const localRoom = rooms.find(r => r.id === preselectRoomId);
       if (localRoom) selectedRoomName = localRoom.name;
+      showRoomBanner(preselectRoomId);
     }
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -1723,6 +1771,13 @@ function initBooking() {
         if (selectedRoomId && availableRooms.some(r => r.id === selectedRoomId)) {
           const apiRoom = availableRooms.find(r => r.id === selectedRoomId);
           selectRoom(apiRoom.id, apiRoom.name, Number(apiRoom.rate_per_night));
+        } else if (selectedRoomId) {
+          // The room picked from its card is taken for these dates — ask for another.
+          selectedRoomId = null;
+          selectedRoomRate = null;
+          selectedRoomName = null;
+          hideRoomBanner();
+          els.btnContinueDetails.disabled = true;
         }
       }
     } catch (err) {
@@ -1780,6 +1835,7 @@ function initBooking() {
     selectedRoomId = roomId;
     selectedRoomRate = ratePerNight;
     selectedRoomName = roomName;
+    showRoomBanner(roomId);
 
     nights = (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
     estimatedTotal = Math.round(selectedRoomRate * nights * 100) / 100;
@@ -1901,6 +1957,7 @@ function resetBookingState() {
   nights = 0;
   els.btnContinueDetails.disabled = true;
   els.availabilityResults.style.display = 'none';
+  hideRoomBanner();
 }
 
 function showPanel(panelId) {
