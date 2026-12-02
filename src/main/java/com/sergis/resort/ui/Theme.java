@@ -23,10 +23,10 @@ public final class Theme {
     public static final Color ACCENT_SOFT = new Color(0xE4, 0xF2, 0xEF);
 
     /** App background, card surface, and the lines between them. */
-    public static final Color CANVAS = new Color(0xF4, 0xF6, 0xF7);
-    public static final Color SURFACE = Color.WHITE;
-    public static final Color BORDER = new Color(0xDF, 0xE6, 0xE9);
-    public static final Color HEADER_TINT = new Color(0xF7, 0xF9, 0xFA);
+    public static final Color CANVAS = new Color(0xF4, 0xEF, 0xE6);
+    public static final Color SURFACE = new Color(0xFF, 0xFD, 0xF9);
+    public static final Color BORDER = new Color(0xD9, 0xCF, 0xBF);
+    public static final Color HEADER_TINT = new Color(0xF7, 0xF1, 0xE7);
 
     /** Text hierarchy: strong, secondary, and quiet. */
     public static final Color TEXT = new Color(0x1B, 0x2B, 0x30);
