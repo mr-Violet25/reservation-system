@@ -210,6 +210,15 @@ router.post('/', async (req, res, next) => {
     );
     const reservationId = result.insertId;
 
+    // The desktop app records every change in audit_log in the same transaction; an
+    // online booking must appear there too. There is no signed-in user, so the row is
+    // anonymous and marked ONLINE, which the admin's audit screen shows and filters on.
+    await connection.query(
+      `INSERT INTO audit_log (user_id, username, action, entity, entity_id, details)
+       VALUES (NULL, 'ONLINE', 'RESERVATION_CREATED', 'RESERVATION', ?, ?)`,
+      [reservationId, `${room.name}, ${checkInStr} to ${checkOutStr}, online booking`]
+    );
+
     const [created] = await connection.query(
       `SELECT r.id, r.guest_id, r.room_id, r.check_in, r.check_out, r.num_guests,
               r.subtotal, r.discount_percent, r.total, r.status, r.notes,

@@ -12,6 +12,7 @@ const roomRoutes = require('./routes/rooms');
 const guestRoutes = require('./routes/guests');
 const siteRoutes = require('./routes/site');
 const chatSocket = require('./socket/chat');
+const { startOnlineHoldSweeper } = require('./lib/onlineHold');
 
 const app = express();
 app.disable('x-powered-by');
@@ -78,6 +79,7 @@ const io = new Server(server, {
 });
 
 chatSocket(io, pool);
+startOnlineHoldSweeper(pool);
 
 const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, () => {
