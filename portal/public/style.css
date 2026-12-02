@@ -3055,6 +3055,7 @@ img.footer__wordmark {
   inset: 0;
   display: grid;
   place-items: center;
+  padding-bottom: 2.5rem;
   background:
     repeating-linear-gradient(135deg, transparent 0 11px, rgba(8, 33, 31, 0.045) 11px 12px),
     radial-gradient(120% 110% at 18% 0%, #f7f0e4 0%, #ece2d1 58%, #e1d4bf 100%);
@@ -3063,26 +3064,16 @@ img.footer__wordmark {
 .room-banner__mark {
   font-family: var(--font-display);
   font-style: italic;
-  font-size: clamp(2.2rem, 5vw, 3.2rem);
+  font-size: clamp(2rem, 4.5vw, 2.8rem);
   line-height: 1;
-  color: rgba(8, 33, 31, 0.18);
-}
-
-.room-banner__empty-label {
-  position: absolute;
-  left: 1.35rem;
-  bottom: 1.15rem;
-  font-size: 0.57rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: rgba(8, 33, 31, 0.44);
+  color: rgba(8, 33, 31, 0.16);
 }
 
 .room-banner__scrim {
   display: none;
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(5, 20, 18, 0.82) 0%, rgba(5, 20, 18, 0.38) 42%, rgba(5, 20, 18, 0) 78%);
+  background: linear-gradient(to top, rgba(5, 20, 18, 0.86) 0%, rgba(5, 20, 18, 0.58) 42%, rgba(5, 20, 18, 0.12) 72%, rgba(5, 20, 18, 0) 100%);
   pointer-events: none;
 }
 
@@ -3101,6 +3092,8 @@ img.footer__wordmark {
 
 .room-banner.has-photo .room-banner__info {
   color: var(--sand);
+  background: linear-gradient(to top, rgba(5, 20, 18, 0.6) 0%, rgba(5, 20, 18, 0.28) 65%, rgba(5, 20, 18, 0) 100%);
+  text-shadow: 0 1px 10px rgba(5, 20, 18, 0.45);
 }
 
 .room-banner__type {
@@ -3113,7 +3106,7 @@ img.footer__wordmark {
 }
 
 .room-banner.has-photo .room-banner__type {
-  color: rgba(242, 234, 223, 0.78);
+  color: rgba(242, 234, 223, 0.9);
 }
 
 .room-banner__name {
