@@ -1162,8 +1162,34 @@ input, select, textarea {
 /* ── Rooms ───────────────────────────────────────────────────────────────── */
 
 .room-grid {
-  display: grid;
+  display: flex;
   gap: 1.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 0 0 0.75rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.room-grid::-webkit-scrollbar {
+  height: 8px;
+}
+
+.room-grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.room-grid::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 999px;
+}
+
+.room-grid .room-card {
+  flex: 0 0 auto;
+  width: clamp(260px, 78vw, 340px);
+  scroll-snap-align: start;
 }
 
 .room-card {
@@ -3265,7 +3291,6 @@ img.footer__wordmark {
     align-self: end;
   }
 
-  .room-grid,
   .day-grid,
   .testimonial-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3371,7 +3396,6 @@ img.footer__wordmark {
   }
 
   .room-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.4rem;
   }
 
