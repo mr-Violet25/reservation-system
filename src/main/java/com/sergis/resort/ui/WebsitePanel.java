@@ -318,7 +318,7 @@ public final class WebsitePanel extends JPanel implements Refreshable {
 
     private void showLoadError(Throwable error) {
         if (isMissingCmsTables(error)) {
-            statusLabel.setText("Website tables are not installed. Run sql/V3__cms.sql once, then Refresh.");
+            statusLabel.setText("Website tables are not installed. Run sql/V1__schema.sql once, then Refresh.");
             return;
         }
         Ui.showError(this, error);

@@ -123,7 +123,7 @@ Security rules:
 - The logged-in user is shown in the main window (name and role) with a Log out button.
 ## 5. Database
  
-Database name: `sergis_resort`. Use **numbered migration scripts** in `sql/` (`V1__schema.sql`, `V2__...`), each safe to run once, plus `sql/README` explaining the order. Do not edit an applied script; add a new one.
+Database name: `sergis_resort`. The whole schema lives in a single file `sql/V1__schema.sql` (one file per deployment), safe to run once. Do not edit an applied schema; add changes to a new migration only if the single-file setup is split again.
  
 ```sql
 CREATE DATABASE IF NOT EXISTS sergis_resort CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -399,7 +399,7 @@ Design so these can be added later, but do not implement them now:
 - `conversations(id, guest_name, guest_email, status, created_at, updated_at)`
 
 ### Phases
-1. **Foundation:** `V2__schema.sql` additions; Node/Express project skeleton; shared DB config
+1. **Foundation:** single schema file `sql/V1__schema.sql` additions; Node/Express project skeleton; shared DB config
 2. **Booking portal:** Public booking form + API writing `reservations`/`guests` to MySQL; desktop polls and displays new online reservations
 3. **Chat:** Socket.io chat widget; AI first reply; human escalation flag; manager view
 4. **Desktop chat surface:** Swing app shows new chat messages and lets staff reply

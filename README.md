@@ -42,25 +42,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON sergis_resort.*
 FLUSH PRIVILEGES;
 ```
 
-Then load the schema as that account (it creates the tables, settings and the sample
-room list):
+Then load the schema as that account (it creates the database, all tables, settings
+and the sample room list) — a single file:
 
 ```bash
 mysql -u sergis_app -p < sql/V1__schema.sql
 ```
 
-The schema scripts are numbered and applied in order, exactly once. Never edit a script
-that has already been applied — add a new numbered file instead. See `sql/README`.
-
-```bash
-mysql -u sergis_app -p sergis_resort < sql/V2__schema.sql
-mysql -u sergis_app -p sergis_resort < sql/V3__cms.sql
-mysql -u sergis_app -p sergis_resort < sql/V4__chat_security.sql
-```
-
-`V3__cms.sql` adds the website editor tables (`site_content`, `room_site_content`,
-`site_gallery`) and seeds the current page copy. Until it is applied the desktop app shows
-a reminder in the Website tab and the public site falls back to its built-in copy.
+The whole schema lives in that one file, so a new machine only needs this single
+script. It is safe to run once; do not re-run it on a database that already has data.
 
 ## 2. Point the application at the database
 
@@ -158,9 +148,10 @@ portal refuses to load or post to a conversation whose token does not match, so 
 conversation number cannot read anyone else's messages. Staff replies are only made in the
 desktop app, which writes to MySQL directly.
 
-`V4__chat_security.sql` adds those tokens. Apply it before starting the portal; until it
-is applied the portal turns the chat off (with a log line naming the script) instead of
-falling back to unauthenticated reads.
+The chat access columns are created by `sql/V1__schema.sql` (the single schema file).
+Apply that file before starting the portal; until its chat columns exist the portal turns
+the chat off (with a log line naming the script) instead of falling back to
+unauthenticated reads.
 
 ### Website tab (CMS)
 
@@ -255,13 +246,17 @@ dump is taken.
 
 For a client demo, after the first Admin exists:
 
+The optional demo data lives in a commented block at the end of `sql/V1__schema.sql`.
+Uncomment and run that block (as `sergis_app` against `sergis_resort`) only after the
+first Admin exists:
+
 ```bash
-mysql -u sergis_app -p sergis_resort < sql/seed-demo.sql
+mysql -u sergis_app -p sergis_resort < sql/V1__schema.sql
 ```
 
-It adds four guests, an arrival today, an in-house stay, a future booking and a cancelled
-booking with a deposit refund, with dates relative to today. Never run it on real data.
-The script is separate from the schema so it can be deleted without touching migrations.
+(It is safe to re-run just the uncommented demo block; it adds four guests, an arrival
+today, an in-house stay, a future booking and a cancelled booking with a deposit refund,
+with dates relative to today.) Never run it on real data.
 
 ## 6. Tests
 

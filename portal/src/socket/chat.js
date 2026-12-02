@@ -17,9 +17,9 @@ const MESSAGES_PER_MINUTE = 12;
 const JOINS_PER_MINUTE = 10;
 
 /**
- * The security columns live in sql/V4__chat_security.sql. Until that migration is
- * applied the chat is switched off (it must never fall back to unauthenticated
- * reads), with one clear log line naming the missing script.
+ * The security columns live in sql/V1__schema.sql (single schema file). Until that
+ * migration is applied the chat is switched off (it must never fall back to
+ * unauthenticated reads), with one clear log line naming the missing script.
  */
 let schemaReady = null;
 function chatSchemaReady() {
@@ -40,7 +40,7 @@ function chatSchemaReady() {
         && columns.has('chat_messages.client_message_id');
       if (!ready) {
         console.error(
-          'Chat is disabled: apply sql/V4__chat_security.sql to the sergis_resort database, '
+          'Chat is disabled: apply sql/V1__schema.sql to the sergis_resort database, '
           + 'then restart the portal.'
         );
       }
