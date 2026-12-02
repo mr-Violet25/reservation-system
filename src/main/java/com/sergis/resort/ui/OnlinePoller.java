@@ -19,6 +19,8 @@ public final class OnlinePoller {
 
     private static final Logger LOG = Logger.getLogger(OnlinePoller.class.getName());
     private static final int POLL_INTERVAL_MS = 30_000;
+    /** Online bookings this recent count as unread when the app first starts. */
+    private static final int RECENT_MINUTES = 10;
 
     private final Services services;
     private final User actor;
@@ -28,7 +30,6 @@ public final class OnlinePoller {
     private LocalDateTime lastOnlineCheck;
     private LocalDateTime lastChatCheck;
     private Timer timer;
-    private boolean reservationsInitialized;
     private boolean chatInitialized;
 
     public OnlinePoller(Services services, User actor,
@@ -65,17 +66,21 @@ public final class OnlinePoller {
 
     private void checkOnlineReservations() {
         Async.runQuietly(() -> {
-            LocalDateTime since = lastOnlineCheck;
-            List<ReservationListItem> found = services.reservations().onlineSince(actor, since);
-            return found;
-        }, found -> {
-            if (reservationsInitialized && !found.isEmpty()) {
-                lastOnlineCheck = LocalDateTime.now();
-                onNewOnlineReservation.run();
+            boolean firstCheck = lastOnlineCheck == null;
+            List<ReservationListItem> found = services.reservations().onlineSince(actor, lastOnlineCheck);
+            if (!firstCheck) {
+                return !found.isEmpty();
             }
-            if (!reservationsInitialized) {
-                lastOnlineCheck = LocalDateTime.now();
-                reservationsInitialized = true;
+            // The first check returns every online booking ever made. Only the very recent
+            // ones are unread, so signing in shortly after a portal booking still flags it
+            // instead of staying silent until the next poll.
+            LocalDateTime cutoff = LocalDateTime.now().minusMinutes(RECENT_MINUTES);
+            return found.stream().anyMatch(row -> row.createdAt() != null
+                    && row.createdAt().isAfter(cutoff));
+        }, newActivity -> {
+            lastOnlineCheck = LocalDateTime.now();
+            if (newActivity) {
+                onNewOnlineReservation.run();
             }
         }, error -> LOG.log(Level.WARNING, "Online reservation poll failed", error));
     }

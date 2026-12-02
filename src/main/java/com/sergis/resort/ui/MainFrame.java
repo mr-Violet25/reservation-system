@@ -33,6 +33,8 @@ public final class MainFrame extends JFrame {
     };
     private ReservationsPanel reservationsPanel;
     private ChatPanel chatPanel;
+    private BadgeTab reservationsTab;
+    private BadgeTab chatTab;
     private OnlinePoller poller;
 
     public MainFrame(Services services, User user) {
@@ -52,11 +54,11 @@ public final class MainFrame extends JFrame {
         }
         if (user.role().has(Permission.VIEW_RESERVATIONS)) {
             reservationsPanel = new ReservationsPanel(services, user);
-            tabs.addTab("Reservations", reservationsPanel);
+            reservationsTab = addBadgeTab(tabs, "Reservations", reservationsPanel);
         }
         if (user.role().has(Permission.VIEW_RESERVATIONS)) {
             chatPanel = new ChatPanel(services, user);
-            tabs.addTab("Chat", chatPanel);
+            chatTab = addBadgeTab(tabs, "Chat", chatPanel);
         }
         if (user.role().has(Permission.VIEW_CALENDAR)) {
             tabs.addTab("Calendar", new CalendarPanel(services, user));
@@ -83,14 +85,39 @@ public final class MainFrame extends JFrame {
             if (tabs.getSelectedComponent() instanceof Refreshable refreshable) {
                 refreshable.onShown();
             }
+            // Opening the tab counts as reading its activity.
+            if (reservationsTab != null && tabs.getSelectedComponent() == reservationsPanel) {
+                reservationsTab.clear();
+            }
+            if (chatTab != null && tabs.getSelectedComponent() == chatPanel) {
+                chatTab.clear();
+            }
+            if (reservationsTab != null) {
+                reservationsTab.setActive(tabs.getSelectedComponent() == reservationsPanel);
+            }
+            if (chatTab != null) {
+                chatTab.setActive(tabs.getSelectedComponent() == chatPanel);
+            }
+        });
+        tabs.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                clearTabBadge(tabs, e);
+            }
         });
 
         // Background poller: watches shared MySQL for new online reservations and waiting
         // chat conversations, then nudges the relevant panels to refresh.
         if (reservationsPanel != null || chatPanel != null) {
             poller = new OnlinePoller(services, user,
-                    () -> SwingUtilities.invokeLater(reservationsPanel::refresh),
-                    () -> SwingUtilities.invokeLater(chatPanel::refresh));
+                    () -> SwingUtilities.invokeLater(() -> {
+                        reservationsPanel.refresh();
+                        notifyTab(reservationsTab);
+                    }),
+                    () -> SwingUtilities.invokeLater(() -> {
+                        chatPanel.refresh();
+                        notifyTab(chatTab);
+                    }));
             poller.start();
         }
 
@@ -108,6 +135,35 @@ public final class MainFrame extends JFrame {
 
     public void setLogoutAction(Runnable logoutAction) {
         this.logoutAction = logoutAction;
+    }
+
+    private static BadgeTab addBadgeTab(JTabbedPane tabs, String title, java.awt.Component content) {
+        BadgeTab tab = new BadgeTab(title);
+        tabs.addTab(null, content);
+        tabs.setTabComponentAt(tabs.getTabCount() - 1, tab);
+        return tab;
+    }
+
+    /** Shows the tab's unread dot; opening or clicking the tab clears it. */
+    private static void notifyTab(BadgeTab tab) {
+        if (tab != null) {
+            tab.markUnread();
+        }
+    }
+
+    /** A click dismisses the dot even when the tab was already the selected one. */
+    private void clearTabBadge(JTabbedPane tabs, java.awt.event.MouseEvent event) {
+        int index = tabs.indexAtLocation(event.getX(), event.getY());
+        if (index < 0) {
+            return;
+        }
+        java.awt.Component content = tabs.getComponentAt(index);
+        if (reservationsTab != null && content == reservationsPanel) {
+            reservationsTab.clear();
+        }
+        if (chatTab != null && content == chatPanel) {
+            chatTab.clear();
+        }
     }
 
     private JPanel buildHeader() {
