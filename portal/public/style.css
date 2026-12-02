@@ -1483,7 +1483,10 @@ input, select, textarea {
 }
 
 .lightbox-media {
-  width: 100%;
+  /* Width is capped by the viewport height so the caption on the photo's
+     lower edge never falls below the fold on short screens. */
+  width: min(100%, calc((100vh - 5rem) * 1.5));
+  margin-inline: auto;
   aspect-ratio: 3 / 2;
   border-color: rgba(242, 234, 223, 0.2);
 }
@@ -1492,13 +1495,23 @@ input, select, textarea {
   color: rgba(8, 33, 31, 0.2);
 }
 
+/* Sits inside the photo, along its lower edge, over a soft scrim. */
 .lightbox-caption {
-  margin-top: 1rem;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 3.75rem clamp(1rem, 4vw, 2rem) clamp(0.9rem, 2.4vw, 1.35rem);
+  background: linear-gradient(to top, rgba(5, 20, 18, 0.82) 0%, rgba(5, 20, 18, 0.45) 55%, rgba(5, 20, 18, 0) 100%);
   text-align: center;
   font-family: var(--font-display);
   font-style: italic;
   font-size: 1rem;
-  color: rgba(242, 234, 223, 0.75);
+  line-height: 1.45;
+  color: rgba(242, 234, 223, 0.95);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 
 .lightbox-close,
