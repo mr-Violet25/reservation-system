@@ -1454,12 +1454,18 @@ input, select, textarea {
 
 /* Lightbox */
 .lightbox {
+  /* One width drives both the photo and the arrows flanking it, so the
+     controls always sit outside the image with a clear gap. */
+  --lightbox-gap: 0.7rem;
+  --lightbox-offset: calc(2.6rem + var(--lightbox-gap));
+  --lightbox-width: min(900px, calc(100vw - 2 * var(--lightbox-offset) - 1rem), calc((100vh - 5rem) * 1.5));
   position: fixed;
   inset: 0;
   z-index: 3500;
   display: grid;
   place-items: center;
-  padding: 1.5rem;
+  padding: 1.5rem 0.5rem;
+  overflow-y: auto;
   background: rgba(5, 20, 18, 0.94);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -1475,7 +1481,8 @@ input, select, textarea {
 
 .lightbox-content {
   position: relative;
-  width: min(900px, 88vw);
+  width: var(--lightbox-width);
+  margin: auto;
 }
 
 .lightbox-media-holder {
@@ -1483,10 +1490,7 @@ input, select, textarea {
 }
 
 .lightbox-media {
-  /* Width is capped by the viewport height so the caption on the photo's
-     lower edge never falls below the fold on short screens. */
-  width: min(100%, calc((100vh - 5rem) * 1.5));
-  margin-inline: auto;
+  width: 100%;
   aspect-ratio: 3 / 2;
   border-color: rgba(242, 234, 223, 0.2);
 }
@@ -1546,10 +1550,36 @@ input, select, textarea {
 }
 
 .lightbox-nav {
+  /* Spans wider than the photo so each arrow lands just outside its edge. */
   position: absolute;
-  inset: auto 1.25rem 1.25rem auto;
+  top: 50%;
+  left: 50%;
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(var(--lightbox-width) + 2 * var(--lightbox-offset));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.lightbox-nav .lightbox-prev,
+.lightbox-nav .lightbox-next {
+  pointer-events: auto;
+}
+
+/* Narrow screens: slimmer buttons keep a usable gap outside the photo. */
+@media (max-width: 520px) {
+  .lightbox {
+    --lightbox-gap: 0.45rem;
+    --lightbox-offset: calc(2.2rem + var(--lightbox-gap));
+  }
+
+  .lightbox-prev,
+  .lightbox-next {
+    width: 2.2rem;
+    height: 2.2rem;
+    font-size: 0.95rem;
+  }
 }
 
 .lightbox-prev,
@@ -3802,10 +3832,6 @@ img.footer__wordmark {
     grid-template-columns: 1fr;
   }
 
-  .lightbox-nav {
-    inset: auto 1.25rem 1.25rem 1.25rem;
-    justify-content: center;
-  }
 }
 
 @media (min-width: 1100px) {
