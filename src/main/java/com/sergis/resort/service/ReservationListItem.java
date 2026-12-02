@@ -5,9 +5,13 @@ import com.sergis.resort.model.ReservationStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
-/** One row of the reservations table: the stay, its guest and room names, and the money. */
+/**
+ * One row of the reservations table: the stay, its guest and room names, the money and when
+ * the booking was made.
+ */
 public record ReservationListItem(
         int id,
         String guestName,
@@ -18,7 +22,8 @@ public record ReservationListItem(
         BigDecimal total,
         BigDecimal paid,
         ReservationStatus status,
-        String bookingSource) {
+        String bookingSource,
+        LocalDateTime createdAt) {
 
     public long nights() {
         return ChronoUnit.DAYS.between(checkIn, checkOut);

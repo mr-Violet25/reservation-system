@@ -17,21 +17,28 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.table.TableCellRenderer;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Reservations tab: search and filters on top, the table below, and the actions the plan
  * allows for the selected row. Every action re-checks the rules in the service layer.
  */
 public final class ReservationsPanel extends JPanel implements Refreshable {
+
+    private static final Color NEW_TINT = new Color(0xFF, 0xF5, 0xE0);
 
     private final Services services;
     private final User actor;
@@ -49,6 +56,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
     private final JButton cancelButton = new JButton("Cancel booking");
     private final JButton paymentButton = new JButton("Add payment");
     private final JButton refreshButton = new JButton("Refresh");
+    private final JButton newCountButton = new JButton();
     private final PaymentsTableModel historyModel = new PaymentsTableModel();
     private final JTable historyTable = new JTable(historyModel);
     private final JLabel historyTitle = Ui.sectionLabel("Payments  ·  select a reservation");
@@ -60,6 +68,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
 
         fromPicker = filterDatePicker();
         toPicker = filterDatePicker();
+        styleNewBadge();
 
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
@@ -76,7 +85,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {48, 140, 118, 100, 100, 80, 80, 100, 95, 105, 100, 110};
+        int[] widths = {48, 140, 118, 100, 100, 80, 80, 100, 95, 105, 100, 110, 150};
         for (int column = 0; column < widths.length; column++) {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
@@ -87,9 +96,10 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         for (int column : new int[] {7, 8, 9}) {
             table.getColumnModel().getColumn(column).setCellRenderer(Ui.moneyRenderer());
         }
-        for (int column : new int[] {1, 2, 10, 11}) {
+        for (int column : new int[] {1, 2, 10, 11, 12}) {
             table.getColumnModel().getColumn(column).setCellRenderer(Ui.paddedTextRenderer());
         }
+        installNewRowRenderer();
 
         table.getSelectionModel().addListSelectionListener(e -> {
             updateButtons();
@@ -98,6 +108,11 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
+                int row = table.rowAtPoint(e.getPoint());
+                if (row >= 0) {
+                    model.acknowledge(table.convertRowIndexToModel(row));
+                    updateNewBadge();
+                }
                 if (e.getClickCount() == 2) {
                     editReservation();
                 }
@@ -122,6 +137,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         actions.setOpaque(false);
         newButton.setText("New reservation");
         Ui.primary(newButton);
+        actions.add(newCountButton);
         actions.add(refreshButton);
         actions.add(newButton);
 
@@ -136,6 +152,51 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         header.add(text, BorderLayout.WEST);
         header.add(actions, BorderLayout.EAST);
         return header;
+    }
+
+    private void styleNewBadge() {
+        newCountButton.setFont(Theme.font(Font.BOLD, 11));
+        newCountButton.setForeground(Theme.ACCENT_DARK);
+        newCountButton.setBackground(Theme.ACCENT_SOFT);
+        newCountButton.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
+        newCountButton.setOpaque(true);
+        newCountButton.putClientProperty("JComponent.roundRect", true);
+        newCountButton.setToolTipText("Click to mark all new reservations as seen");
+        newCountButton.addActionListener(e -> {
+            model.acknowledgeAll();
+            updateNewBadge();
+        });
+        newCountButton.setVisible(false);
+    }
+
+    /** Wraps every column renderer so unacknowledged new bookings get a warm row tint. */
+    private void installNewRowRenderer() {
+        for (int column = 0; column < table.getColumnCount(); column++) {
+            TableCellRenderer base = table.getColumnModel().getColumn(column).getCellRenderer();
+            if (base == null) {
+                base = table.getDefaultRenderer(model.getColumnClass(column));
+            }
+            TableCellRenderer delegate = base;
+            table.getColumnModel().getColumn(column).setCellRenderer(
+                    (source, value, selected, focused, row, viewColumn) -> {
+                        Component component = delegate.getTableCellRendererComponent(
+                                source, value, selected, focused, row, viewColumn);
+                        if (!selected && model.isNew(source.convertRowIndexToModel(row))) {
+                            component.setBackground(NEW_TINT);
+                            component.setForeground(Theme.TEXT);
+                            if (component instanceof JLabel label) {
+                                label.setFont(Theme.font(Font.BOLD, 12));
+                            }
+                        }
+                        return component;
+                    });
+        }
+    }
+
+    private void updateNewBadge() {
+        int count = model.newCount();
+        newCountButton.setVisible(count > 0);
+        newCountButton.setText(count + " new");
     }
 
     private javax.swing.JSplitPane buildContent() {
@@ -199,7 +260,9 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
 
         statusCombo.addItem("All statuses");
         for (ReservationStatus status : ReservationStatus.values()) {
-            statusCombo.addItem(status);
+            if (status != ReservationStatus.CANCELLED) {
+                statusCombo.addItem(status);
+            }
         }
         statusCombo.addActionListener(e -> refresh());
 
@@ -268,9 +331,13 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         LocalDate to = toPicker.getDate();
 
         Async.run(this, () -> services.reservations().search(actor, text, status, from, to), rows -> {
-            model.setRows(rows);
-            resultLabel.setText(rows.isEmpty() ? "No reservations match these filters."
-                    : rows.size() + (rows.size() == 1 ? " reservation" : " reservations"));
+            List<ReservationListItem> active = rows.stream()
+                    .filter(row -> row.status() != ReservationStatus.CANCELLED)
+                    .toList();
+            model.setRows(active);
+            resultLabel.setText(active.isEmpty() ? "No reservations match these filters."
+                    : active.size() + (active.size() == 1 ? " reservation" : " reservations"));
+            updateNewBadge();
             updateButtons();
         });
     }

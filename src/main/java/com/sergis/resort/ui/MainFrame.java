@@ -15,6 +15,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -38,6 +39,7 @@ public final class MainFrame extends JFrame {
         super("Sergi's Beach Resort and Hotel");
         this.services = services;
         this.user = user;
+        setIconImage(Brand.appIcon());
 
         JPanel header = buildHeader();
 
@@ -115,13 +117,12 @@ public final class MainFrame extends JFrame {
                 BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
                 BorderFactory.createEmptyBorder(12, 20, 12, 20)));
 
-        JLabel mark = new JLabel("S", JLabel.CENTER);
+        JPanel mark = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
         mark.setOpaque(true);
-        mark.setBackground(Theme.ACCENT);
-        mark.setForeground(java.awt.Color.WHITE);
-        mark.setFont(Theme.font(Font.BOLD, 18));
-        mark.setPreferredSize(new Dimension(38, 38));
+        mark.setBackground(new Color(0xF5, 0xF1, 0xEC));
+        mark.setPreferredSize(new Dimension(42, 42));
         mark.putClientProperty("JComponent.roundRect", true);
+        mark.add(new JLabel(Brand.mark(34)));
 
         JPanel brandText = new JPanel();
         brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));

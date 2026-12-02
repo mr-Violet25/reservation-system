@@ -15,8 +15,10 @@ import java.util.Objects;
 /** JDBC implementation of {@link ChatRepository}. */
 public final class JdbcChatRepository implements ChatRepository {
 
-    private static final String CONVERSATION_BASE = "SELECT id, guest_name, guest_email, guest_phone, "
-            + "status, needs_human, reservation_id, created_at, updated_at FROM conversations";
+    private static final String CONVERSATION_BASE = "SELECT c.id, c.guest_name, c.guest_email, "
+            + "c.guest_phone, c.status, c.needs_human, c.reservation_id, c.created_at, c.updated_at, "
+            + "(SELECT m.message FROM chat_messages m WHERE m.conversation_id = c.id "
+            + " ORDER BY m.id DESC LIMIT 1) AS last_message FROM conversations c";
 
     private static final String MESSAGE_BASE = "SELECT id, conversation_id, sender_type, sender_name, "
             + "message, ai_handled, created_at FROM chat_messages";
@@ -32,8 +34,11 @@ public final class JdbcChatRepository implements ChatRepository {
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     CONVERSATION_BASE
-                            + " WHERE status = 'WAITING_STAFF' OR needs_human = TRUE"
-                            + " ORDER BY updated_at DESC")) {
+                            + " WHERE c.status = 'WAITING_STAFF' OR c.needs_human = TRUE"
+                            + " OR (c.status = 'RESOLVED'"
+                            + "      AND c.updated_at >= DATE_SUB(NOW(), INTERVAL 1 DAY))"
+                            + " ORDER BY (c.status = 'WAITING_STAFF' OR c.needs_human = TRUE) DESC,"
+                            + " c.updated_at DESC")) {
                 try (ResultSet rs = statement.executeQuery()) {
                     List<ChatConversation> result = new ArrayList<>();
                     while (rs.next()) {
@@ -124,7 +129,7 @@ public final class JdbcChatRepository implements ChatRepository {
                 rs.getObject("reservation_id", Integer.class),
                 toDateTime(rs, "created_at"),
                 toDateTime(rs, "updated_at"),
-                null, null);
+                rs.getString("last_message"), null);
     }
 
     private static ChatMessage toMessage(ResultSet rs) throws java.sql.SQLException {

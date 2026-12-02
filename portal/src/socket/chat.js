@@ -1,281 +1,298 @@
+'use strict';
+
 const pool = require('../db');
+const { aiReply } = require('../lib/ai');
+const {
+  newToken,
+  tokenMatches,
+  cleanName,
+  cleanMessage,
+  cleanClientId
+} = require('../lib/chatSecurity');
+const { RateLimiter } = require('../lib/rateLimiter');
+
+const UNAVAILABLE = 'Live chat is temporarily unavailable. Please call the front desk at +63 905 618 3919.';
+const HISTORY_LIMIT = 100;
+const MESSAGES_PER_MINUTE = 12;
+const JOINS_PER_MINUTE = 10;
 
 /**
- * Simple rule-based AI for first-line chat support.
- * Returns { reply: string|null, handled: boolean }.
- * When handled is false, the conversation needs a human.
+ * The security columns live in sql/V4__chat_security.sql. Until that migration is
+ * applied the chat is switched off (it must never fall back to unauthenticated
+ * reads), with one clear log line naming the missing script.
  */
-function aiReply(message) {
-  const text = (message || '').toLowerCase().trim();
-
-  const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening'];
-  if (greetings.some((g) => text.startsWith(g) || text === g)) {
-    return {
-      reply: 'Hello! Welcome to Sergi\'s Beach Resort. I can help with check-in/check-out times, room rates, amenities, or booking a room. What would you like to know?',
-      handled: true
-    };
+let schemaReady = null;
+function chatSchemaReady() {
+  if (schemaReady !== null) {
+    return schemaReady;
   }
+  schemaReady = pool
+    .query(
+      `SELECT TABLE_NAME, COLUMN_NAME
+         FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND ((TABLE_NAME = 'conversations' AND COLUMN_NAME = 'access_token')
+            OR (TABLE_NAME = 'chat_messages' AND COLUMN_NAME = 'client_message_id'))`
+    )
+    .then(([rows]) => {
+      const columns = new Set(rows.map((row) => `${row.TABLE_NAME}.${row.COLUMN_NAME}`));
+      const ready = columns.has('conversations.access_token')
+        && columns.has('chat_messages.client_message_id');
+      if (!ready) {
+        console.error(
+          'Chat is disabled: apply sql/V4__chat_security.sql to the sergis_resort database, '
+          + 'then restart the portal.'
+        );
+      }
+      return ready;
+    })
+    .catch((err) => {
+      console.error('Could not check the chat schema:', err.message);
+      return false;
+    });
+  return schemaReady;
+}
 
-  if (/(check.?in|arrival)/.test(text)) {
-    return {
-      reply: 'Check-in is at 14:00. If you arrive earlier, we can store your luggage until your room is ready.',
-      handled: true
-    };
-  }
-
-  if (/(check.?out|departure)/.test(text)) {
-    return {
-      reply: 'Check-out is at 12:00. Late check-out may be arranged with the front desk, subject to availability.',
-      handled: true
-    };
-  }
-
-  if (/(rate|price|cost|how much|nightly)/.test(text)) {
-    return {
-      reply: 'Our rooms range from ₱2,500 per night (Standard) to ₱12,000 per night (Villa Sergi). Would you like to check availability for specific dates?',
-      handled: true
-    };
-  }
-
-  if (/(wifi|internet|pool|beach|amenit|facilit|parking|restaurant|food)/.test(text)) {
-    return {
-      reply: 'We offer free Wi-Fi, a swimming pool, beachfront cottages, parking, and an on-site restaurant. Is there a specific amenity you\'d like to know about?',
-      handled: true
-    };
-  }
-
-  if (/(payment|pay|cash|gcash|maya|bank transfer|card|credit|deposit)/.test(text)) {
-    return {
-      reply: 'We accept cash, GCash, Maya, bank transfer, and credit/debit cards. A deposit is taken when you book online; the balance can be settled at the front desk when you arrive.',
-      handled: true
-    };
-  }
-
-  if (/(cancel|cancellation|refund)/.test(text)) {
-    return {
-      reply: 'Confirmed reservations can be cancelled. If you\'ve already paid a deposit, our front desk can help with a refund. Would you like to cancel, or can I help with something else?',
-      handled: true
-    };
-  }
-
-  if (/(pet|dog|cat|animal)/.test(text)) {
-    return {
-      reply: 'Pets are welcome in our beachfront cottages by prior arrangement. There may be a small cleaning fee — please ask the front desk when you book.',
-      handled: true
-    };
-  }
-
-  if (/(extra|additional|more|bed|person|guest|people)/.test(text)) {
-    return {
-      reply: 'Each room has a maximum capacity. If you need an extra bed or are bringing more guests than the room sleeps, let us know and we\'ll check what\'s available.',
-      handled: true
-    };
-  }
-
-  if (/(airport|transfer|pick.?up|shuttle|taxi|transport)/.test(text)) {
-    return {
-      reply: 'We can arrange airport transfers and tricycle pick-up from the port. Please let us know your arrival time and flight or ferry details so we can have a driver ready.',
-      handled: true
-    };
-  }
-
-  if (/(room type|cottage|standard|family|villa|room 101|room 201|cottage a|cottage b|villa sergi)/.test(text)) {
-    return {
-      reply: 'We have Standard Rooms (₱2,500/night), Family Rooms (₱4,500/night), Beachfront Cottages (₱6,000/night), and Villa Sergi (₱12,000/night). Would you like to check availability for specific dates?',
-      handled: true
-    };
-  }
-
-  if (/(contact|phone|call|reach|number|address|where|locat|find)/.test(text)) {
-    return {
-      reply: 'You can reach the front desk at the resort during check-in hours. Our team is happy to help with anything you need before or during your stay.',
-      handled: true
-    };
-  }
-
-  if (/(thank|thanks|bye|goodbye|see you)/.test(text)) {
-    return {
-      reply: 'You\'re welcome! We look forward to hosting you at Sergi\'s Beach Resort. Have a great day!',
-      handled: true
-    };
-  }
-
-  if (/(book|reservation|reserve|availability|available)/.test(text)) {
-    return {
-      reply: 'Of course — I can take the booking right here. Tell me your dates and how many guests are staying.',
-      handled: true,
-      action: 'book'
-    };
-  }
-
-  return { reply: null, handled: false };
+/** Creates a conversation owned by a fresh access token. */
+async function createConversation(guestName) {
+  const token = newToken();
+  const [result] = await pool.query(
+    `INSERT INTO conversations (guest_name, status, needs_human, access_token)
+     VALUES (?, 'OPEN', FALSE, ?)`,
+    [guestName, token]
+  );
+  return { id: result.insertId, token };
 }
 
 /**
- * Wire up Socket.io chat. Guests and staff connect to the same namespace.
- * The AI replies first; when it cannot answer, the conversation is flagged
- * needs_human so a manager can take over.
+ * Resolves an existing conversation from the browser's stored id + token.
+ * Returns null when the token does not match, so a guessed id cannot be read.
  */
-module.exports = function chatSocket(io, pool) {
+async function findConversation(conversationId, token) {
+  if (!Number.isInteger(conversationId) || conversationId <= 0 || !token) {
+    return null;
+  }
+  const [rows] = await pool.query(
+    'SELECT id, access_token FROM conversations WHERE id = ?',
+    [conversationId]
+  );
+  if (rows.length === 0 || !tokenMatches(rows[0].access_token, token)) {
+    return null;
+  }
+  return { id: rows[0].id, token: rows[0].access_token };
+}
+
+/**
+ * The desktop app writes staff replies straight to MySQL, so it has no socket to
+ * notify this server. Poll for new staff messages and push them into the guest's
+ * room. This starts after the current high-water mark, so old replies are not
+ * replayed; the join handler already sends those as history.
+ */
+function startStaffReplyPump(io, connectionPool) {
+  let lastId = 0;
+
+  const initialise = async () => {
+    const [rows] = await connectionPool.query(
+      "SELECT COALESCE(MAX(id), 0) AS id FROM chat_messages WHERE sender_type = 'staff'"
+    );
+    lastId = rows[0].id;
+  };
+
+  const pump = async () => {
+    const [rows] = await connectionPool.query(
+      `SELECT id, conversation_id, sender_name, message
+         FROM chat_messages
+        WHERE sender_type = 'staff' AND id > ?
+        ORDER BY id ASC LIMIT 50`,
+      [lastId]
+    );
+    for (const row of rows) {
+      io.to(String(row.conversation_id)).emit('staff-reply', {
+        conversationId: row.conversation_id,
+        messageId: row.id,
+        senderName: row.sender_name,
+        message: row.message
+      });
+      lastId = row.id;
+    }
+  };
+
+  initialise()
+    .then(() => {
+      setInterval(() => {
+        pump().catch((err) => console.error('Staff reply pump failed:', err.message));
+      }, 3000);
+    })
+    .catch((err) => console.error('Could not start staff reply pump:', err.message));
+}
+
+/**
+ * Wire up Socket.io chat. Every website socket is a guest: the client never
+ * chooses its own sender type or name, so a browser cannot post as staff or as
+ * the AI. Staff reply from the desktop app, which writes to MySQL directly.
+ */
+module.exports = function chatSocket(io, connectionPool = pool) {
+  startStaffReplyPump(io, connectionPool);
+
   io.on('connection', (socket) => {
     console.log('Socket.io client connected:', socket.id);
 
-    socket.on('join', async ({ conversationId, guestName }) => {
-      try {
-        let convId = conversationId;
+    socket.data.rate = new RateLimiter(MESSAGES_PER_MINUTE, 60_000);
+    socket.data.joinRate = new RateLimiter(JOINS_PER_MINUTE, 60_000);
 
-        if (!convId) {
-          // Create a new conversation for this guest
-          const [result] = await pool.query(
-            `INSERT INTO conversations (guest_name, status, needs_human)
-             VALUES (?, 'OPEN', FALSE)`,
-            [guestName || 'Guest']
-          );
-          convId = result.insertId;
+    socket.on('join', async (payload = {}) => {
+      try {
+        if (!(await chatSchemaReady())) {
+          socket.emit('error', { message: UNAVAILABLE });
+          return;
+        }
+        if (!socket.data.joinRate.allow()) {
+          socket.emit('error', { message: 'Please wait a moment before opening the chat again.' });
+          return;
         }
 
-        socket.join(String(convId));
-        socket.data.conversationId = convId;
+        const requestedId = Number(payload.conversationId);
+        const conversation = await findConversation(
+          Number.isInteger(requestedId) ? requestedId : 0,
+          typeof payload.token === 'string' ? payload.token : ''
+        ) || await createConversation(cleanName(payload.guestName));
 
-        // Send back recent message history
-        const [messages] = await pool.query(
+        socket.join(String(conversation.id));
+        socket.data.conversationId = conversation.id;
+        socket.data.guestName = cleanName(payload.guestName);
+
+        const [messages] = await connectionPool.query(
           `SELECT id, sender_type, sender_name, message, ai_handled, created_at
-           FROM chat_messages
-           WHERE conversation_id = ?
-           ORDER BY created_at ASC
-           LIMIT 100`,
-          [convId]
+             FROM chat_messages
+            WHERE conversation_id = ?
+            ORDER BY created_at ASC, id ASC
+            LIMIT ?`,
+          [conversation.id, HISTORY_LIMIT]
         );
 
-        socket.emit('joined', { conversationId: convId, messages });
-        console.log('Guest joined conversation', convId);
+        socket.emit('joined', {
+          conversationId: conversation.id,
+          token: conversation.token,
+          messages
+        });
+        console.log('Guest joined conversation', conversation.id);
       } catch (err) {
         console.error('join error:', err);
-        socket.emit('error', { message: 'Could not join conversation.' });
+        socket.emit('error', { message: UNAVAILABLE });
       }
     });
 
-    socket.on('message', async ({ conversationId, senderType, senderName, message, guided }) => {
-      const convId = conversationId || socket.data.conversationId;
-      if (!convId || !senderType || !senderName || !message) {
-        socket.emit('error', { message: 'Incomplete message.' });
+    socket.on('message', async (payload = {}) => {
+      const conversationId = socket.data.conversationId;
+      if (!conversationId) {
+        socket.emit('error', { message: 'Open the chat before sending a message.' });
+        return;
+      }
+      if (!socket.data.rate.allow()) {
+        socket.emit('error', { message: 'You are sending messages too quickly. Please wait a moment.' });
         return;
       }
 
+      const text = cleanMessage(payload.message);
+      if (!text) {
+        socket.emit('error', { message: 'Type a message before sending.' });
+        return;
+      }
+
+      // The identity is the one captured at join; anything the browser claims is ignored.
+      const senderType = 'guest';
+      const senderName = socket.data.guestName || 'Guest';
+      const clientId = cleanClientId(payload.clientId);
+      const guided = payload.guided === true;
+
       let connection;
       try {
-        connection = await pool.getConnection();
+        connection = await connectionPool.getConnection();
         await connection.beginTransaction();
 
-        // Save the incoming message
+        // Lock the conversation row before inserting anything. Each insert takes a
+        // shared lock on this row through the foreign key, so two messages that
+        // also updated it afterwards deadlocked. Taking the row first makes
+        // messages in one conversation run one at a time, in arrival order, and
+        // it is also the column the desktop app polls for new activity.
         await connection.query(
+          'UPDATE conversations SET updated_at = NOW() WHERE id = ?',
+          [conversationId]
+        );
+
+        // A reconnect may resend the same message: clientId makes it idempotent.
+        if (clientId) {
+          const [seen] = await connection.query(
+            `SELECT id FROM chat_messages
+              WHERE conversation_id = ? AND client_message_id = ? LIMIT 1`,
+            [conversationId, clientId]
+          );
+          if (seen.length > 0) {
+            await connection.rollback();
+            return;
+          }
+        }
+
+        const [inserted] = await connection.query(
           `INSERT INTO chat_messages
-             (conversation_id, sender_type, sender_name, message, ai_handled)
-           VALUES (?, ?, ?, ?, FALSE)`,
-          [convId, senderType, senderName, message]
+             (conversation_id, sender_type, sender_name, message, client_message_id, ai_handled)
+           VALUES (?, ?, ?, ?, ?, FALSE)`,
+          [conversationId, senderType, senderName, text, clientId]
         );
 
         let aiReplyText = null;
         let aiAction = null;
 
-        if (senderType === 'guest' && !guided) {
-          // Run the AI first. Guided messages come from the booking flow, which already
-          // answered in the widget, so they are stored without a second reply.
-          const ai = aiReply(message);
+        if (!guided) {
+          // Run the assistant first. Guided messages come from the booking flow, which
+          // already answered inside the widget, so they are stored without a reply.
+          const ai = aiReply(text);
           if (ai.handled) {
             aiAction = ai.action || null;
             await connection.query(
               `INSERT INTO chat_messages
                  (conversation_id, sender_type, sender_name, message, ai_handled)
                VALUES (?, 'ai', 'Sergi AI', ?, TRUE)`,
-              [convId, ai.reply]
+              [conversationId, ai.reply]
             );
             aiReplyText = ai.reply;
           } else {
-            // AI could not answer — flag for a human
+            // The assistant could not answer — flag the conversation for a human.
             await connection.query(
               `UPDATE conversations
                  SET status = 'WAITING_STAFF', needs_human = TRUE
                WHERE id = ?`,
-              [convId]
+              [conversationId]
             );
           }
         }
 
         await connection.commit();
 
-        // Broadcast to everyone in the conversation room
-        const broadcast = {
-          conversationId: convId,
+        io.to(String(conversationId)).emit('message', {
+          conversationId,
+          messageId: inserted.insertId,
+          clientId,
           senderType,
           senderName,
-          message,
+          message: text,
           aiReply: aiReplyText,
           action: aiAction,
-          guided: Boolean(guided),
+          guided,
           needsHuman: senderType === 'guest' && !guided && !aiReplyText
-        };
-        io.to(String(convId)).emit('message', broadcast);
-
-        console.log('Message in conversation', convId, 'from', senderType, ':', message.slice(0, 40));
-      } catch (err) {
-        console.error('message error:', err);
-        if (connection) {
-          await connection.rollback().catch(() => { /* ignore */ });
-        }
-        socket.emit('error', { message: 'Message could not be sent.' });
-      } finally {
-        if (connection) {
-          connection.release();
-        }
-      }
-    });
-
-    socket.on('staff-reply', async ({ conversationId, senderName, message }) => {
-      const convId = conversationId || socket.data.conversationId;
-      if (!convId || !senderName || !message) {
-        socket.emit('error', { message: 'Incomplete staff reply.' });
-        return;
-      }
-
-      let connection;
-      try {
-        connection = await pool.getConnection();
-        await connection.beginTransaction();
-
-        await connection.query(
-          `INSERT INTO chat_messages
-             (conversation_id, sender_type, sender_name, message, ai_handled)
-           VALUES (?, 'staff', ?, ?, FALSE)`,
-          [convId, senderName, message]
-        );
-
-        // A staff reply resolves the waiting-for-human state
-        await connection.query(
-          `UPDATE conversations
-             SET status = 'RESOLVED', needs_human = FALSE
-           WHERE id = ?`,
-          [convId]
-        );
-
-        await connection.commit();
-
-        io.to(String(convId)).emit('message', {
-          conversationId: convId,
-          senderType: 'staff',
-          senderName,
-          message,
-          aiReply: null,
-          needsHuman: false
         });
 
-        console.log('Staff replied in conversation', convId, ':', message.slice(0, 40));
+        console.log('Message in conversation', conversationId, 'from', senderType, ':', text.slice(0, 40));
       } catch (err) {
-        console.error('staff-reply error:', err);
         if (connection) {
           await connection.rollback().catch(() => { /* ignore */ });
         }
-        socket.emit('error', { message: 'Reply could not be sent.' });
+        // Two tabs sent the same clientId at once and the unique key rejected the copy.
+        if (err.code === 'ER_DUP_ENTRY') {
+          return;
+        }
+        console.error('message error:', err);
+        socket.emit('error', { message: 'Message could not be sent.' });
       } finally {
         if (connection) {
           connection.release();

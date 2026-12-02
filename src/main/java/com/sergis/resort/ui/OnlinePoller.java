@@ -28,7 +28,8 @@ public final class OnlinePoller {
     private LocalDateTime lastOnlineCheck;
     private LocalDateTime lastChatCheck;
     private Timer timer;
-    private boolean initialized;
+    private boolean reservationsInitialized;
+    private boolean chatInitialized;
 
     public OnlinePoller(Services services, User actor,
                         Runnable onNewOnlineReservation,
@@ -68,13 +69,13 @@ public final class OnlinePoller {
             List<ReservationListItem> found = services.reservations().onlineSince(actor, since);
             return found;
         }, found -> {
-            if (initialized && !found.isEmpty()) {
+            if (reservationsInitialized && !found.isEmpty()) {
                 lastOnlineCheck = LocalDateTime.now();
                 onNewOnlineReservation.run();
             }
-            if (!initialized) {
+            if (!reservationsInitialized) {
                 lastOnlineCheck = LocalDateTime.now();
-                initialized = true;
+                reservationsInitialized = true;
             }
         }, error -> LOG.log(Level.WARNING, "Online reservation poll failed", error));
     }
@@ -85,14 +86,17 @@ public final class OnlinePoller {
             LocalDateTime latest = services.chat().lastChatActivity(actor);
             return latest;
         }, latest -> {
-            if (initialized && latest != null && lastChatCheck != null
+            // This check has its own flag: sharing one with the reservation poll meant
+            // whichever callback ran first blocked the other's watermark forever, so
+            // new chat activity never notified the desktop.
+            if (chatInitialized && latest != null && lastChatCheck != null
                     && latest.isAfter(lastChatCheck)) {
                 lastChatCheck = latest;
                 onNewChatMessage.run();
             }
-            if (!initialized && latest != null) {
+            if (!chatInitialized) {
                 lastChatCheck = latest;
-                initialized = true;
+                chatInitialized = true;
             }
         }, error -> LOG.log(Level.WARNING, "Chat activity poll failed", error));
     }

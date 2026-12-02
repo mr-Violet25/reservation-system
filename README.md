@@ -53,8 +53,9 @@ The schema scripts are numbered and applied in order, exactly once. Never edit a
 that has already been applied — add a new numbered file instead. See `sql/README`.
 
 ```bash
-mysql -u sergis_app -p sergis_resort < sql/V2__payments_tax.sql
+mysql -u sergis_app -p sergis_resort < sql/V2__schema.sql
 mysql -u sergis_app -p sergis_resort < sql/V3__cms.sql
+mysql -u sergis_app -p sergis_resort < sql/V4__chat_security.sql
 ```
 
 `V3__cms.sql` adds the website editor tables (`site_content`, `room_site_content`,
@@ -119,8 +120,8 @@ To make it permanent, set `JAVA_HOME` as a user environment variable and add
 minute for it), then opens the app. Use it whenever you want the system up; running it while
 MySQL is already started is safe and changes nothing.
 
-The desktop shortcut **Sergi's Beach Resort** runs that script minimized, using the teal `S` icon
-in `assets/resort.ico`. It is a desktop shortcut only — nothing is added to the Start Menu. To
+The desktop shortcut **Sergi's Beach Resort** runs that script minimized, using the SERGI HOTEL
+leaf logo in `assets/resort.ico`. It is a desktop shortcut only — nothing is added to the Start Menu. To
 recreate it on another PC, right-click `start-resort.bat` → *Show more options* → *Send to* →
 *Desktop (create shortcut)*, then *Properties* → *Change Icon* → `assets/resort.ico`.
 
@@ -151,6 +152,15 @@ PORT=3000
 The portal shares the same `sergis_resort` database as the desktop app. New online
 reservations appear in the desktop app's Reservations table (marked "Online" in the Source
 column) and new chat conversations appear in the Chat tab, both polled every 30 seconds.
+
+Each website conversation is protected by an access token that the browser keeps: the
+portal refuses to load or post to a conversation whose token does not match, so a guessed
+conversation number cannot read anyone else's messages. Staff replies are only made in the
+desktop app, which writes to MySQL directly.
+
+`V4__chat_security.sql` adds those tokens. Apply it before starting the portal; until it
+is applied the portal turns the chat off (with a log line naming the script) instead of
+falling back to unauthenticated reads.
 
 ### Website tab (CMS)
 
@@ -259,6 +269,24 @@ The script is separate from the schema so it can be deleted without touching mig
 ./mvnw test                       # unit tests, no database needed
 ./mvnw test -Dintegration=true    # adds the database tests against MySQL
 ```
+
+The portal has its own tests. The unit tests need no server or database; the smoke
+test talks to the running portal and MySQL, creates a booking and two chat
+conversations, and deletes everything it created.
+
+```bash
+cd portal
+npm test                          # unit tests: chat tokens, limits, assistant replies
+npm start                         # in another terminal
+node scripts/smoke.js             # API, booking lock and Socket.IO checks
+npm run audit                     # visual check with the installed Chrome
+```
+
+`npm run audit` opens the portal in Chrome at desktop, tablet and phone sizes, walks
+every section, the booking dialog, the gallery lightbox, the FAQ and the chat widget
+(including a reload to prove the conversation resumes), and saves screenshots to
+`logs/visual/`. It fails on console errors, failed requests, horizontal overflow or a
+dialog that does not fit the window.
 
 The integration tests use the same `db.properties`, skip themselves when the database is
 unreachable, and clean up the rows they create. `TwoInstanceBookingIntegrationTest` opens

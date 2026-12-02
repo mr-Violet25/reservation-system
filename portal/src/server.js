@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const { Server } = require('socket.io');
 
 const pool = require('./db');
@@ -11,11 +13,11 @@ const guestRoutes = require('./routes/guests');
 const siteRoutes = require('./routes/site');
 const chatSocket = require('./socket/chat');
 
-const fs = require('fs');
-const path = require('path');
 const app = express();
+app.disable('x-powered-by');
 app.use(cors());
-app.use(express.json());
+// Booking forms are small; a cap keeps a huge body from tying up the server.
+app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Photos uploaded from the desktop app's Website tab land here.
@@ -26,8 +28,43 @@ app.use('/api/rooms', roomRoutes);
 app.use('/api/guests', guestRoutes);
 app.use('/api/site', siteRoutes);
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
+app.get('/api/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, database: true });
+  } catch (err) {
+    console.error('Health check failed:', err.message);
+    res.status(503).json({ ok: false, database: false });
+  }
+});
+
+// Unknown API routes answer as JSON instead of Express's HTML page.
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Not found.' });
+});
+
+/**
+ * One error handler for every route. Details go to the server log; the browser
+ * only gets a generic message so SQL text, stack traces and driver diagnostics
+ * never reach the guest.
+ */
+app.use((err, _req, res, _next) => {
+  console.error('Request failed:', err);
+  if (res.headersSent) {
+    return;
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'That request is too large.' });
+  }
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'That request could not be read.' });
+  }
+  const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+  res.status(status).json({
+    error: status === 500
+      ? 'Something went wrong on our side. Please try again.'
+      : 'That request could not be completed.'
+  });
 });
 
 const server = http.createServer(app);
@@ -35,7 +72,9 @@ const io = new Server(server, {
   cors: {
     origin: '*',
     methods: ['GET', 'POST']
-  }
+  },
+  // A guest message is at most 1 KB, so a small frame cap is plenty.
+  maxHttpBufferSize: 64 * 1024
 });
 
 chatSocket(io, pool);
@@ -44,3 +83,5 @@ const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, () => {
   console.log(`Sergi's reservation portal API + Socket.io listening on :${PORT}`);
 });
+
+module.exports = { app, server };

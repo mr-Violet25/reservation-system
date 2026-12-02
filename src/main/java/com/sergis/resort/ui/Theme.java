@@ -38,6 +38,16 @@ public final class Theme {
     public static final Color AMBER = new Color(0xB4, 0x53, 0x09);
     public static final Color WEEKEND = new Color(0xFA, 0xFB, 0xFC);
 
+    /** Calendar: soft stay bars that read as one continuous reservation across days. */
+    public static final Color CAL_CONFIRMED_BG = new Color(0xE2, 0xF1, 0xED);
+    public static final Color CAL_CONFIRMED_LINE = new Color(0x7F, 0xBF, 0xB4);
+    public static final Color CAL_CONFIRMED_TEXT = ACCENT_DARK;
+    public static final Color CAL_CHECKIN_BG = new Color(0xE3, 0xF5, 0xE9);
+    public static final Color CAL_CHECKIN_LINE = new Color(0x8B, 0xC9, 0xA6);
+    public static final Color CAL_CHECKIN_TEXT = new Color(0x12, 0x63, 0x3A);
+    public static final Color CAL_TODAY_TINT = new Color(0xF0, 0xF7, 0xF6);
+    public static final Color CAL_WEEKEND_HEADER = new Color(0xFB, 0xF7, 0xEF);
+
     private static final String FONT_FAMILY = pickFont();
 
     private Theme() {

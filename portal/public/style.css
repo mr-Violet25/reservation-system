@@ -422,13 +422,19 @@ input, select, textarea {
   place-items: center;
   width: 2.4rem;
   height: 2.4rem;
+  padding: 0.3rem;
   border: 1px solid currentColor;
   border-radius: 50%;
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-style: italic;
-  line-height: 1;
   transition: background var(--fast), color var(--fast);
+}
+
+.brand__logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: currentColor;
+  -webkit-mask: url('/images/logo-mark.png') center / contain no-repeat;
+  mask: url('/images/logo-mark.png') center / contain no-repeat;
 }
 
 .brand:hover .brand__mark {
@@ -2258,6 +2264,14 @@ p.testimonial-source {
   user-select: none;
 }
 
+img.footer__wordmark {
+  display: block;
+  width: min(100%, 15rem);
+  height: auto;
+  margin-left: 0;
+  opacity: 0.28;
+}
+
 .footer__col h4 {
   font-size: 0.6rem;
   font-weight: 600;
@@ -2356,6 +2370,10 @@ p.testimonial-source {
   right: clamp(1rem, 3vw, 1.75rem);
   bottom: calc(clamp(1rem, 3vw, 1.75rem) + 4.25rem);
   z-index: 1150;
+  /* The wrapper keeps the panel's size even while the panel is hidden, and a
+     transparent box still takes clicks. Without this it swallowed every click
+     in a 370x560 corner of the page (on mobile, most of the screen). */
+  pointer-events: none;
 }
 
 .chat-panel {
@@ -2378,6 +2396,7 @@ p.testimonial-source {
   opacity: 1;
   visibility: visible;
   transform: none;
+  pointer-events: auto;
 }
 
 .chat-toggle {
@@ -3596,6 +3615,53 @@ p.testimonial-source {
 
   .quick-search {
     margin-inline: -0.25rem;
+  }
+
+  /* A 640px table inside a 350px screen cut off the "Details & rules" column.
+     The data-label attributes on every cell (already in the markup) turn each
+     row into a labelled block instead, so nothing needs sideways scrolling. */
+  .fee-table {
+    overflow-x: visible;
+  }
+
+  .fee-table table,
+  .fee-table tbody,
+  .fee-table tr,
+  .fee-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .fee-table thead {
+    display: none;
+  }
+
+  .fee-table tr {
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--rule-light);
+  }
+
+  .fee-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .fee-table td {
+    padding: 0.15rem 0;
+  }
+
+  .fee-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    font-size: 0.55rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(242, 234, 223, 0.45);
+  }
+
+  .fee-table td:first-child::before {
+    display: none;
   }
 
   .booking-steps {

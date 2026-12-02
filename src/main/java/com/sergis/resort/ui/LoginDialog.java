@@ -34,6 +34,7 @@ public final class LoginDialog extends JDialog {
         super(owner, "Sign in", ModalityType.APPLICATION_MODAL);
         this.auth = auth;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setIconImage(Brand.appIcon());
 
         getContentPane().setBackground(Theme.SURFACE);
         JPanel form = new JPanel(new GridBagLayout());
@@ -49,17 +50,19 @@ public final class LoginDialog extends JDialog {
         JPanel brand = new JPanel();
         brand.setLayout(new javax.swing.BoxLayout(brand, javax.swing.BoxLayout.Y_AXIS));
         brand.setOpaque(false);
-        JLabel title = new JLabel("Sergi's Beach Resort");
-        title.setFont(Theme.font(Font.BOLD, 21));
-        title.setForeground(Theme.TEXT);
+        JLabel logo = new JLabel(Brand.logo(150));
+        logo.setAlignmentX(Component.CENTER_ALIGNMENT);
         JLabel tagline = new JLabel("Reservation system");
         tagline.setFont(Theme.font(Font.PLAIN, 12));
         tagline.setForeground(Theme.MUTED);
-        brand.add(title);
-        brand.add(javax.swing.Box.createVerticalStrut(3));
+        tagline.setAlignmentX(Component.CENTER_ALIGNMENT);
+        brand.add(logo);
+        brand.add(javax.swing.Box.createVerticalStrut(6));
         brand.add(tagline);
         brand.add(javax.swing.Box.createVerticalStrut(12));
+        constraints.fill = GridBagConstraints.HORIZONTAL;
         form.add(brand, constraints);
+        constraints.fill = GridBagConstraints.NONE;
 
         addRow(form, constraints, 1, "Username", usernameField);
 

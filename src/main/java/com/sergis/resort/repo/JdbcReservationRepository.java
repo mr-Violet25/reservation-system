@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -31,7 +32,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
     private static final String BLOCKING = "status IN ('CONFIRMED','CHECKED_IN')";
     private static final String LIST_SELECT = "SELECT res.id, g.full_name AS guest_name, "
             + "r.name AS room_name, res.check_in, res.check_out, res.num_guests, res.total, "
-            + "res.status, COALESCE(p.paid, 0) AS paid, res.booking_source FROM reservations res "
+            + "res.status, COALESCE(p.paid, 0) AS paid, res.booking_source, res.created_at "
+            + "FROM reservations res "
             + "JOIN guests g ON g.id = res.guest_id "
             + "JOIN rooms r ON r.id = res.room_id "
             + "LEFT JOIN (SELECT reservation_id, SUM(amount) AS paid FROM payments "
@@ -228,11 +230,16 @@ public final class JdbcReservationRepository implements ReservationRepository {
     }
 
     @Override
-    public List<ReservationListItem> onlineSince(java.time.LocalDateTime since) {
+    public List<ReservationListItem> onlineSince(LocalDateTime since) {
+        if (since == null) {
+            // The poller's first check has no watermark yet; it ignores this result anyway.
+            return queryList(LIST_SELECT + " WHERE res.booking_source = 'ONLINE'"
+                    + " ORDER BY res.created_at DESC, res.id DESC", List.of());
+        }
         return queryList(LIST_SELECT + " WHERE res.booking_source = 'ONLINE'"
                 + " AND res.created_at > ? "
                 + " ORDER BY res.created_at DESC, res.id DESC",
-                List.of(java.sql.Timestamp.valueOf(since)));
+                List.of(Timestamp.valueOf(since)));
     }
 
     private List<ReservationListItem> queryList(String sql, List<Object> parameters) {
@@ -254,7 +261,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                                 rs.getBigDecimal("total"),
                                 rs.getBigDecimal("paid"),
                                 ReservationStatus.valueOf(rs.getString("status")),
-                                rs.getString("booking_source")));
+                                rs.getString("booking_source"),
+                                toLocalDateTime(rs.getTimestamp("created_at"))));
                     }
                 }
                 return null;
@@ -362,6 +370,10 @@ public final class JdbcReservationRepository implements ReservationRepository {
             }
         });
         return result;
+    }
+
+    private static LocalDateTime toLocalDateTime(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toLocalDateTime();
     }
 
     private static Reservation toReservation(ResultSet rs) throws SQLException {

@@ -39,6 +39,7 @@ public final class FirstRunSetupDialog extends JDialog {
         super(owner, "First-time setup", ModalityType.APPLICATION_MODAL);
         this.auth = auth;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setIconImage(Brand.appIcon());
 
         getContentPane().setBackground(Theme.SURFACE);
         JPanel form = new JPanel(new GridBagLayout());
@@ -51,10 +52,14 @@ public final class FirstRunSetupDialog extends JDialog {
         constraints.gridy = 0;
         constraints.gridwidth = 2;
 
+        JPanel heading = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        heading.setOpaque(false);
+        heading.add(new JLabel(Brand.mark(32)));
         JLabel title = new JLabel("Create the first administrator");
         title.setFont(Theme.font(Font.BOLD, 20));
         title.setForeground(Theme.TEXT);
-        form.add(title, constraints);
+        heading.add(title);
+        form.add(heading, constraints);
 
         constraints.gridy = 1;
         JLabel hint = new JLabel("<html>No accounts exist yet. This account gets every permission,<br>"

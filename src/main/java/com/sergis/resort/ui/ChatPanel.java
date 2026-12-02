@@ -55,9 +55,10 @@ public final class ChatPanel extends JPanel implements Refreshable {
         Ui.styleTable(conversationTable);
         conversationTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         conversationTable.getColumnModel().getColumn(0).setPreferredWidth(50);
-        conversationTable.getColumnModel().getColumn(1).setPreferredWidth(160);
+        conversationTable.getColumnModel().getColumn(1).setPreferredWidth(150);
         conversationTable.getColumnModel().getColumn(2).setPreferredWidth(200);
-        conversationTable.getColumnModel().getColumn(3).setPreferredWidth(120);
+        conversationTable.getColumnModel().getColumn(3).setPreferredWidth(90);
+        conversationTable.getColumnModel().getColumn(4).setPreferredWidth(120);
 
         Ui.styleTable(messageTable);
         messageTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -113,7 +114,7 @@ public final class ChatPanel extends JPanel implements Refreshable {
     private JPanel leftPane() {
         JPanel panel = new JPanel(new BorderLayout(0, 8));
         panel.setOpaque(false);
-        panel.add(Ui.sectionLabel("Waiting for staff"), BorderLayout.NORTH);
+        panel.add(Ui.sectionLabel("Conversations  ·  waiting first"), BorderLayout.NORTH);
         panel.add(Ui.tableScroll(conversationTable), BorderLayout.CENTER);
         return panel;
     }
@@ -190,18 +191,20 @@ public final class ChatPanel extends JPanel implements Refreshable {
         }
         String message = replyField.getText();
         String senderName = actor.fullName();
+        int conversationId = selectedConversationId;
         Async.run(this, () -> {
-            services.chat().staffReply(actor, selectedConversationId, senderName, message);
+            services.chat().staffReply(actor, conversationId, senderName, message);
             return null;
         }, ignored -> {
             replyField.setText("");
             refresh();
+            loadMessages(conversationId);
         });
     }
 
     /* ---------------------------------------------------------------- */
     private static final class ConversationTableModel extends AbstractTableModel {
-        private static final String[] COLUMNS = {"#", "Guest", "Last message", "Updated"};
+        private static final String[] COLUMNS = {"#", "Guest", "Last message", "Status", "Updated"};
         private List<ChatConversation> rows = new ArrayList<>();
 
         void setRows(List<ChatConversation> rows) {
@@ -236,9 +239,20 @@ public final class ChatPanel extends JPanel implements Refreshable {
                 case 0 -> row.id();
                 case 1 -> row.guestName();
                 case 2 -> (row.lastMessage() == null ? "" : row.lastMessage());
-                case 3 -> Ui.dateTime(row.updatedAt());
+                case 3 -> statusLabel(row);
+                case 4 -> Ui.dateTime(row.updatedAt());
                 default -> "";
             };
+        }
+
+        private static String statusLabel(ChatConversation row) {
+            if ("WAITING_STAFF".equals(row.status()) || row.needsHuman()) {
+                return "Waiting";
+            }
+            String status = row.status() == null ? ""
+                    : row.status().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+            return status.isEmpty() ? ""
+                    : Character.toUpperCase(status.charAt(0)) + status.substring(1);
         }
     }
 

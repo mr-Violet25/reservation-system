@@ -124,7 +124,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.total(),
                         BigDecimal.ZERO,
                         reservation.status(),
-                        "FRONT_DESK")));
+                        "FRONT_DESK",
+                        reservation.createdAt())));
         return rows;
     }
 
@@ -173,7 +174,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.total(),
                         BigDecimal.ZERO,
                         reservation.status(),
-                        "FRONT_DESK")));
+                        "FRONT_DESK",
+                        reservation.createdAt())));
         return rows;
     }
 

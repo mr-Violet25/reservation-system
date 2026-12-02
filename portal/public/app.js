@@ -785,10 +785,74 @@ function showToast(message, type = 'success') {
 
 let chatSocket = null;
 let chatCurrentConversationId = null;
+let chatSessionToken = null;
 let chatUnread = 0;
+let chatJoined = false;
+let chatEverConnected = false;
+let chatHistoryLoaded = false;
+const chatSeenMessageIds = new Set();
 
 /** Guided booking state inside the chat widget. */
 let chatFlow = null;
+
+const CHAT_SESSION_KEY = 'sergis-chat-session-v1';
+const CHAT_WELCOME = 'Hello, and welcome to Sergi\'s Beach Resort. I can help with check-in and check-out times, room rates, amenities, dining or booking a room. What would you like to know?';
+
+/** The conversation id and access token this browser saved, if any. */
+function readChatSession() {
+  try {
+    const raw = localStorage.getItem(CHAT_SESSION_KEY);
+    const saved = raw ? JSON.parse(raw) : null;
+    if (saved && Number.isInteger(saved.conversationId) && typeof saved.token === 'string') {
+      return saved;
+    }
+  } catch (err) {
+    // Storage can be blocked; the chat still works for this visit.
+  }
+  return null;
+}
+
+function rememberChatSession(conversationId, token) {
+  try {
+    localStorage.setItem(CHAT_SESSION_KEY, JSON.stringify({ conversationId, token }));
+  } catch (err) {
+    // Storage can be blocked; the chat still works for this visit.
+  }
+}
+
+/** One id per message, so a resend after a reconnect is not stored twice. */
+function newChatClientId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function rememberChatMessage(id) {
+  if (Number.isInteger(id)) {
+    chatSeenMessageIds.add(id);
+  }
+}
+
+/** Joins the conversation this browser already has, or starts a new one. */
+function joinChat() {
+  if (chatJoined) return;
+  chatJoined = true;
+  sendChatJoin();
+}
+
+/**
+ * The server creates a conversation on every join, so the widget only joins when
+ * the guest first opens it. A reload reuses the saved conversation and token.
+ */
+function sendChatJoin() {
+  const saved = readChatSession();
+  chatSocket.emit('join', {
+    conversationId: saved ? saved.conversationId : null,
+    token: saved ? saved.token : null,
+    guestName: 'Guest'
+  });
+}
 
 function initChat() {
   const floatingBtn = document.getElementById('floating-chat');
@@ -814,11 +878,22 @@ function initChat() {
   });
 
   chatSocket.on('disconnect', () => {
-    appendSystemMessage('Connection lost. Retrying…');
+    appendSystemMessage('Connection lost. Reconnecting…');
   });
 
-  chatSocket.on('error', () => {
-    appendSystemMessage('Could not connect to chat. Please try again later.');
+  // A reconnect gets a new server-side socket, so rejoin to pick up any
+  // messages that arrived while the page was offline. The first connection is
+  // skipped: a join sent before it connected is already buffered and flushed.
+  chatSocket.on('connect', () => {
+    if (chatEverConnected && chatJoined) {
+      sendChatJoin();
+    }
+    chatEverConnected = true;
+  });
+
+  chatSocket.on('error', (data) => {
+    appendSystemMessage((data && data.message)
+      || 'Could not connect to chat. Please try again later.');
   });
 
   // Toggle floating button
@@ -826,6 +901,7 @@ function initChat() {
     const isOpen = panel.classList.toggle('open');
     floatingBtn.setAttribute('aria-expanded', isOpen);
     if (isOpen) {
+      joinChat();
       chatUnread = 0;
       updateBadge();
       toggleBtn.querySelector('i').className = 'fa-solid fa-xmark';
@@ -844,16 +920,29 @@ function initChat() {
 
   renderChatOptions(CHAT_DEFAULT_OPTIONS);
 
-  // Join conversation
-  chatSocket.emit('join', { conversationId: null, guestName: 'Guest' });
+  // The server answers with the conversation id and its access token. The token
+  // is stored so this browser can resume the conversation after a reload.
   chatSocket.on('joined', (data) => {
     chatCurrentConversationId = data.conversationId;
-    renderHistory(data.messages);
+    chatSessionToken = data.token || null;
+    rememberChatSession(data.conversationId, chatSessionToken);
+
+    const history = data.messages || [];
+    if (!chatHistoryLoaded) {
+      chatHistoryLoaded = true;
+      renderChatHistory(history);
+    } else {
+      appendMissedChatMessages(history);
+    }
+    if (!chatFlow) {
+      renderChatOptions(CHAT_DEFAULT_OPTIONS);
+    }
   });
 
   // Receive message
   chatSocket.on('message', (data) => {
     if (data.conversationId !== chatCurrentConversationId) return;
+    rememberChatMessage(data.messageId);
 
     // The guest's own message is echoed back with the AI reply; don't duplicate it.
     if (data.aiReply) {
@@ -872,6 +961,22 @@ function initChat() {
       chatUnread++;
       updateBadge();
     }
+  });
+
+  // A reply typed by staff in the desktop app is written to MySQL, not through
+  // this socket. The server polls for it and forwards it to this conversation.
+  chatSocket.on('staff-reply', (data) => {
+    if (!data || data.conversationId !== chatCurrentConversationId) return;
+    if (chatSeenMessageIds.has(data.messageId)) return;
+    rememberChatMessage(data.messageId);
+    appendStaffMessageHtml(data.senderName || 'Staff', data.message);
+    if (panel.classList.contains('open')) {
+      chatUnread = 0;
+      scrollMessages();
+    } else {
+      chatUnread++;
+    }
+    updateBadge();
   });
 
   // Send message
@@ -955,7 +1060,8 @@ function sendChatText(text) {
     conversationId: chatCurrentConversationId,
     senderType: 'guest',
     senderName: 'Guest',
-    message: text
+    message: text,
+    clientId: newChatClientId()
   });
 }
 
@@ -968,7 +1074,8 @@ function chatGuestSaid(text) {
     senderType: 'guest',
     senderName: 'Guest',
     message: text,
-    guided: true
+    guided: true,
+    clientId: newChatClientId()
   });
 }
 
@@ -1291,16 +1398,42 @@ function appendSystemMessage(text) {
 function renderHistory(messages) {
   const container = document.getElementById('chat-messages');
   container.innerHTML = '';
-  messages.forEach(msg => {
-    if (msg.senderType === 'guest') {
-      appendUserMessageHtml(msg.message);
-    } else if (msg.senderType === 'ai') {
-      appendAiMessageHtml(msg.message);
-    } else {
-      appendStaffMessageHtml(msg.senderName, msg.message);
-    }
-  });
+  messages.forEach(msg => appendHistoryMessage(msg));
   scrollMessages();
+}
+
+/** First join: draw the stored conversation, or greet a brand new one. */
+function renderChatHistory(messages) {
+  renderHistory(messages);
+  messages.forEach(msg => rememberChatMessage(msg.id));
+  if (!messages.length) {
+    appendAiMessage(CHAT_WELCOME);
+  }
+}
+
+/** Reconnect: add only messages this page has not drawn yet. */
+function appendMissedChatMessages(messages) {
+  messages
+    .filter(msg => !chatSeenMessageIds.has(msg.id) && msg.sender_type !== 'guest')
+    .forEach(msg => appendHistoryMessage(msg));
+  messages.forEach(msg => rememberChatMessage(msg.id));
+  scrollMessages();
+}
+
+/**
+ * MySQL returns snake_case columns, so read both spellings: the socket sends
+ * camelCase for live messages while history rows come straight from the table.
+ */
+function appendHistoryMessage(msg) {
+  const senderType = msg.senderType || msg.sender_type;
+  const senderName = msg.senderName || msg.sender_name;
+  if (senderType === 'guest') {
+    appendUserMessageHtml(msg.message);
+  } else if (senderType === 'ai') {
+    appendAiMessageHtml(msg.message);
+  } else {
+    appendStaffMessageHtml(senderName || 'Staff', msg.message);
+  }
 }
 
 function appendUserMessageHtml(text) {
