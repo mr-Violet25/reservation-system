@@ -315,7 +315,7 @@ src/main/java/com/sergis/resort/
 ├── service/      all business rules; the UI can only call these
 ├── security/     password hashing, permissions, password policy
 └── ui/           Swing screens and dialogs
-sql/              numbered migrations + demo seed
+sql/              single schema file (V1__schema.sql) + commented demo block
 portal/           public website (Express API + static site)
 portal/public/uploads/  website photos uploaded from the desktop app
 scripts/          backup scripts
