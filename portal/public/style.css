@@ -1457,9 +1457,12 @@ input, select, textarea {
   position: fixed;
   inset: 0;
   z-index: 3500;
-  display: grid;
-  place-items: center;
-  padding: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Top clears the close button; bottom clears the prev/next controls. */
+  padding: clamp(3rem, 7vh, 4.5rem) 1.5rem clamp(4.5rem, 10vh, 5.5rem);
+  overflow-y: auto;
   background: rgba(5, 20, 18, 0.94);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -1475,15 +1478,25 @@ input, select, textarea {
 
 .lightbox-content {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
   width: min(900px, 88vw);
+  margin: auto;
 }
 
 .lightbox-media-holder {
+  display: flex;
+  justify-content: center;
   width: 100%;
 }
 
 .lightbox-media {
-  width: 100%;
+  /* Height is budgeted so the photo and its caption always clear the nav. */
+  width: auto;
+  height: min(56vh, 58vw, 620px);
+  max-width: 100%;
   aspect-ratio: 3 / 2;
   border-color: rgba(242, 234, 223, 0.2);
 }
@@ -1492,13 +1505,26 @@ input, select, textarea {
   color: rgba(8, 33, 31, 0.2);
 }
 
+@media (max-height: 520px) {
+  .lightbox {
+    padding-top: 2.75rem;
+    padding-bottom: 4.25rem;
+  }
+
+  .lightbox-media {
+    height: min(48vh, 58vw, 620px);
+  }
+}
+
 .lightbox-caption {
-  margin-top: 1rem;
+  max-width: 62ch;
+  padding-inline: 0.5rem;
   text-align: center;
   font-family: var(--font-display);
   font-style: italic;
   font-size: 1rem;
-  color: rgba(242, 234, 223, 0.75);
+  line-height: 1.5;
+  color: rgba(242, 234, 223, 0.82);
 }
 
 .lightbox-close,
