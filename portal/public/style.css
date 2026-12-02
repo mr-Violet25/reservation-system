@@ -1725,7 +1725,7 @@ input, select, textarea {
 
 .day-tour__foot p {
   max-width: 52ch;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   line-height: 1.7;
   color: rgba(242, 234, 223, 0.6);
 }
