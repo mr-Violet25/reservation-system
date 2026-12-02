@@ -1852,53 +1852,92 @@ input, select, textarea {
 
 /* ── Amenities & FAQ ─────────────────────────────────────────────────────── */
 
+/* This header keeps its description under the heading, so the numeral,
+   heading and lead share one left edge instead of three ragged columns. */
+.section-head.section-head--stacked {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem 1.75rem;
+  align-items: start;
+}
+
+.section-head.section-head--stacked .section-title {
+  max-width: 34ch;
+}
+
+.section-head.section-head--stacked .section-head__lead {
+  align-self: stretch;
+  justify-self: start;
+  max-width: 56ch;
+  margin-top: 0.85rem;
+  text-align: left;
+}
+
+@media (min-width: 900px) {
+  .section-head.section-head--stacked {
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+  }
+}
+
 .utility__grid {
   display: grid;
-  gap: clamp(2.5rem, 5vw, 4rem);
+  gap: clamp(2.75rem, 5vw, 4rem);
+}
+
+.utility__col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .subsection-title {
   font-family: var(--font-display);
-  font-size: 1.3rem;
+  font-size: 1.25rem;
   font-weight: 400;
   letter-spacing: -0.01em;
-  padding-bottom: 0.8rem;
-  margin-bottom: 0.5rem;
+  padding-bottom: 0.9rem;
+  margin-bottom: 0;
   border-bottom: 1px solid var(--rule);
 }
 
 .amenities__grid {
   display: grid;
   gap: 0;
+  margin-top: 0.25rem;
+  margin-bottom: 1.75rem;
+  list-style: none;
 }
 
 .amenity {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.8rem 0;
+  gap: 0.85rem;
+  padding: 0.95rem 0;
   border-bottom: 1px solid var(--rule-soft);
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   color: var(--ink-2);
 }
 
 .amenity i {
-  width: 1.1rem;
+  flex: 0 0 1.4rem;
+  width: 1.4rem;
   text-align: center;
   font-size: 0.8rem;
   color: var(--sea);
 }
 
 .amenities__note {
-  margin-top: 1.5rem;
-  padding-left: 1rem;
+  margin-top: 1.75rem;
+  padding: 1.15rem 1.25rem;
   border-left: 2px solid var(--clay);
-  font-size: 0.82rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: rgba(8, 33, 31, 0.035);
+  font-size: 0.84rem;
   line-height: 1.75;
   color: var(--muted);
 }
 
 .faq-list {
+  margin-top: 0.25rem;
   border-top: 1px solid var(--rule-soft);
 }
 
@@ -1910,14 +1949,16 @@ input, select, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.25rem;
+  gap: 1.5rem;
   width: 100%;
-  padding: 1.1rem 0;
+  padding: 1.15rem 0;
   border: none;
   background: none;
   text-align: left;
-  font-size: 0.92rem;
+  font-family: inherit;
+  font-size: 0.95rem;
   font-weight: 500;
+  line-height: 1.45;
   color: var(--ink);
   cursor: pointer;
   transition: color var(--fast);
@@ -1929,14 +1970,28 @@ input, select, textarea {
 }
 
 .faq-toggle {
-  flex-shrink: 0;
-  font-size: 0.65rem;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  font-size: 0.62rem;
   color: var(--muted);
-  transition: transform 0.4s var(--ease), color var(--fast);
+  transition: transform 0.4s var(--ease), color var(--fast), border-color var(--fast),
+    background var(--fast);
+}
+
+.faq-question:hover .faq-toggle {
+  border-color: var(--clay);
+  color: var(--clay);
 }
 
 .faq-item.open .faq-toggle {
   transform: rotate(45deg);
+  border-color: var(--clay);
+  background: rgba(183, 92, 61, 0.08);
   color: var(--clay);
 }
 
@@ -1944,17 +1999,17 @@ input, select, textarea {
   max-height: 0;
   overflow: hidden;
   opacity: 0;
-  padding-right: 2rem;
-  font-size: 0.86rem;
+  padding-right: 3rem;
+  font-size: 0.88rem;
   line-height: 1.8;
   color: var(--muted);
   transition: max-height 0.4s var(--ease), opacity 0.3s var(--ease), padding 0.4s var(--ease);
 }
 
 .faq-item.open .faq-answer {
-  max-height: 22rem;
+  max-height: 30rem;
   opacity: 1;
-  padding-bottom: 1.2rem;
+  padding-bottom: 1.35rem;
 }
 
 /* ── Testimonials ────────────────────────────────────────────────────────── */
