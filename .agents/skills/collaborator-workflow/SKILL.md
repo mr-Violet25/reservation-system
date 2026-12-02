@@ -13,6 +13,19 @@ This project uses a **shared live MySQL database** hosted on one machine and a G
 - **Never run** schema files or the demo data block on the shared DB without coordinating with the host.
 - Keep one feature or fix per branch and per pull request.
 
+## 0. Set your Git identity (once)
+
+Before your first commit, make sure Git is configured with **your own** name and email, otherwise commits will be attributed to someone else:
+```bash
+git config --global user.name "Your Name"
+git config --global user.email "your-github-email@example.com"
+```
+Use the email tied to your own GitHub account (or your `@users.noreply.github.com` address). Verify with:
+```bash
+git config user.name
+git config user.email
+```
+
 ## Standard Flow
 
 ### 1. Sync your local main
