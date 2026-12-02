@@ -309,7 +309,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initScrollProgress();
   initReveals();
   initToastContainer();
-  initQuickSearch();
+  initAvailabilityModal();
   initSite();
   initRooms();
 
@@ -411,36 +411,133 @@ function renderRooms(roomList) {
   });
 }
 
-/* ── Quick availability search (hero) ──────────────────────────────── */
+/* ── Availability modal ────────────────────────────────────────────── */
 
-function initQuickSearch() {
-  const form = document.getElementById('quick-search-form');
-  if (!form) return;
+function initAvailabilityModal() {
+  const modal = document.getElementById('availability-modal');
+  const form = document.getElementById('availability-form');
+  if (!modal || !form) return;
 
-  const quickIn = document.getElementById('quick-check-in');
-  const quickOut = document.getElementById('quick-check-out');
-  const quickGuests = document.getElementById('quick-guests');
+  const inInput = document.getElementById('availability-check-in');
+  const outInput = document.getElementById('availability-check-out');
+  const guestsInput = document.getElementById('availability-guests');
+  const errorEl = document.getElementById('availability-error');
+  const closeEls = modal.querySelectorAll('[data-availability-close]');
+
+  let triggerEl = null;
 
   const today = toIsoDate(new Date());
-  quickIn.min = today;
-  quickIn.value = today;
-  quickOut.min = today;
-  quickOut.value = addDays(today, 2);
+  inInput.min = today;
+  if (!inInput.value) inInput.value = today;
+  outInput.min = today;
+  if (!outInput.value) outInput.value = addDays(today, 2);
 
-  quickIn.addEventListener('change', () => {
-    quickOut.min = quickIn.value;
-    if (quickOut.value && quickOut.value <= quickIn.value) {
-      quickOut.value = addDays(quickIn.value, 1);
+  const setError = (text, field) => {
+    errorEl.textContent = text || '';
+    errorEl.classList.toggle('is-visible', Boolean(text));
+    [inInput, outInput].forEach(el => {
+      const invalid = Boolean(text) && el === field;
+      el.classList.toggle('input-error', invalid);
+      if (invalid) el.setAttribute('aria-invalid', 'true');
+      else el.removeAttribute('aria-invalid');
+    });
+  };
+
+  const openModal = (trigger) => {
+    triggerEl = trigger || null;
+
+    // A mobile menu may be open behind the dialog.
+    document.getElementById('nav-list')?.classList.remove('active');
+    document.getElementById('main-nav')?.classList.remove('open');
+    document.getElementById('site-header')?.classList.remove('nav-open');
+    document.getElementById('nav-toggle')?.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('no-scroll');
+
+    // Dates go stale if the page stays open past midnight.
+    const now = toIsoDate(new Date());
+    inInput.min = now;
+    outInput.min = now;
+    if (!inInput.value || inInput.value < now) inInput.value = now;
+    if (!outInput.value || outInput.value <= inInput.value) outInput.value = addDays(inInput.value, 2);
+
+    setError('');
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    inInput.focus({ preventScroll: true });
+  };
+
+  const closeModal = () => {
+    if (!modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    if (!document.getElementById('booking-modal')?.classList.contains('open')) {
+      document.body.style.overflow = '';
+    }
+    if (triggerEl) {
+      triggerEl.focus({ preventScroll: true });
+      triggerEl = null;
+    }
+  };
+
+  document.querySelectorAll('[data-availability-open]').forEach(trigger => {
+    trigger.addEventListener('click', () => openModal(trigger));
+  });
+
+  closeEls.forEach(el => el.addEventListener('click', closeModal));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+  });
+
+  // Keep focus inside the dialog while it is open.
+  modal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(modal.querySelectorAll('button, input, select, a[href]'))
+      .filter(el => !el.disabled && el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   });
 
+  inInput.addEventListener('change', () => {
+    outInput.min = inInput.value;
+    if (outInput.value && outInput.value <= inInput.value) {
+      outInput.value = addDays(inInput.value, 1);
+    }
+    setError('');
+  });
+
+  outInput.addEventListener('change', () => setError(''));
+
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!quickIn.value || !quickOut.value) return;
-    openBookingModal(null, document.querySelector('#nav-book-now'), {
-      checkIn: quickIn.value,
-      checkOut: quickOut.value,
-      guests: parseInt(quickGuests.value, 10) || 2,
+    const checkIn = inInput.value;
+    const checkOut = outInput.value;
+
+    if (!checkIn || !checkOut) {
+      setError('Please choose both a check-in and a check-out date.', !checkIn ? inInput : outInput);
+      return;
+    }
+
+    if (new Date(checkOut) <= new Date(checkIn)) {
+      setError('Check-out must be after check-in.', outInput);
+      return;
+    }
+
+    const source = triggerEl;
+    closeModal();
+    openBookingModal(null, source, {
+      checkIn,
+      checkOut,
+      guests: parseInt(guestsInput.value, 10) || 2,
       autoCheck: true
     });
   });

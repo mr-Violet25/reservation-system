@@ -757,7 +757,7 @@ input, select, textarea {
 
 .hero {
   position: relative;
-  padding-block: clamp(6.75rem, 9vw, 8.25rem) 0;
+  padding-block: clamp(6.75rem, 9vw, 8.25rem) clamp(3rem, 6vw, 4.5rem);
   background: var(--ink);
   color: var(--sand);
   overflow-x: clip;
@@ -910,82 +910,6 @@ input, select, textarea {
     opacity: 1;
     transform: none;
   }
-}
-
-/* ── Quick search ────────────────────────────────────────────────────────── */
-
-.quick-search {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  gap: 1.5rem;
-  margin-top: clamp(3rem, 6vw, 4.5rem);
-  margin-bottom: 2.25rem;
-  padding: clamp(1.5rem, 3vw, 2rem);
-  background: var(--paper);
-  border: 1px solid var(--rule-soft);
-  border-radius: var(--radius);
-  color: var(--body-text);
-  box-shadow: var(--shadow-lg);
-}
-
-.quick-search__title {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  letter-spacing: -0.01em;
-}
-
-.quick-search__note {
-  margin-top: 0.3rem;
-  font-size: 0.74rem;
-  color: var(--muted);
-}
-
-.quick-search__fields {
-  display: grid;
-  gap: 1.25rem;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.field label {
-  font-size: 0.58rem;
-  font-weight: 500;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.field input,
-.field select {
-  width: 100%;
-  padding: 0.45rem 0;
-  border: none;
-  border-bottom: 1px solid var(--rule);
-  border-radius: 0;
-  background: transparent;
-  font-size: 0.92rem;
-  transition: border-color var(--fast);
-}
-
-.field input:focus,
-.field select:focus {
-  border-bottom-color: var(--clay);
-  outline: none;
-}
-
-.field input:focus-visible,
-.field select:focus-visible {
-  outline: 1px solid var(--clay);
-  outline-offset: 4px;
-}
-
-.quick-search__submit {
-  width: 100%;
 }
 
 /* ── Highlights strip ────────────────────────────────────────────────────── */
@@ -2791,6 +2715,244 @@ img.footer__wordmark {
   background: var(--clay);
 }
 
+/* ── Availability modal ──────────────────────────────────────────────────── */
+
+.availability-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2900;
+  display: grid;
+  place-items: center;
+  padding: clamp(0.75rem, 4vw, 2rem);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s var(--ease), visibility 0s linear 0.28s;
+}
+
+.availability-modal.open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.28s var(--ease), visibility 0s linear 0s;
+}
+
+.availability-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 20, 18, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.availability-dialog {
+  position: relative;
+  width: min(540px, 100%);
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1.6rem, 4vw, 2.5rem);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(62, 122, 110, 0.1) 0%, transparent 55%),
+    var(--paper);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 30px 80px -30px rgba(8, 33, 31, 0.55);
+  color: var(--body-text);
+  transform: translateY(16px) scale(0.985);
+  transition: transform 0.32s var(--ease);
+}
+
+.availability-modal.open .availability-dialog {
+  transform: none;
+}
+
+.availability-close {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background var(--fast), color var(--fast), border-color var(--fast), transform var(--fast);
+}
+
+.availability-close:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--sand);
+  transform: rotate(90deg);
+}
+
+.availability-head {
+  padding-right: 2.5rem;
+}
+
+.availability-head .kicker {
+  margin-bottom: 0.75rem;
+}
+
+.availability-title {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(1.7rem, 4vw, 2.1rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.availability-note {
+  margin-top: 0.65rem;
+  max-width: 42ch;
+  font-size: 0.84rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.availability-form {
+  margin-top: 1.6rem;
+}
+
+.availability-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.availability-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.availability-field--wide {
+  grid-column: 1 / -1;
+}
+
+.availability-field label {
+  font-size: 0.58rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.availability-field input,
+.availability-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.8rem 0.85rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--shell);
+  color: var(--ink);
+  font-size: 0.92rem;
+  transition: border-color var(--fast), box-shadow var(--fast), background var(--fast);
+}
+
+.availability-field input:hover,
+.availability-field select:hover {
+  border-color: rgba(8, 33, 31, 0.26);
+}
+
+.availability-field input:focus,
+.availability-field select:focus {
+  border-color: var(--ink);
+  background: var(--paper);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(183, 92, 61, 0.12);
+}
+
+.availability-field input.input-error {
+  border-color: var(--error);
+  background: #fdf3ef;
+}
+
+.availability-error {
+  display: none;
+  margin-top: 0.9rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--error);
+}
+
+.availability-error.is-visible {
+  display: block;
+}
+
+.availability-submit {
+  width: 100%;
+  margin-top: 1.35rem;
+  padding-block: 1rem;
+}
+
+.availability-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--rule-soft);
+  font-size: 0.7rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.availability-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.availability-foot i {
+  color: var(--sea);
+}
+
+.availability-foot a {
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 1px;
+  transition: color var(--fast), border-color var(--fast);
+}
+
+.availability-foot a:hover {
+  color: var(--clay);
+  border-color: var(--clay);
+}
+
+@media (max-width: 520px) {
+  .availability-modal {
+    padding: 0.6rem;
+  }
+
+  .availability-dialog {
+    padding: 1.4rem 1.15rem 1.2rem;
+    border-radius: var(--radius);
+  }
+
+  .availability-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .availability-field--wide {
+    grid-column: auto;
+  }
+
+  .availability-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* ── Booking modal ───────────────────────────────────────────────────────── */
 
 .booking-modal {
@@ -3271,26 +3433,6 @@ img.footer__wordmark {
     padding-top: 2rem;
   }
 
-  .quick-search__fields {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .quick-search {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-  }
-
-  .quick-search__intro {
-    grid-column: 1 / -1;
-  }
-
-  .quick-search__submit {
-    width: auto;
-    padding-inline: 1.75rem;
-    height: 2.9rem;
-    align-self: end;
-  }
-
   .day-grid,
   .testimonial-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3338,23 +3480,6 @@ img.footer__wordmark {
 
   .hero__aside .media--portrait {
     aspect-ratio: 4 / 3;
-  }
-
-  .quick-search {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) auto;
-    align-items: end;
-    gap: 2rem;
-    margin-top: 2.75rem;
-    margin-bottom: -3.25rem;
-  }
-
-  .strip {
-    padding-top: 3.5rem;
-  }
-
-  .quick-search__intro {
-    grid-column: auto;
-    padding-bottom: 0.2rem;
   }
 
   .section-head {
@@ -3635,10 +3760,6 @@ img.footer__wordmark {
   .header-actions .btn-sm {
     padding: 0.55rem 0.8rem;
     font-size: 0.6rem;
-  }
-
-  .quick-search {
-    margin-inline: -0.25rem;
   }
 
   /* A 640px table inside a 350px screen cut off the "Details & rules" column.

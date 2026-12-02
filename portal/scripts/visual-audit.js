@@ -176,15 +176,18 @@ async function chatChecks(browser, viewport, label) {
 }
 
 /**
- * The hero "Search rooms" button sits in the corner the closed chat panel used
- * to cover, so clicking it is the regression test for that overlay bug.
+ * The hero "Check availability" button sits in the corner the closed chat panel
+ * used to cover, so clicking it is the regression test for that overlay bug.
+ * It now opens the availability dialog, whose search opens the booking dialog.
  */
 async function heroCheck(browser, viewport, label) {
   const { page, context } = await openPage(browser, viewport, `${label} hero`);
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
   try {
-    await page.click('.quick-search__submit', { timeout: 5000 });
+    await page.click('.hero [data-availability-open]', { timeout: 5000 });
+    await page.waitForSelector('#availability-modal.open', { timeout: 5000 });
+    await page.click('.availability-submit', { timeout: 5000 });
   } catch (err) {
     note('ERROR', `${label} hero search`, `button not clickable: ${err.message.split('\n')[0]}`);
     await context.close();

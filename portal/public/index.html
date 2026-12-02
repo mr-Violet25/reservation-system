@@ -65,7 +65,7 @@
           <i class="fa-solid fa-phone" aria-hidden="true"></i>
           <span>+63 905 618 3919</span>
         </a>
-        <a class="btn btn-primary btn-sm" href="#quick-search-form" id="nav-book-now">Reserve</a>
+        <button class="btn btn-primary btn-sm" type="button" id="nav-book-now" data-availability-open aria-haspopup="dialog" aria-controls="availability-modal">Reserve</button>
         <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="nav-list">
           <span class="nav-toggle__bars" aria-hidden="true"></span>
         </button>
@@ -95,7 +95,8 @@
           </p>
 
           <div class="hero__actions">
-            <a href="#rooms" class="btn btn-light">Explore accommodations</a>
+            <button type="button" class="btn btn-light" data-availability-open aria-haspopup="dialog" aria-controls="availability-modal">Check availability</button>
+            <a href="#rooms" class="btn btn-quiet">Explore accommodations</a>
             <a href="#day-tour" class="btn btn-quiet">Day tours &amp; cottages</a>
           </div>
 
@@ -127,41 +128,6 @@
           </p>
         </div>
       </div>
-
-      <form class="quick-search" id="quick-search-form" aria-labelledby="quick-search-title">
-        <div class="quick-search__intro">
-          <h2 class="quick-search__title" id="quick-search-title">Check availability</h2>
-          <p class="quick-search__note">No prepayment needed &mdash; the front desk confirms every reservation.</p>
-        </div>
-
-        <div class="quick-search__fields">
-          <div class="field">
-            <label for="quick-check-in">Check in</label>
-            <input type="date" id="quick-check-in" name="checkIn" required />
-          </div>
-          <div class="field">
-            <label for="quick-check-out">Check out</label>
-            <input type="date" id="quick-check-out" name="checkOut" required />
-          </div>
-          <div class="field">
-            <label for="quick-guests">Guests</label>
-            <select id="quick-guests" name="guests">
-              <option value="1">1 guest</option>
-              <option value="2" selected>2 guests</option>
-              <option value="3">3 guests</option>
-              <option value="4">4 guests</option>
-              <option value="6">6 guests</option>
-              <option value="8">8 guests</option>
-              <option value="10">10 guests</option>
-              <option value="14">14 guests</option>
-            </select>
-          </div>
-        </div>
-
-        <button type="submit" class="btn btn-primary quick-search__submit">
-          Search rooms <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-        </button>
-      </form>
     </div>
   </section>
 
@@ -673,7 +639,7 @@
             <h3>Reserve your stretch of beach</h3>
             <p>Choose your dates and we will confirm your reservation at the front desk.</p>
           </div>
-          <a href="#rooms" class="btn btn-light">Check availability</a>
+          <button type="button" class="btn btn-light" data-availability-open aria-haspopup="dialog" aria-controls="availability-modal">Check availability</button>
         </div>
       </div>
     </section>
@@ -770,6 +736,63 @@
           <input type="text" id="chat-input" placeholder="Type your message&hellip;" autocomplete="off" aria-label="Message" required />
           <button type="submit" id="chat-send" aria-label="Send message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================== AVAILABILITY MODAL ======================== -->
+  <div class="availability-modal" id="availability-modal" aria-hidden="true">
+    <div class="availability-backdrop" data-availability-close></div>
+
+    <div class="availability-dialog" role="dialog" aria-modal="true" aria-labelledby="availability-title" aria-describedby="availability-note">
+      <button class="availability-close" type="button" data-availability-close aria-label="Close availability checker">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+
+      <div class="availability-head">
+        <p class="kicker"><span class="kicker__num">01</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
+        <h2 class="availability-title" id="availability-title">Check availability</h2>
+        <p class="availability-note" id="availability-note">
+          Choose your dates and party size &mdash; we will show you the rooms that are still open.
+          No prepayment needed; the front desk confirms every reservation.
+        </p>
+      </div>
+
+      <form class="availability-form" id="availability-form" novalidate>
+        <div class="availability-fields">
+          <div class="availability-field">
+            <label for="availability-check-in">Check in</label>
+            <input type="date" id="availability-check-in" name="checkIn" required />
+          </div>
+          <div class="availability-field">
+            <label for="availability-check-out">Check out</label>
+            <input type="date" id="availability-check-out" name="checkOut" required />
+          </div>
+          <div class="availability-field availability-field--wide">
+            <label for="availability-guests">Guests</label>
+            <select id="availability-guests" name="guests">
+              <option value="1">1 guest</option>
+              <option value="2" selected>2 guests</option>
+              <option value="3">3 guests</option>
+              <option value="4">4 guests</option>
+              <option value="6">6 guests</option>
+              <option value="8">8 guests</option>
+              <option value="10">10 guests</option>
+              <option value="14">14 guests</option>
+            </select>
+          </div>
+        </div>
+
+        <p class="availability-error" id="availability-error" role="alert" aria-live="polite"></p>
+
+        <button type="submit" class="btn btn-primary availability-submit">
+          Check availability <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </button>
+      </form>
+
+      <div class="availability-foot">
+        <span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Free cancellation up to 24 hours before arrival</span>
+        <a href="tel:+639056183919">Need help? +63 905 618 3919</a>
       </div>
     </div>
   </div>
