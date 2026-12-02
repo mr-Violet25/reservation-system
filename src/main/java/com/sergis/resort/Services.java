@@ -3,6 +3,7 @@ package com.sergis.resort;
 import com.sergis.resort.repo.Database;
 import com.sergis.resort.repo.JdbcAuditRepository;
 import com.sergis.resort.repo.JdbcChatRepository;
+import com.sergis.resort.repo.JdbcStaffChatRepository;
 import com.sergis.resort.repo.JdbcGuestRepository;
 import com.sergis.resort.repo.JdbcPaymentRepository;
 import com.sergis.resort.repo.JdbcReservationRepository;
@@ -14,6 +15,8 @@ import com.sergis.resort.repo.JdbcWebsiteRepository;
 import com.sergis.resort.security.PasswordHasher;
 import com.sergis.resort.service.ChatRepository;
 import com.sergis.resort.service.ChatService;
+import com.sergis.resort.service.StaffChatRepository;
+import com.sergis.resort.service.StaffChatService;
 import com.sergis.resort.service.AuditService;
 import com.sergis.resort.service.AuthService;
 import com.sergis.resort.service.GuestRepository;
@@ -47,6 +50,8 @@ public record Services(
         AuditService audit,
         ChatRepository chatRepository,
         ChatService chat,
+        StaffChatRepository staffChatRepository,
+        StaffChatService staffChat,
         WebsiteService website) {
 
     public static Services wire(Database database, Clock clock) {
@@ -62,6 +67,8 @@ public record Services(
         PasswordHasher hasher = new PasswordHasher();
         ChatRepository chatRepository = new JdbcChatRepository(database);
         ChatService chat = new ChatService(chatRepository);
+        StaffChatRepository staffChatRepository = new JdbcStaffChatRepository(database);
+        StaffChatService staffChat = new StaffChatService(staffChatRepository);
         WebsiteRepository websiteRepository = new JdbcWebsiteRepository(database);
 
         return new Services(
@@ -77,6 +84,8 @@ public record Services(
                 audit,
                 chatRepository,
                 chat,
+                staffChatRepository,
+                staffChat,
                 new WebsiteService(websiteRepository, audit));
     }
 }

@@ -178,11 +178,17 @@ whole page.
 
 ### Chat tab
 
-Every role that can view reservations (Front Desk, Manager, Admin) sees a **Chat** tab. It
+Only **Front Desk** and **Manager** see a **Chat** tab. It
 lists conversations guests started through the portal's chat widget. Conversations the AI
 could not answer are flagged "Waiting for staff" — select one, read the message history, and
 send a reply. Replies are written to the same MySQL database and appear to the guest
 instantly.
+
+### Staff chat tab
+
+Only **Front Desk** and **Manager** see a **Staff chat** tab, an internal channel for
+front-desk staff to message the manager (for example, to escalate a customer request the
+front desk cannot answer). Messages are stored in MySQL and polled every 30 seconds.
 
 The widget offers tappable suggestions (booking, rates, check-in times, directions, front
 desk) so guests do not have to type. Choosing **Book a room** — or typing a booking request —

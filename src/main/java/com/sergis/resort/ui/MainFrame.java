@@ -2,6 +2,7 @@ package com.sergis.resort.ui;
 
 import com.sergis.resort.Services;
 import com.sergis.resort.model.Permission;
+import com.sergis.resort.model.Role;
 import com.sergis.resort.model.User;
 
 import javax.swing.BorderFactory;
@@ -33,6 +34,7 @@ public final class MainFrame extends JFrame {
     };
     private ReservationsPanel reservationsPanel;
     private ChatPanel chatPanel;
+    private StaffChatPanel staffChatPanel;
     private OnlinePoller poller;
 
     public MainFrame(Services services, User user) {
@@ -54,9 +56,13 @@ public final class MainFrame extends JFrame {
             reservationsPanel = new ReservationsPanel(services, user);
             tabs.addTab("Reservations", reservationsPanel);
         }
-        if (user.role().has(Permission.VIEW_RESERVATIONS)) {
+        if (user.role() == Role.FRONT_DESK || user.role() == Role.MANAGER) {
             chatPanel = new ChatPanel(services, user);
             tabs.addTab("Chat", chatPanel);
+        }
+        if (user.role() == Role.FRONT_DESK || user.role() == Role.MANAGER) {
+            staffChatPanel = new StaffChatPanel(services, user);
+            tabs.addTab("Staff chat", staffChatPanel);
         }
         if (user.role().has(Permission.VIEW_CALENDAR)) {
             tabs.addTab("Calendar", new CalendarPanel(services, user));

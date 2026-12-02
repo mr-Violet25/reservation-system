@@ -14,6 +14,7 @@ set "JAVA_HOME="
 for /d %%D in ("C:\Program Files\Eclipse Adoptium\jdk-17*") do set "JAVA_HOME=%%~fD"
 if not defined JAVA_HOME for /d %%D in ("C:\Program Files\Java\jdk-17*") do set "JAVA_HOME=%%~fD"
 if not defined JAVA_HOME for /d %%D in ("C:\Program Files\Microsoft\jdk-17*") do set "JAVA_HOME=%%~fD"
+if not defined JAVA_HOME for /d %%D in ("%USERPROFILE%\tools\jdk-17*") do set "JAVA_HOME=%%~fD"
 
 if not defined JAVA_HOME (
   echo No JDK 17 found.

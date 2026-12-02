@@ -146,6 +146,19 @@ CREATE TABLE chat_messages (
   INDEX idx_chat_conv (conversation_id, created_at)
 );
 
+-- Internal staff chat messages (Front Desk <-> Manager)
+CREATE TABLE staff_chat_messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  sender_id INT NULL,
+  sender_name VARCHAR(100) NOT NULL,
+  sender_role VARCHAR(20) NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_staff_chat_sender FOREIGN KEY (sender_id) REFERENCES users(id)
+    ON DELETE SET NULL,
+  INDEX idx_staff_chat_created (created_at)
+);
+
 -- Website content (CMS) shared by the desktop app and the online portal.
 USE sergis_resort;
 
