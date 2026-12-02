@@ -1,3 +1,5 @@
-# Collaborators
+# Collaborators & Contributors
 
-- [@japt13](https://github.com/japt13)
+## Contributors
+
+- [@japt13](https://github.com/japt13) — japhetbongbong2006@gmail.com
