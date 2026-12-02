@@ -26,5 +26,7 @@ public enum Permission {
     EXPORT_DATA,
     MANAGE_USERS,
     VIEW_AUDIT_LOG,
-    MANAGE_SETTINGS
+    MANAGE_SETTINGS,
+    /** Edit the public website's copy, room listings and gallery. */
+    MANAGE_WEBSITE
 }

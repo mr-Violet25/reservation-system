@@ -65,6 +65,9 @@ public final class MainFrame extends JFrame {
         if (user.role().has(Permission.VIEW_ROOMS)) {
             tabs.addTab("Rooms", new RoomsPanel(services, user));
         }
+        if (user.role().has(Permission.MANAGE_WEBSITE)) {
+            tabs.addTab("Website", new WebsitePanel(services, user));
+        }
         if (user.role().has(Permission.VIEW_REPORTS)) {
             tabs.addTab("Reports", new ReportsPanel(services, user));
         }

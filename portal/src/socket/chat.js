@@ -102,8 +102,9 @@ function aiReply(message) {
 
   if (/(book|reservation|reserve|availability|available)/.test(text)) {
     return {
-      reply: 'You can book a room right here on our website. Pick your dates, choose a room, and we\'ll confirm your reservation instantly.',
-      handled: true
+      reply: 'Of course — I can take the booking right here. Tell me your dates and how many guests are staying.',
+      handled: true,
+      action: 'book'
     };
   }
 
@@ -154,7 +155,7 @@ module.exports = function chatSocket(io, pool) {
       }
     });
 
-    socket.on('message', async ({ conversationId, senderType, senderName, message }) => {
+    socket.on('message', async ({ conversationId, senderType, senderName, message, guided }) => {
       const convId = conversationId || socket.data.conversationId;
       if (!convId || !senderType || !senderName || !message) {
         socket.emit('error', { message: 'Incomplete message.' });
@@ -175,11 +176,14 @@ module.exports = function chatSocket(io, pool) {
         );
 
         let aiReplyText = null;
+        let aiAction = null;
 
-        if (senderType === 'guest') {
-          // Run the AI first
+        if (senderType === 'guest' && !guided) {
+          // Run the AI first. Guided messages come from the booking flow, which already
+          // answered in the widget, so they are stored without a second reply.
           const ai = aiReply(message);
           if (ai.handled) {
+            aiAction = ai.action || null;
             await connection.query(
               `INSERT INTO chat_messages
                  (conversation_id, sender_type, sender_name, message, ai_handled)
@@ -207,7 +211,9 @@ module.exports = function chatSocket(io, pool) {
           senderName,
           message,
           aiReply: aiReplyText,
-          needsHuman: senderType === 'guest' && !aiReplyText
+          action: aiAction,
+          guided: Boolean(guided),
+          needsHuman: senderType === 'guest' && !guided && !aiReplyText
         };
         io.to(String(convId)).emit('message', broadcast);
 

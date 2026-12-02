@@ -1,36 +1,33 @@
 <!DOCTYPE html>
-<html lang="en" prefix="og: http://ogp.me/ns#">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
 
   <!-- SEO -->
-  <title>Sergi's Beach Resort Palompon | Beachfront Rooms, Cottages & Events</title>
-  <meta name="description" content="Stay at Sergi's Beach Resort in Sitio Buaya, Barangay Sabang, Palompon, Leyte. Beachfront rooms from ₱1,600/night, day-tour cottages, Lutos Bar & Restaurant, and event venues minutes from Kalanggaman Island." />
+  <title>Sergi's Beach Resort Palompon | Beachfront Rooms, Cottages &amp; Events</title>
+  <meta name="description" content="Stay at Sergi's Beach Resort in Sitio Buaya, Barangay Sabang, Palompon, Leyte. Beachfront rooms, day-tour cottages, Lutos Bar & Restaurant, and event venues minutes from Kalanggaman Island." />
   <meta name="keywords" content="Sergi's Beach Resort Palompon, Palompon beach resort, hotel near Kalanggaman Island, Palompon Leyte accommodation, beach wedding venue Palompon, beach cottages Leyte" />
   <meta name="author" content="Sergi's Beach Resort" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://sergisbeachresort.com" />
 
   <!-- Open Graph -->
-  <meta property="og:title" content="Sergi's Beach Resort Palompon | Beachfront Rooms, Cottages & Events" />
-  <meta property="og:description" content="Stay at Sergi's Beach Resort in Sitio Buaya, Barangay Sabang, Palompon, Leyte. Beachfront rooms from ₱1,600/night, day-tour cottages, Lutos Bar & Restaurant, and event venues minutes from Kalanggaman Island." />
+  <meta property="og:title" content="Sergi's Beach Resort Palompon | Beachfront Rooms, Cottages &amp; Events" />
+  <meta property="og:description" content="Beachfront rooms, day-tour cottages, Lutos Bar & Restaurant, and event venues minutes from Kalanggaman Island, Palompon, Leyte." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://sergisbeachresort.com" />
   <meta property="og:site_name" content="Sergi's Beach Resort" />
-  <meta property="og:image" content="images/898797672.jpg" />
-  <meta property="og:image:alt" content="Beachfront view of Sergi's Beach Resort Palompon" />
   <meta property="og:locale" content="en_PH" />
 
-  <meta name="theme-color" content="#087F83" />
+  <meta name="theme-color" content="#08211F" />
 
-  <link rel="shortcut icon" href="assets/resort.ico" type="image/x-icon" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2308211F'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='38' fill='%23F4ECDD' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E" />
 
-  <!-- Fonts: Playfair Display (headings), Inter (body), DM Sans (prices) -->
+  <!-- Fonts: Fraunces (editorial display), Inter (interface & body) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;800&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
@@ -38,506 +35,543 @@
 </head>
 <body>
 
-  <!-- Skip to content -->
   <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="progress" aria-hidden="true"><span class="progress__bar" id="scroll-progress"></span></div>
 
-  <!-- ======================== HEADER / NAVIGATION ======================== -->
+  <!-- ======================== HEADER ======================== -->
   <header class="site-header" id="site-header">
-    <div class="header-container">
+    <div class="shell header-inner">
       <a class="brand" href="#home" aria-label="Sergi's Beach Resort homepage">
-        <span class="brand-mark"><i class="fa-solid fa-palm-tree"></i></span>
-        <span class="brand-text">Sergi's Beach Resort</span>
+        <span class="brand__mark" aria-hidden="true">S</span>
+        <span class="brand__text">
+          <span class="brand__name">Sergi's Beach Resort</span>
+          <span class="brand__meta">Palompon &middot; Leyte</span>
+        </span>
       </a>
 
-      <nav class="main-nav" id="main-nav">
+      <nav class="main-nav" id="main-nav" aria-label="Primary">
         <ul class="nav-list" id="nav-list">
-          <li><a href="#home">Home</a></li>
-          <li><a href="#about">About</a></li>
-          <li><a href="#rooms">Rooms &amp; Rates</a></li>
+          <li><a href="#rooms">Stay</a></li>
           <li><a href="#gallery">Gallery</a></li>
-          <li><a href="#day-tour">Day Tours</a></li>
-          <li><a href="#dining">Dining &amp; Events</a></li>
-          <li><a href="#amenities">Amenities &amp; FAQ</a></li>
+          <li><a href="#day-tour">Day tours</a></li>
+          <li><a href="#dining">Dining &amp; events</a></li>
+          <li><a href="#amenities">Good to know</a></li>
           <li><a href="#contact">Contact</a></li>
         </ul>
       </nav>
 
       <div class="header-actions">
-        <a class="btn btn-primary" href="#rooms" id="nav-book-now">Book Now</a>
+        <a class="header-phone" href="tel:+639056183919">
+          <i class="fa-solid fa-phone" aria-hidden="true"></i>
+          <span>+63 905 618 3919</span>
+        </a>
+        <a class="btn btn-primary btn-sm" href="#quick-search-form" id="nav-book-now">Reserve</a>
         <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="nav-list">
-          <span class="hamburger"></span>
+          <span class="nav-toggle__bars" aria-hidden="true"></span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- ======================== HERO SECTION ======================== -->
+  <!-- ======================== HERO ======================== -->
   <section class="hero" id="home">
-    <div class="hero-wrapper">
-      <div class="hero-bg">
-        <img src="images/898797672.jpg" alt="Beachfront view of Sergi's Beach Resort Palompon, Leyte" loading="eager" decoding="async" />
-      </div>
-      <div class="hero-content">
-        <span class="hero-badge"><i class="fa-solid fa-location-dot"></i> Palompon, Leyte &bull; Beachfront</span>
-        <h1 class="hero-title">Wake Up to Sea Breezes in Palompon, Leyte</h1>
-        <p class="hero-sub">
-          Experience relaxing beachfront stays, memorable coastal adventures, and warm Filipino hospitality at Sergi's Beach Resort.
-        </p>
-        <div class="hero-ctas">
-          <a href="#rooms" class="btn btn-outline">Explore Accommodations</a>
-          <a href="#rooms" class="btn btn-primary">Book Your Stay</a>
+    <div class="hero__glow" aria-hidden="true"></div>
+
+    <div class="shell">
+      <div class="hero__grid">
+        <div class="hero__copy">
+          <p class="kicker kicker--light">
+            <span class="kicker__num">00</span>
+            <span class="kicker__rule" aria-hidden="true"></span>
+            Sitio Buaya &middot; Sabang, Palompon
+          </p>
+
+          <h1 class="hero__title" data-site="hero_title" data-site-rich>A quiet stretch of <em>Leyte coastline</em>, all yours.</h1>
+
+          <p class="hero__lead" data-site="hero_lead">
+            Beachfront rooms, open cottages and a four-bedroom villa just minutes from the
+            Kalanggaman Island jump-off. Simple comforts, warm Filipino hospitality, and the sea
+            at your doorstep.
+          </p>
+
+          <div class="hero__actions">
+            <a href="#rooms" class="btn btn-light">Explore accommodations</a>
+            <a href="#day-tour" class="btn btn-quiet">Day tours &amp; cottages</a>
+          </div>
+
+          <dl class="hero__stats">
+            <div class="hero__stat">
+              <dt>Guest rating</dt>
+              <dd>9.4<span>/10</span></dd>
+            </div>
+            <div class="hero__stat">
+              <dt>Kalanggaman port</dt>
+              <dd>5<span>min</span></dd>
+            </div>
+            <div class="hero__stat">
+              <dt>Front desk</dt>
+              <dd>24<span>hr</span></dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="hero__aside" data-reveal>
+          <div class="media media--portrait media--dark" role="img" aria-label="Photo placeholder: beachfront shoreline at Sergi's Beach Resort" data-site-media="beachfront">
+            <span class="media__mark" aria-hidden="true">S</span>
+            <span class="media__tag">Shoreline</span>
+            <span class="media__label">Image placeholder</span>
+          </div>
+          <p class="hero__caption">
+            <span class="hero__caption-dot" aria-hidden="true"></span>
+            Photography reserved &mdash; real resort imagery will replace these placeholders.
+          </p>
         </div>
       </div>
-      <div class="hero-image">
-        <img src="images/882460329.jpg" alt="Beachfront cottages at Sergi's Beach Resort Palompon" loading="lazy" decoding="async" />
-      </div>
+
+      <form class="quick-search" id="quick-search-form" aria-labelledby="quick-search-title">
+        <div class="quick-search__intro">
+          <h2 class="quick-search__title" id="quick-search-title">Check availability</h2>
+          <p class="quick-search__note">No prepayment needed &mdash; the front desk confirms every reservation.</p>
+        </div>
+
+        <div class="quick-search__fields">
+          <div class="field">
+            <label for="quick-check-in">Check in</label>
+            <input type="date" id="quick-check-in" name="checkIn" required />
+          </div>
+          <div class="field">
+            <label for="quick-check-out">Check out</label>
+            <input type="date" id="quick-check-out" name="checkOut" required />
+          </div>
+          <div class="field">
+            <label for="quick-guests">Guests</label>
+            <select id="quick-guests" name="guests">
+              <option value="1">1 guest</option>
+              <option value="2" selected>2 guests</option>
+              <option value="3">3 guests</option>
+              <option value="4">4 guests</option>
+              <option value="6">6 guests</option>
+              <option value="8">8 guests</option>
+              <option value="10">10 guests</option>
+              <option value="14">14 guests</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary quick-search__submit">
+          Search rooms <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+        </button>
+      </form>
     </div>
   </section>
 
-  <div class="section-divider" aria-hidden="true">
-    <span><i class="fa-solid fa-seashell"></i></span>
-  </div>
-
-  <!-- ======================== MAIN CONTENT ======================== -->
+  <!-- ======================== MAIN ======================== -->
   <main id="main-content">
 
-    <!-- ======================== ABOUT ======================== -->
-    <section class="section about" id="about">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">About</span>
-          <h2 class="section-title">Welcome to Sergi's Beach Resort</h2>
-          <p class="section-desc">
-            Nestled in Sitio Buaya, Barangay Sabang, Palompon, Leyte — just minutes from Palompon town proper and the Kalanggaman Island jump-off port — our beachfront resort offers direct sea access, comfortable accommodations, and warm Filipino hospitality.
-          </p>
-        </div>
-
-        <div class="about-grid">
-          <div class="about-text">
-            <h3>A peaceful beachfront escape</h3>
-            <p>
-              Sergi's Beach Resort is a natural beachfront property where the sea meets the shore. With no swimming pool and no crowds, guests enjoy direct access to the water, quiet garden and picnic areas, and the relaxed rhythm of coastal life in Leyte.
-            </p>
-            <p>
-              Whether you're planning a romantic getaway, a family reunion, or a company outing, our rooms, beachfront cottages, and four-bedroom villa are ready to welcome you. Dine at Lutos Bar &amp; Restaurant, celebrate a special event by the sea, or simply unwind with the sound of waves.
-            </p>
-
-            <div class="about-features">
-              <div class="about-feature">
-                <div class="feature-mark"><i class="fa-solid fa-water"></i></div>
-                <div>
-                  Direct Private Beachfront Access<br />
-                  <span>Step straight onto the sand and sea</span>
-                </div>
-              </div>
-              <div class="about-feature">
-                <div class="feature-mark"><i class="fa-solid fa-parking"></i></div>
-                <div>
-                  Free Uncovered Private Parking<br />
-                  <span>Complimentary parking for guests</span>
-                </div>
-              </div>
-              <div class="about-feature">
-                <div class="feature-mark"><i class="fa-solid fa-clock"></i></div>
-                <div>
-                  24-Hour Front Desk &amp; Security<br />
-                  <span>Assistance whenever you need it</span>
-                </div>
-              </div>
-              <div class="about-feature">
-                <div class="feature-mark"><i class="fa-solid fa-utensils"></i></div>
-                <div>
-                  Lutos Bar &amp; Restaurant<br />
-                  <span>On-site Filipino dining, daily</span>
-                </div>
-              </div>
-            </div>
+    <!-- Highlights -->
+    <section class="strip" aria-label="Resort highlights">
+      <div class="shell strip__inner">
+        <div class="strip__item">
+          <span class="strip__num">01</span>
+          <div>
+            <p class="strip__title">Private beachfront</p>
+            <p class="strip__text">Swim straight from the sand</p>
           </div>
-
-          <div class="about-image">
-            <img src="images/626af4feaa237563b289fbe9ee42312b.jpeg" alt="Beachfront cottages and shoreline at Sergi's Beach Resort" loading="lazy" decoding="async" />
-            <div class="about-badge">
-              <div class="badge-icon"><i class="fa-solid fa-info-circle"></i></div>
-              <div>
-                Sitio Buaya, Barangay Sabang<br />
-                <span>Palompon, Leyte 6538</span>
-              </div>
-            </div>
+        </div>
+        <div class="strip__item">
+          <span class="strip__num">02</span>
+          <div>
+            <p class="strip__title">Kalanggaman gateway</p>
+            <p class="strip__text">Five minutes to the jump-off port</p>
+          </div>
+        </div>
+        <div class="strip__item">
+          <span class="strip__num">03</span>
+          <div>
+            <p class="strip__title">24-hour front desk</p>
+            <p class="strip__text">Help whenever you need it</p>
+          </div>
+        </div>
+        <div class="strip__item">
+          <span class="strip__num">04</span>
+          <div>
+            <p class="strip__title">Lutos Bar &amp; Restaurant</p>
+            <p class="strip__text">Filipino dining by the sea</p>
           </div>
         </div>
       </div>
     </section>
 
-    <div class="section-divider" aria-hidden="true">
-      <span><i class="fa-solid fa-seashell"></i></span>
-    </div>
-
-    <!-- ======================== ROOMS & RATES ======================== -->
-    <section class="section rooms" id="rooms">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">Accommodations</span>
-          <h2 class="section-title">Rooms &amp; Rates</h2>
-          <p class="section-desc">
-            All overnight rooms feature air conditioning, a flat-screen TV, refrigerator, free Wi-Fi, and private bathroom. Extra futon beds available upon request for ₱300/night. The property does not have a swimming pool — it's a natural beachfront property with direct sea swimming access.
-          </p>
+    <!-- About -->
+    <section class="section about" id="about">
+      <div class="shell about__grid">
+        <div class="about__media" data-reveal>
+          <div class="media media--landscape" role="img" aria-label="Photo placeholder: beachfront cottages and shoreline" data-site-media="beachfront cottages">
+            <span class="media__mark" aria-hidden="true">S</span>
+            <span class="media__tag">The property</span>
+            <span class="media__label">Image placeholder</span>
+          </div>
+          <div class="about__media-foot">
+            <span>Sitio Buaya, Barangay Sabang</span>
+            <span>Palompon, Leyte 6538</span>
+          </div>
         </div>
+
+        <div class="about__body" data-reveal>
+          <p class="kicker"><span class="kicker__num">01</span><span class="kicker__rule" aria-hidden="true"></span>About the resort</p>
+          <h2 class="section-title" data-site="about_title" data-site-rich>A natural beach, not a resort pool deck.</h2>
+          <p class="lead" data-site="about_lead">
+            Sergi's is a beachfront property where the sea meets the shore. No crowds, no pool
+            deck &mdash; just direct access to the water, quiet garden and picnic areas, and the
+            unhurried rhythm of coastal Leyte.
+          </p>
+          <p data-site="about_body">
+            Whether you are planning a romantic escape, a family reunion or a company outing, our
+            rooms, beachfront cottages and four-bedroom villa are ready to welcome you. Dine at
+            Lutos Bar &amp; Restaurant, celebrate by the sea, or simply listen to the waves.
+          </p>
+
+          <ul class="check-list">
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i> Direct private beachfront access</li>
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i> Free private parking &amp; 24-hour security</li>
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i> Air-conditioned rooms with private bathrooms</li>
+            <li><i class="fa-solid fa-check" aria-hidden="true"></i> On-site Filipino dining and BBQ facilities</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rooms -->
+    <section class="section section--sand" id="rooms">
+      <div class="shell">
+        <header class="section-head" data-reveal>
+          <p class="section-num" aria-hidden="true">02</p>
+          <div class="section-head__body">
+            <p class="kicker">Accommodations</p>
+            <h2 class="section-title">Rooms &amp; rates</h2>
+          </div>
+          <p class="section-head__lead">
+            Every overnight room includes air conditioning, a flat-screen TV, refrigerator, free
+            Wi-Fi and a private bathroom. Extra futon beds are available for &#8369;300 per night.
+          </p>
+        </header>
 
         <div class="room-grid" id="room-grid">
           <!-- Rooms rendered by JavaScript -->
         </div>
 
-        <p class="section-desc" style="text-align:center; margin-top: 2rem;">
-          Rates shown are per night. Final pricing is calculated after you select your dates and number of guests.
+        <p class="section-footnote">
+          Rates are per night and are confirmed at the front desk. Final pricing is calculated
+          after you choose your dates and number of guests.
         </p>
       </div>
     </section>
 
-    <div class="section-divider" aria-hidden="true">
-      <span><i class="fa-solid fa-seashell"></i></span>
-    </div>
-
-    <!-- ======================== GALLERY ======================== -->
+    <!-- Gallery -->
     <section class="section gallery" id="gallery">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">Photo Gallery</span>
-          <h2 class="section-title">Resort Gallery</h2>
-          <p class="section-desc">
-            Explore our beachfront property, accommodations, cottages, dining spaces, and event venues. Click any image to view it larger.
+      <div class="shell">
+        <header class="section-head" data-reveal>
+          <p class="section-num" aria-hidden="true">03</p>
+          <div class="section-head__body">
+            <p class="kicker">Photo gallery</p>
+            <h2 class="section-title">The property, as it is</h2>
+          </div>
+          <p class="section-head__lead">
+            Shoreline, rooms, cottages, dining and event spaces. Placeholders mark where the
+            resort's own photography will sit.
           </p>
-        </div>
+        </header>
 
         <div class="gallery-filters" role="tablist" aria-label="Gallery categories">
-          <button class="filter-btn active" data-filter="all" role="tab" aria-selected="true">All</button>
-          <button class="filter-btn" data-filter="beachfront" role="tab" aria-selected="false">Beachfront</button>
-          <button class="filter-btn" data-filter="accommodations" role="tab" aria-selected="false">Accommodations</button>
-          <button class="filter-btn" data-filter="cottages" role="tab" aria-selected="false">Cottages</button>
-          <button class="filter-btn" data-filter="dining" role="tab" aria-selected="false">Dining</button>
-          <button class="filter-btn" data-filter="events" role="tab" aria-selected="false">Events</button>
-          <button class="filter-btn" data-filter="facilities" role="tab" aria-selected="false">Facilities</button>
-          <button class="filter-btn" data-filter="activities" role="tab" aria-selected="false">Activities</button>
+          <button class="filter-btn active" type="button" data-filter="all" role="tab" aria-selected="true">All</button>
+          <button class="filter-btn" type="button" data-filter="beachfront" role="tab" aria-selected="false">Beachfront</button>
+          <button class="filter-btn" type="button" data-filter="accommodations" role="tab" aria-selected="false">Accommodations</button>
+          <button class="filter-btn" type="button" data-filter="cottages" role="tab" aria-selected="false">Cottages</button>
+          <button class="filter-btn" type="button" data-filter="dining" role="tab" aria-selected="false">Dining</button>
+          <button class="filter-btn" type="button" data-filter="events" role="tab" aria-selected="false">Events</button>
+          <button class="filter-btn" type="button" data-filter="facilities" role="tab" aria-selected="false">Facilities</button>
+          <button class="filter-btn" type="button" data-filter="activities" role="tab" aria-selected="false">Activities</button>
         </div>
 
         <div class="gallery-grid" id="gallery-grid">
           <!-- Gallery items rendered by JavaScript -->
         </div>
 
-        <p class="section-desc" style="text-align:center; margin-top: 2rem; font-size: 0.9rem; color: var(--color-muted);">
+        <p class="section-footnote">
           Additional authentic resort photographs will be added as they become available.
         </p>
       </div>
     </section>
 
-    <div class="section-divider" aria-hidden="true">
-      <span><i class="fa-solid fa-seashell"></i></span>
-    </div>
-
-    <!-- ======================== DAY TOUR & COTTAGES ======================== -->
-    <section class="section day-tour" id="day-tour">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">Day Tour</span>
-          <h2 class="section-title">Day Tour, Cottages &amp; Corkage Guide</h2>
-          <p class="section-desc">
-            Visiting for the day? Enjoy our sandy shoreline, picnic areas, and open-air cottages from 6:00 AM to 8:00 PM.
+    <!-- Day tour -->
+    <section class="section section--dark" id="day-tour">
+      <div class="shell">
+        <header class="section-head section-head--light" data-reveal>
+          <p class="section-num" aria-hidden="true">04</p>
+          <div class="section-head__body">
+            <p class="kicker kicker--light">Day tour</p>
+            <h2 class="section-title">Cottages, day use &amp; corkage</h2>
+          </div>
+          <p class="section-head__lead">
+            Visiting just for the day? Enjoy the shoreline, picnic areas and open-air cottages
+            from 6:00 AM to 8:00 PM.
           </p>
-        </div>
+        </header>
 
         <div class="day-grid">
-          <div class="day-card">
-            <div class="day-icon"><i class="fa-solid fa-sun"></i></div>
-            <h4>Day Use Entrance</h4>
-            <div class="day-rate rate-free">₱30 / head</div>
-            <p>Valid 6:00 AM – 8:00 PM. Children 5 years old and below enter free.</p>
-            <div class="conditions">Includes access to the beachfront and picnic areas.</div>
-          </div>
-          <div class="day-card">
-            <div class="day-icon"><i class="fa-solid fa-moon"></i></div>
-            <h4>Overnight Cottage Use</h4>
-            <div class="day-rate">₱100 / head</div>
-            <p>Applies to overnight beach/cottage guests without a room booking.</p>
-            <div class="conditions">For guests staying overnight without a reserved room.</div>
-          </div>
-          <div class="day-card">
-            <div class="day-icon"><i class="fa-solid fa-hut"></i></div>
-            <h4>Open Beach Cottage</h4>
-            <div class="day-rate">₱350 / cottage</div>
-            <p>Fits up to 15 guests. Located steps from the shoreline.</p>
-            <div class="conditions">Open-air cottage for group gatherings and picnics.</div>
-          </div>
-          <div class="day-card">
-            <div class="day-icon"><i class="fa-solid fa-bottle-wine"></i></div>
-            <h4>Corkage (1–2 Dishes)</h4>
-            <div class="day-rate rate-free">FREE</div>
-            <p>No corkage fee for small personal snacks or meals.</p>
-            <div class="conditions">For 1–2 dishes plus drinks.</div>
-          </div>
-          <div class="day-card">
-            <div class="day-icon"><i class="fa-solid fa-bottle-wine"></i></div>
-            <h4>Corkage (3–5 Dishes)</h4>
-            <div class="day-rate">₱300</div>
-            <p>Waived if you order ₱1,000+ from Lutos Bar &amp; Restaurant.</p>
-            <div class="conditions">For 3–5 dishes plus drinks.</div>
-          </div>
-          <div class="day-card">
-            <div class="day-icon"><i class="fa-solid fa-bottle-wine"></i></div>
-            <h4>Corkage (6+ Dishes)</h4>
-            <div class="day-rate">₱500</div>
-            <p>Waived if you order ₱1,000+ from Lutos Bar &amp; Restaurant.</p>
-            <div class="conditions">For 6 or more dishes plus drinks.</div>
-          </div>
+          <article class="day-card" data-reveal>
+            <span class="day-card__index">01</span>
+            <h3>Day use entrance</h3>
+            <p class="day-rate">&#8369;30 <span>/ head</span></p>
+            <p class="day-card__text">Valid 6:00 AM &ndash; 8:00 PM. Children 5 years old and below enter free.</p>
+          </article>
+          <article class="day-card" data-reveal>
+            <span class="day-card__index">02</span>
+            <h3>Overnight cottage use</h3>
+            <p class="day-rate">&#8369;100 <span>/ head</span></p>
+            <p class="day-card__text">For overnight beach and cottage guests without a room booking.</p>
+          </article>
+          <article class="day-card" data-reveal>
+            <span class="day-card__index">03</span>
+            <h3>Open beach cottage</h3>
+            <p class="day-rate">&#8369;350 <span>/ cottage</span></p>
+            <p class="day-card__text">Fits up to 15 guests, steps from the shoreline.</p>
+          </article>
+          <article class="day-card" data-reveal>
+            <span class="day-card__index">04</span>
+            <h3>Corkage &mdash; 1&ndash;2 dishes</h3>
+            <p class="day-rate day-rate--free">Free</p>
+            <p class="day-card__text">No corkage fee for small personal snacks or meals with drinks.</p>
+          </article>
+          <article class="day-card" data-reveal>
+            <span class="day-card__index">05</span>
+            <h3>Corkage &mdash; 3&ndash;5 dishes</h3>
+            <p class="day-rate">&#8369;300</p>
+            <p class="day-card__text">Waived when you order &#8369;1,000 or more from Lutos Bar &amp; Restaurant.</p>
+          </article>
+          <article class="day-card" data-reveal>
+            <span class="day-card__index">06</span>
+            <h3>Corkage &mdash; 6+ dishes</h3>
+            <p class="day-rate">&#8369;500</p>
+            <p class="day-card__text">Waived when you order &#8369;1,000 or more from Lutos Bar &amp; Restaurant.</p>
+          </article>
         </div>
 
-        <div class="fee-table">
+        <div class="fee-table" data-reveal>
           <table>
-            <caption>Day Tour, Cottage &amp; Corkage Fees</caption>
+            <caption>Day tour, cottage &amp; corkage fees</caption>
             <thead>
               <tr>
-                <th scope="col">Item / Fee</th>
+                <th scope="col">Item / fee</th>
                 <th scope="col">Rate</th>
-                <th scope="col">Details &amp; Rules</th>
+                <th scope="col">Details &amp; rules</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><strong>Day Use Entrance</strong></td>
-                <td class="rate-cell">₱30 / head</td>
-                <td>Valid 6:00 AM – 8:00 PM. Children 5 years old and below enter free.</td>
+                <td data-label="Item / fee"><strong>Day use entrance</strong></td>
+                <td data-label="Rate" class="rate-cell">&#8369;30 / head</td>
+                <td data-label="Details">Valid 6:00 AM &ndash; 8:00 PM. Children 5 years old and below enter free.</td>
               </tr>
               <tr>
-                <td><strong>Overnight Cottage Use</strong></td>
-                <td class="rate-cell">₱100 / head</td>
-                <td>Applies to overnight beach/cottage guests without a room booking.</td>
+                <td data-label="Item / fee"><strong>Overnight cottage use</strong></td>
+                <td data-label="Rate" class="rate-cell">&#8369;100 / head</td>
+                <td data-label="Details">Applies to overnight beach/cottage guests without a room booking.</td>
               </tr>
               <tr>
-                <td><strong>Open Beach Cottage</strong></td>
-                <td class="rate-cell">₱350 / cottage</td>
-                <td>Fits up to 15 guests. Located steps from the shoreline.</td>
+                <td data-label="Item / fee"><strong>Open beach cottage</strong></td>
+                <td data-label="Rate" class="rate-cell">&#8369;350 / cottage</td>
+                <td data-label="Details">Fits up to 15 guests. Located steps from the shoreline.</td>
               </tr>
               <tr>
-                <td><strong>Corkage (1–2 Dishes + Drinks)</strong></td>
-                <td class="rate-cell rate-free">FREE</td>
-                <td>No corkage fee for small personal snacks or meals.</td>
+                <td data-label="Item / fee"><strong>Corkage (1&ndash;2 dishes + drinks)</strong></td>
+                <td data-label="Rate" class="rate-cell rate-free">Free</td>
+                <td data-label="Details">No corkage fee for small personal snacks or meals.</td>
               </tr>
               <tr>
-                <td><strong>Corkage (3–5 Dishes + Drinks)</strong></td>
-                <td class="rate-cell">₱300</td>
-                <td>Waived if you order ₱1,000+ from Lutos Bar &amp; Restaurant.</td>
+                <td data-label="Item / fee"><strong>Corkage (3&ndash;5 dishes + drinks)</strong></td>
+                <td data-label="Rate" class="rate-cell">&#8369;300</td>
+                <td data-label="Details">Waived if you order &#8369;1,000+ from Lutos Bar &amp; Restaurant.</td>
               </tr>
               <tr>
-                <td><strong>Corkage (6+ Dishes + Drinks)</strong></td>
-                <td class="rate-cell">₱500</td>
-                <td>Waived if you order ₱1,000+ from Lutos Bar &amp; Restaurant.</td>
+                <td data-label="Item / fee"><strong>Corkage (6+ dishes + drinks)</strong></td>
+                <td data-label="Rate" class="rate-cell">&#8369;500</td>
+                <td data-label="Details">Waived if you order &#8369;1,000+ from Lutos Bar &amp; Restaurant.</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <div style="text-align:center; margin-top: 2rem;">
-          <a href="#contact" class="btn btn-outline">Have Questions? Message Us</a>
+        <div class="day-tour__foot" data-reveal>
+          <p>Questions about cottage availability or group rates? The front desk answers daily, 6:00 AM &ndash; 8:00 PM.</p>
+          <a href="#contact" class="btn btn-light btn-sm">Ask the front desk</a>
         </div>
       </div>
     </section>
 
-    <div class="section-divider" aria-hidden="true">
-      <span><i class="fa-solid fa-seashell"></i></span>
-    </div>
-
-    <!-- ======================== DINING & EVENTS ======================== -->
-    <section class="section dining" id="dining">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">Dining</span>
-          <h2 class="section-title">Dining &amp; Special Events</h2>
-          <p class="section-desc">
-            Fresh local Filipino cuisine by the sea, and memorable venues for weddings, debuts, and corporate gatherings.
+    <!-- Dining & events -->
+    <section class="section" id="dining">
+      <div class="shell">
+        <header class="section-head" data-reveal>
+          <p class="section-num" aria-hidden="true">05</p>
+          <div class="section-head__body">
+            <p class="kicker">Dining &amp; events</p>
+            <h2 class="section-title">Filipino cooking, served by the sea</h2>
+          </div>
+          <p class="section-head__lead">
+            Fresh local cuisine at Lutos Bar &amp; Restaurant, and memorable venues for weddings,
+            debuts and corporate gatherings.
           </p>
-        </div>
+        </header>
 
-        <div class="dining-grid">
-          <div class="dining-content">
+        <div class="dining__grid">
+          <div class="media media--wide" role="img" aria-label="Photo placeholder: Lutos Bar & Restaurant dining area" data-reveal data-site-media="dining">
+            <span class="media__mark" aria-hidden="true">L</span>
+            <span class="media__tag">Lutos Bar</span>
+            <span class="media__label">Image placeholder</span>
+          </div>
+
+          <div class="dining__body" data-reveal>
             <h3>Lutos Bar &amp; Restaurant</h3>
             <p>
-              Our on-site restaurant is open daily, serving fresh local Filipino dishes, cold drinks, snacks, and beachfront dining with room service and BBQ facilities.
+              Open daily, serving fresh local Filipino dishes, cold drinks, snacks and beachfront
+              dining, with room service and BBQ facilities for guests.
             </p>
-            <ul class="feature-list" style="list-style:none; margin: 1.5rem 0;">
-              <li style="display:flex; align-items:flex-start; gap:0.8rem; margin-bottom:0.75rem; font-size:0.95rem; color:var(--color-body);">
-                <i class="fa-solid fa-check" style="color:var(--color-success); margin-top:0.1rem; flex-shrink:0;"></i>
-                <strong>Breakfast:</strong> 6:00 AM – 9:00 AM
-              </li>
-              <li style="display:flex; align-items:flex-start; gap:0.8rem; margin-bottom:0.75rem; font-size:0.95rem; color:var(--color-body);">
-                <i class="fa-solid fa-check" style="color:var(--color-success); margin-top:0.1rem; flex-shrink:0;"></i>
-                <strong>À la carte:</strong> lunch, dinner, snacks, and drinks
-              </li>
-              <li style="display:flex; align-items:flex-start; gap:0.8rem; margin-bottom:0.75rem; font-size:0.95rem; color:var(--color-body);">
-                <i class="fa-solid fa-check" style="color:var(--color-success); margin-top:0.1rem; flex-shrink:0;"></i>
-                <strong>Features:</strong> Fresh local Filipino dishes, cold drinks, beachfront dining, room service, BBQ facilities
-              </li>
-              <li style="display:flex; align-items:flex-start; gap:0.8rem; margin-bottom:0; font-size:0.95rem; color:var(--color-body);">
-                <i class="fa-solid fa-check" style="color:var(--color-success); margin-top:0.1rem; flex-shrink:0;"></i>
-                <strong>Breakfast sets:</strong> around ₱90–₱150 when not included in room promos
-              </li>
-            </ul>
 
-            <div class="dining-features">
-              <div class="dining-feature">
-                <div class="dining-mark"><i class="fa-solid fa-coffee"></i></div>
-                <div>
-                  Daily Breakfast<br />
-                  <span>6:00 AM – 9:00 AM</span>
-                </div>
+            <dl class="detail-list">
+              <div>
+                <dt>Breakfast</dt>
+                <dd>6:00 AM &ndash; 9:00 AM</dd>
               </div>
-              <div class="dining-feature">
-                <div class="dining-mark"><i class="fa-solid fa-utensils"></i></div>
-                <div>
-                  Beachfront Dining<br />
-                  <span>Fresh Filipino cuisine</span>
-                </div>
+              <div>
+                <dt>&Agrave; la carte</dt>
+                <dd>Lunch, dinner, snacks and drinks</dd>
               </div>
-              <div class="dining-feature">
-                <div class="dining-mark"><i class="fa-solid fa-concierge-bell"></i></div>
-                <div>
-                  Room Service<br />
-                  <span>Dining in your room</span>
-                </div>
+              <div>
+                <dt>Breakfast sets</dt>
+                <dd>Around &#8369;90 &ndash; &#8369;150 when not included in room promos</dd>
               </div>
-              <div class="dining-feature">
-                <div class="dining-mark"><i class="fa-solid fa-fire"></i></div>
-                <div>
-                  BBQ Facilities<br />
-                  <span>Grill by the beach</span>
-                </div>
+              <div>
+                <dt>Extras</dt>
+                <dd>Room service &amp; BBQ facilities</dd>
               </div>
-            </div>
-          </div>
-
-          <div class="dining-image">
-            <img src="images/898797680.jpg" alt="Lutos Bar & Restaurant at Sergi's Beach Resort" loading="lazy" decoding="async" />
+            </dl>
           </div>
         </div>
 
-        <div class="event-highlight">
-          <h4>Weddings, Debuts &amp; Corporate Events</h4>
-          <p style="color:var(--color-muted); margin-bottom:1rem;">Celebrate your special day by the sea.</p>
-          <div class="event-packages">
-            <div class="event-package">
-              <h5>Function Hall Rentals</h5>
-              <p>Ideal for seminars, birthdays, and indoor receptions.</p>
-              <span class="pkg-rate">₱5,500 – ₱17,500</span>
-            </div>
-            <div class="event-package">
-              <h5>Garden &amp; Beachfront Event Packages</h5>
-              <p>Customizable setups for beachfront weddings, debuts, and anniversaries.</p>
-              <span class="pkg-rate">₱12,800 – ₱20,700</span>
-            </div>
+        <div class="event" data-reveal>
+          <div class="event__intro">
+            <p class="kicker">Celebrate here</p>
+            <h3>Weddings, debuts &amp; corporate events</h3>
+            <p>
+              From indoor seminars to beachfront receptions, we set up the space and the menu.
+              Tell us what you have in mind and we will prepare a quotation.
+            </p>
+            <a href="#contact" class="btn btn-outline btn-sm">Inquire about events <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
           </div>
-          <a href="#contact" class="btn btn-outline btn-sm" style="margin-top:1.5rem; display:inline-flex;">Inquire About Events <i class="fa-solid fa-arrow-right"></i></a>
+
+          <div class="event__packages">
+            <article class="package">
+              <h4>Function hall rentals</h4>
+              <p>Ideal for seminars, birthdays and indoor receptions.</p>
+              <p class="package__rate">&#8369;5,500 &ndash; &#8369;17,500</p>
+            </article>
+            <article class="package">
+              <h4>Garden &amp; beachfront packages</h4>
+              <p>Customisable setups for beachfront weddings, debuts and anniversaries.</p>
+              <p class="package__rate">&#8369;12,800 &ndash; &#8369;20,700</p>
+            </article>
+          </div>
         </div>
       </div>
     </section>
 
-    <div class="section-divider" aria-hidden="true">
-      <span><i class="fa-solid fa-seashell"></i></span>
-    </div>
-
-    <!-- ======================== AMENITIES & FAQ ======================== -->
-    <section class="section amenities-faq" id="amenities">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">Good to Know</span>
-          <h2 class="section-title">Amenities, Policies &amp; FAQ</h2>
-          <p class="section-desc">
-            Everything you need to know for a smooth and comfortable stay at Sergi's Beach Resort.
+    <!-- Amenities & FAQ -->
+    <section class="section section--sand" id="amenities">
+      <div class="shell">
+        <header class="section-head" data-reveal>
+          <p class="section-num" aria-hidden="true">06</p>
+          <div class="section-head__body">
+            <p class="kicker">Good to know</p>
+            <h2 class="section-title">Amenities, policies &amp; questions</h2>
+          </div>
+          <p class="section-head__lead">
+            Everything you need for a smooth stay at Sergi's Beach Resort.
           </p>
-        </div>
+        </header>
 
-        <div class="amenities-faq-grid">
-          <div class="amenities-list">
-            <h3>Resort Amenities</h3>
-            <div class="amenities-grid">
-              <div class="amenity-item">
-                <i class="fa-solid fa-water"></i>
-                <span>Beachfront Access</span>
-              </div>
-              <div class="amenity-item">
-                <i class="fa-solid fa-parking"></i>
-                <span>Free Parking</span>
-              </div>
-              <div class="amenity-item">
-                <i class="fa-solid fa-clock"></i>
-                <span>24-Hour Front Desk</span>
-              </div>
-              <div class="amenity-item">
-                <i class="fa-solid fa-wifi"></i>
-                <span>Free Wi-Fi</span>
-              </div>
-              <div class="amenity-item">
-                <i class="fa-solid fa-tv"></i>
-                <span>Flat-Screen TV</span>
-              </div>
-              <div class="amenity-item">
-                <i class="fa-solid fa-utensils"></i>
-                <span>On-Site Restaurant</span>
-              </div>
-            </div>
+        <div class="utility__grid">
+          <div class="amenities" data-reveal>
+            <h3 class="subsection-title">Resort amenities</h3>
+            <ul class="amenities__grid">
+              <li class="amenity"><i class="fa-solid fa-water" aria-hidden="true"></i> Beachfront access</li>
+              <li class="amenity"><i class="fa-solid fa-car" aria-hidden="true"></i> Free parking</li>
+              <li class="amenity"><i class="fa-solid fa-clock" aria-hidden="true"></i> 24-hour front desk</li>
+              <li class="amenity"><i class="fa-solid fa-wifi" aria-hidden="true"></i> Free Wi-Fi</li>
+              <li class="amenity"><i class="fa-solid fa-tv" aria-hidden="true"></i> Flat-screen TV</li>
+              <li class="amenity"><i class="fa-solid fa-utensils" aria-hidden="true"></i> On-site restaurant</li>
+            </ul>
+            <p class="amenities__note">
+              This is a natural beachfront property and does not have a swimming pool. Extra
+              futon beds are available on request for &#8369;300 per night.
+            </p>
           </div>
 
-          <div class="faq-card">
-            <h3>Frequently Asked Questions</h3>
+          <div class="faq" data-reveal>
+            <h3 class="subsection-title">Frequently asked questions</h3>
             <div class="faq-list">
               <div class="faq-item">
-                <button class="faq-question" aria-expanded="false" aria-controls="faq-1">
+                <button class="faq-question" type="button" aria-expanded="false" aria-controls="faq-1">
                   <span>What are check-in and check-out times?</span>
-                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                  <i class="faq-toggle fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
                 <div class="faq-answer" id="faq-1">
                   Standard check-in is 2:00 PM and check-out is 12:00 PM (noon). Early check-in is subject to room availability.
                 </div>
               </div>
               <div class="faq-item">
-                <button class="faq-question" aria-expanded="false" aria-controls="faq-2">
+                <button class="faq-question" type="button" aria-expanded="false" aria-controls="faq-2">
                   <span>What do I need at check-in?</span>
-                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                  <i class="faq-toggle fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
                 <div class="faq-answer" id="faq-2">
                   A valid government-issued ID and a cash deposit for incidentals.
                 </div>
               </div>
               <div class="faq-item">
-                <button class="faq-question" aria-expanded="false" aria-controls="faq-3">
+                <button class="faq-question" type="button" aria-expanded="false" aria-controls="faq-3">
                   <span>What is the cancellation policy?</span>
-                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                  <i class="faq-toggle fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
                 <div class="faq-answer" id="faq-3">
                   Please notify us at least 24 hours before your check-in date for cancellations or rebooking.
                 </div>
               </div>
               <div class="faq-item">
-                <button class="faq-question" aria-expanded="false" aria-controls="faq-4">
+                <button class="faq-question" type="button" aria-expanded="false" aria-controls="faq-4">
                   <span>Are pets allowed?</span>
-                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                  <i class="faq-toggle fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
                 <div class="faq-answer" id="faq-4">
-                  Policies vary depending on booking platform — please message our front desk directly prior to arrival if you plan to bring pets.
+                  Policies vary depending on the booking platform &mdash; please message our front desk directly before arrival if you plan to bring pets.
                 </div>
               </div>
               <div class="faq-item">
-                <button class="faq-question" aria-expanded="false" aria-controls="faq-5">
+                <button class="faq-question" type="button" aria-expanded="false" aria-controls="faq-5">
                   <span>Is there a swimming pool?</span>
-                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                  <i class="faq-toggle fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
                 <div class="faq-answer" id="faq-5">
-                  No, Sergi's Beach Resort is a natural beachfront property with direct sea swimming access.
+                  No. Sergi's Beach Resort is a natural beachfront property with direct sea swimming access.
                 </div>
               </div>
               <div class="faq-item">
-                <button class="faq-question" aria-expanded="false" aria-controls="faq-6">
+                <button class="faq-question" type="button" aria-expanded="false" aria-controls="faq-6">
                   <span>Are extra beds available?</span>
-                  <i class="faq-toggle fa-solid fa-chevron-down"></i>
+                  <i class="faq-toggle fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
                 <div class="faq-answer" id="faq-6">
-                  Yes, extra futon beds are available upon request for ₱300/night, subject to availability.
+                  Yes, extra futon beds are available upon request for &#8369;300 per night, subject to availability.
                 </div>
               </div>
             </div>
@@ -546,191 +580,195 @@
       </div>
     </section>
 
-    <div class="section-divider" aria-hidden="true">
-      <span><i class="fa-solid fa-seashell"></i></span>
-    </div>
-
-    <!-- ======================== TESTIMONIALS ======================== -->
+    <!-- Testimonials -->
     <section class="section testimonials" id="testimonials">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">Guest Reviews</span>
-          <h2 class="section-title">What Our Guests Say</h2>
-          <p class="section-desc">
-            Authentic reviews from verified guests on Booking.com and Agoda.
-          </p>
-        </div>
+      <div class="shell">
+        <header class="section-head section-head--center" data-reveal>
+          <div class="section-head__body">
+            <p class="kicker">Guest reviews</p>
+            <h2 class="section-title">What guests remember</h2>
+            <p class="section-head__lead">Verified reviews from guests on Booking.com and Agoda.</p>
+          </div>
+        </header>
 
         <div class="testimonial-grid" id="testimonial-grid">
           <!-- Reviews rendered by JavaScript -->
         </div>
 
-        <div class="testimonial-source" style="text-align:center; margin-top: 2rem;">
-          <p style="color: var(--color-muted); font-size: 0.9rem;">
-            View more reviews on
-            <a href="https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&ds=elOreWga%2BfgSwQC3" target="_blank" rel="noopener">Agoda</a>
-            &bull;
-            <a href="https://www.booking.com/hotel/ph/sergi-39-s-resort-and.html" target="_blank" rel="noopener">Booking.com</a>
-          </p>
-        </div>
+        <p class="testimonial-source">
+          Read more on
+          <a href="https://www.agoda.com/sergi-s-resort-and-hotel/hotel/palompon-ph.html?cid=1844104&amp;ds=elOreWga%2BfgSwQC3" target="_blank" rel="noopener">Agoda</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="https://www.booking.com/hotel/ph/sergi-39-s-resort-and.html" target="_blank" rel="noopener">Booking.com</a>
+        </p>
       </div>
     </section>
 
-    <div class="section-divider" aria-hidden="true">
-      <span><i class="fa-solid fa-seashell"></i></span>
-    </div>
-
-    <!-- ======================== CONTACT & LOCATION ======================== -->
-    <section class="section contact" id="contact">
-      <div class="container">
-        <div class="section-header">
-          <span class="section-tag">Get in Touch</span>
-          <h2 class="section-title">Contact &amp; Location</h2>
-          <p class="section-desc">
-            Reach our front desk by phone, email, or Messenger. We're located in Sitio Buaya, Barangay Sabang, Palompon, Leyte.
+    <!-- Contact -->
+    <section class="section section--sand" id="contact">
+      <div class="shell">
+        <header class="section-head" data-reveal>
+          <p class="section-num" aria-hidden="true">07</p>
+          <div class="section-head__body">
+            <p class="kicker">Get in touch</p>
+            <h2 class="section-title">Contact &amp; location</h2>
+          </div>
+          <p class="section-head__lead">
+            Call, email or message us on Facebook. We are in Sitio Buaya, Barangay Sabang,
+            Palompon, Leyte &mdash; about five minutes from the town proper.
           </p>
+        </header>
+
+        <div class="contact__grid">
+          <div class="contact__details">
+            <div class="contact-item">
+              <span class="contact-item__icon"><i class="fa-solid fa-location-dot" aria-hidden="true"></i></span>
+              <div>
+                <h3>Visit us</h3>
+                <p data-site="contact_address">Sitio Buaya, Barangay Sabang, Palompon, Leyte 6538, Philippines</p>
+                <p class="contact-item__meta">Google Plus Code 39CM+R55 &middot; 11.0720&deg; N, 124.3829&deg; E</p>
+              </div>
+            </div>
+            <div class="contact-item">
+              <span class="contact-item__icon"><i class="fa-solid fa-phone" aria-hidden="true"></i></span>
+              <div>
+                <h3>Call or SMS</h3>
+                <p><a href="tel:+639056183919" data-site="phone_primary" data-site-prefix="tel">+63 905 618 3919</a></p>
+                <p><a href="tel:+639482328528" data-site="phone_secondary" data-site-prefix="tel">+63 948 232 8528</a></p>
+              </div>
+            </div>
+            <div class="contact-item">
+              <span class="contact-item__icon"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span>
+              <div>
+                <h3>Email</h3>
+                <p><a href="mailto:sergisresortandhotel@gmail.com" data-site="email" data-site-prefix="mailto">sergisresortandhotel@gmail.com</a></p>
+              </div>
+            </div>
+            <div class="contact-item">
+              <span class="contact-item__icon"><i class="fa-brands fa-facebook-f" aria-hidden="true"></i></span>
+              <div>
+                <h3>Facebook</h3>
+                <p><a href="https://www.facebook.com/sergibeachresort" target="_blank" rel="noopener" data-site="facebook_handle" data-site-href="facebook_url">@sergibeachresort</a></p>
+                <p class="contact-item__meta">Message us on Messenger to book or ask a question.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="contact__map" data-reveal>
+            <div class="media media--map" role="img" aria-label="Map placeholder: Sitio Buaya, Barangay Sabang, Palompon, Leyte">
+              <span class="media__pin" aria-hidden="true"><i class="fa-solid fa-location-dot"></i></span>
+              <span class="media__tag">11.0720&deg; N &middot; 124.3829&deg; E</span>
+              <span class="media__label">Map placeholder</span>
+            </div>
+            <p class="contact__map-note">
+              Interactive map reserved. Until then, use the coordinates above or search
+              &ldquo;Sergi's Beach Resort Palompon&rdquo; in Maps.
+            </p>
+          </div>
         </div>
 
-        <div class="contact-grid">
-          <div class="contact-item">
-            <i class="fa-solid fa-location-dot"></i>
-            <div>
-              <h3>Visit Us</h3>
-              <p>Sitio Buaya, Barangay Sabang, Palompon, Leyte 6538, Philippines</p>
-              <p>Google Plus Code: 39CM+R55</p>
-              <p>Coordinates: 11.0720° N, 124.3829° E</p>
-            </div>
+        <div class="contact-cta" data-reveal>
+          <div>
+            <p class="kicker kicker--light">Ready when you are</p>
+            <h3>Reserve your stretch of beach</h3>
+            <p>Choose your dates and we will confirm your reservation at the front desk.</p>
           </div>
-          <div class="contact-item">
-            <i class="fa-solid fa-phone"></i>
-            <div>
-              <h3>Call or SMS</h3>
-              <p><a href="tel:+639056183919">+63 905 618 3919</a></p>
-              <p><a href="tel:+639482328528">+63 948 232 8528</a></p>
-            </div>
-          </div>
-          <div class="contact-item">
-            <i class="fa-solid fa-envelope"></i>
-            <div>
-              <h3>Email</h3>
-              <p><a href="mailto:sergisresortandhotel@gmail.com">sergisresortandhotel@gmail.com</a></p>
-            </div>
-          </div>
-          <div class="contact-item">
-            <i class="fa-brands fa-facebook"></i>
-            <div>
-              <h3>Follow Us</h3>
-              <p><a href="https://www.facebook.com/sergibeachresort" target="_blank" rel="noopener">Facebook: @sergibeachresort</a></p>
-              <p>Message us on Messenger to book or ask a question.</p>
-            </div>
-          </div>
-          <div class="contact-map-wrap">
-            <iframe
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3868.656250226475!2d124.38290001453037!3d11.072000014530373!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x33a3b3a3a3a3a3a3%3A0x33a3b3a3a3a3a3a3!2sSergi%27s%20Beach%20Resort!5e0!3m2!1sen!2sph!4v1"
-              loading="lazy"
-              referrerpolicy="no-referrer-when-downgrade"
-              style="border:0;"
-              allowfullscreen=""
-              aria-hidden="true"
-              title="Sergi's Beach Resort location on Google Maps">
-            </iframe>
-          </div>
-        </div>
-
-        <div class="contact-cta">
-          <h3>Ready to Book?</h3>
-          <p>Select your dates and accommodations, and we'll confirm your reservation at the front desk.</p>
-          <a href="#rooms" class="btn btn-primary">Book Your Stay</a>
+          <a href="#rooms" class="btn btn-light">Check availability</a>
         </div>
       </div>
     </section>
 
   </main>
 
-  <div class="section-divider" aria-hidden="true">
-    <span><i class="fa-solid fa-seashell"></i></span>
-  </div>
-
   <!-- ======================== FOOTER ======================== -->
   <footer class="footer">
-    <div class="footer-inner">
-      <div class="footer-top">
-        <div class="footer-brand">
-          <span class="brand-mark"><i class="fa-solid fa-palm-tree"></i></span>
-          <span>Sergi's Beach Resort</span>
+    <div class="shell">
+      <div class="footer__top">
+        <div class="footer__brand">
+          <a class="brand brand--footer" href="#home" aria-label="Sergi's Beach Resort homepage">
+            <span class="brand__mark" aria-hidden="true">S</span>
+            <span class="brand__text">
+              <span class="brand__name">Sergi's Beach Resort</span>
+              <span class="brand__meta">Palompon &middot; Leyte</span>
+            </span>
+          </a>
+          <p class="footer__tagline">
+            A peaceful beachfront escape in Palompon, Leyte &mdash; just five minutes from the
+            Kalanggaman Island jump-off port.
+          </p>
+          <p class="footer__wordmark" aria-hidden="true">Sergi's</p>
         </div>
-        <p class="footer-tagline">
-          Your peaceful beachfront escape in Palompon, Leyte &bull; Relax by the sea — just 5 minutes from the Kalanggaman Island jump-off port.
-        </p>
 
-        <div class="footer-links">
-          <div class="footer-col">
-            <h4>Stay</h4>
-            <ul>
-              <li><a href="#rooms">Rooms &amp; Rates</a></li>
-              <li><a href="#day-tour">Day Tour &amp; Cottages</a></li>
-              <li><a href="#dining">Dining &amp; Events</a></li>
-            </ul>
-          </div>
-          <div class="footer-col">
-            <h4>Visit</h4>
-            <ul>
-              <li><a href="#contact">Location &amp; Contact</a></li>
-              <li><a href="#amenities">Policies &amp; FAQ</a></li>
-              <li><a href="tel:+639056183919">+63 905 618 3919</a></li>
-            </ul>
-          </div>
-          <div class="footer-col">
-            <h4>Follow</h4>
-            <ul>
-              <li><a href="https://www.facebook.com/sergibeachresort" target="_blank" rel="noopener">Facebook</a></li>
-              <li><a href="mailto:sergisresortandhotel@gmail.com">Email</a></li>
-              <li><a href="https://www.facebook.com/sergibeachresort" target="_blank" rel="noopener">Messenger</a></li>
-            </ul>
-          </div>
-        </div>
+        <nav class="footer__col" aria-label="Stays">
+          <h4>Stay</h4>
+          <ul>
+            <li><a href="#rooms">Rooms &amp; rates</a></li>
+            <li><a href="#day-tour">Day tours &amp; cottages</a></li>
+            <li><a href="#dining">Dining &amp; events</a></li>
+          </ul>
+        </nav>
+        <nav class="footer__col" aria-label="Visit">
+          <h4>Visit</h4>
+          <ul>
+            <li><a href="#contact">Location &amp; contact</a></li>
+            <li><a href="#amenities">Policies &amp; FAQ</a></li>
+            <li><a href="tel:+639056183919" data-site="phone_primary" data-site-prefix="tel">+63 905 618 3919</a></li>
+          </ul>
+        </nav>
+        <nav class="footer__col" aria-label="Follow">
+          <h4>Follow</h4>
+          <ul>
+            <li><a href="https://www.facebook.com/sergibeachresort" target="_blank" rel="noopener">Facebook</a></li>
+            <li><a href="mailto:sergisresortandhotel@gmail.com">Email</a></li>
+            <li><a href="https://www.facebook.com/sergibeachresort" target="_blank" rel="noopener">Messenger</a></li>
+          </ul>
+        </nav>
       </div>
 
-      <div class="footer-bottom">
-        <p class="footer-copy">&copy; 2026 Sergi's Beach Resort and Hotel. All rights reserved.</p>
+      <div class="footer__bottom">
+        <p>&copy; 2026 Sergi's Beach Resort and Hotel. All rights reserved.</p>
+        <p>Palompon, Leyte &middot; Philippines</p>
       </div>
     </div>
   </footer>
 
-  <!-- ======================== FLOATING CHATBOT BUTTON ======================== -->
-  <button class="floating-chat" id="floating-chat" aria-label="Open chat assistant" aria-expanded="false">
-    <i class="fa-solid fa-comments"></i>
+  <!-- ======================== FLOATING CHAT ======================== -->
+  <button class="floating-chat" id="floating-chat" aria-label="Open chat assistant" aria-expanded="false" aria-controls="chat-panel">
+    <i class="fa-solid fa-comments" aria-hidden="true"></i>
     <span class="chat-badge" id="chat-badge">0</span>
   </button>
 
-  <!-- ======================== CHAT WIDGET ======================== -->
   <div class="chat-widget" id="chat-widget">
-    <button class="chat-toggle" id="chat-toggle" aria-label="Close chat">
-      <i class="fa-solid fa-xmark"></i>
-    </button>
+    <div class="chat-panel" id="chat-panel" role="dialog" aria-label="Chat with Sergi's Assistant">
+      <button class="chat-toggle" id="chat-toggle" type="button" aria-label="Close chat">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
 
-    <div class="chat-panel" id="chat-panel">
       <div class="chat-header">
-        <div class="chat-header-left">
-          <span class="chat-status"><span class="chat-status-dot"></span> AI Assistant Online</span>
+        <span class="chat-avatar" aria-hidden="true">S</span>
+        <div>
+          <span class="chat-status"><span class="chat-status-dot" aria-hidden="true"></span> AI assistant online</span>
           <h3>Sergi's Assistant</h3>
         </div>
       </div>
 
       <div class="chat-messages" id="chat-messages">
         <div class="message ai">
-          <div class="message-avatar">AI</div>
+          <div class="message-avatar" aria-hidden="true">AI</div>
           <div class="message-bubble">
-            Hello! Welcome to Sergi's Beach Resort. I can help with check-in/check-out times, room rates, amenities, dining, or booking a room. What would you like to know?
+            Hello, and welcome to Sergi's Beach Resort. I can help with check-in and check-out
+            times, room rates, amenities, dining or booking a room. What would you like to know?
           </div>
           <div class="message-time">Just now</div>
         </div>
       </div>
 
+      <div class="chat-quick" id="chat-quick" aria-label="Suggested replies"></div>
+
       <div class="chat-input-area">
         <form id="chat-form" novalidate>
-          <input type="text" id="chat-input" placeholder="Type a message&hellip;" autocomplete="off" required />
-          <button type="submit" id="chat-send"><i class="fa-solid fa-paper-plane"></i></button>
+          <input type="text" id="chat-input" placeholder="Type your message&hellip;" autocomplete="off" aria-label="Message" required />
+          <button type="submit" id="chat-send" aria-label="Send message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
         </form>
       </div>
     </div>
@@ -739,136 +777,134 @@
   <!-- ======================== BOOKING MODAL ======================== -->
   <div class="booking-modal" id="booking-modal">
     <div class="modal-backdrop" id="booking-backdrop"></div>
-    <div class="modal-content">
-      <button class="modal-close" id="booking-close" aria-label="Close booking modal">&times;</button>
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="booking-title">
+      <button class="modal-close" id="booking-close" type="button" aria-label="Close booking dialog"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+
       <div class="modal-body">
         <div class="booking-steps" id="booking-steps">
           <div class="booking-step active">
             <span class="step-number">1</span>
-            <span>Dates &amp; Guests</span>
+            <span>Dates &amp; guests</span>
           </div>
           <div class="booking-step">
             <span class="step-number">2</span>
-            <span>Select Room</span>
+            <span>Select room</span>
           </div>
           <div class="booking-step">
             <span class="step-number">3</span>
-            <span>Your Details</span>
+            <span>Your details</span>
           </div>
         </div>
 
         <form id="booking-form" novalidate>
-          <!-- Step 1: Dates & Guests -->
           <div class="booking-step-panel" id="panel-dates">
-            <h2>Choose Your Dates</h2>
-            <p class="modal-note">Select when you'd like to stay with us.</p>
+            <h2 id="booking-title">Choose your dates</h2>
+            <p class="modal-note">Select when you would like to stay with us.</p>
 
             <div class="form-row">
               <div class="form-group">
-                <label for="check-in">Check-in Date</label>
+                <label for="check-in">Check-in date</label>
                 <input type="date" id="check-in" name="checkIn" required />
               </div>
               <div class="form-group">
-                <label for="check-out">Check-out Date</label>
+                <label for="check-out">Check-out date</label>
                 <input type="date" id="check-out" name="checkOut" required />
               </div>
             </div>
 
-            <div class="form-row">
+            <div class="form-row form-row--single">
               <div class="form-group">
-                <label for="num-guests">Number of Guests</label>
+                <label for="num-guests">Number of guests</label>
                 <input type="number" id="num-guests" name="numGuests" min="1" max="14" value="2" required />
               </div>
             </div>
 
-            <div class="form-actions" style="justify-content:flex-start;">
-              <button type="button" class="btn btn-primary check-availability-btn" id="btn-check-availability">
-                Check Availability
+            <div class="form-actions">
+              <button type="button" class="btn btn-primary btn-block" id="btn-check-availability">
+                Check availability
               </button>
             </div>
           </div>
 
-          <!-- Step 2-3: Room Selection -->
           <div class="booking-step-panel" id="panel-rooms" style="display:none;">
-            <h2>Select Your Room</h2>
+            <h2>Select your room</h2>
             <p class="modal-note">Available accommodations for your selected dates.</p>
             <div class="availability-results" id="availability-results">
-              <h4>Available Rooms</h4>
+              <h4>Available rooms</h4>
               <div class="room-options" id="room-options">
                 <!-- Room options injected here -->
               </div>
             </div>
-            <div class="form-actions" style="justify-content:flex-start;">
-              <button type="button" class="btn btn-outline" id="btn-change-dates" style="margin-right:0.75rem;">Change Dates</button>
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline" id="btn-change-dates">Change dates</button>
               <button type="button" class="btn btn-primary" id="btn-continue-details" disabled>
-                Continue to Details <i class="fa-solid fa-arrow-right"></i>
+                Continue to details <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
               </button>
             </div>
           </div>
 
-          <!-- Step 4: Guest Details -->
           <div class="booking-step-panel" id="panel-details" style="display:none;">
-            <h2>Your Details</h2>
-            <p class="modal-note">Please provide your information so we can prepare your reservation.</p>
+            <h2>Your details</h2>
+            <p class="modal-note">Tell us who to expect so we can prepare your reservation.</p>
 
             <div class="booking-summary" id="booking-summary">
-              <h4>Booking Summary</h4>
+              <h4>Booking summary</h4>
               <div class="summary-line">
                 <span class="label">Check-in</span>
-                <span id="summary-checkin">—</span>
+                <span id="summary-checkin">&mdash;</span>
               </div>
               <div class="summary-line">
                 <span class="label">Check-out</span>
-                <span id="summary-checkout">—</span>
+                <span id="summary-checkout">&mdash;</span>
               </div>
               <div class="summary-line">
                 <span class="label">Nights</span>
-                <span id="summary-nights">—</span>
+                <span id="summary-nights">&mdash;</span>
               </div>
               <div class="summary-line">
                 <span class="label">Guests</span>
-                <span id="summary-guests">—</span>
+                <span id="summary-guests">&mdash;</span>
               </div>
               <div class="summary-line">
                 <span class="label">Room</span>
-                <span id="summary-room">—</span>
+                <span id="summary-room">&mdash;</span>
               </div>
               <div class="summary-line total">
-                <span class="label">Total Estimated</span>
-                <span id="summary-total">—</span>
+                <span class="label">Total estimated</span>
+                <span id="summary-total">&mdash;</span>
               </div>
             </div>
 
             <div class="form-group">
-              <label for="guest-name">Full Name</label>
-              <input type="text" id="guest-name" name="guestName" placeholder="Juan Dela Cruz" required />
+              <label for="guest-name">Full name</label>
+              <input type="text" id="guest-name" name="guestName" placeholder="Juan Dela Cruz" autocomplete="name" required />
             </div>
             <div class="form-group">
-              <label for="guest-email">Email Address</label>
-              <input type="email" id="guest-email" name="guestEmail" placeholder="juan@example.com" required />
+              <label for="guest-email">Email address</label>
+              <input type="email" id="guest-email" name="guestEmail" placeholder="juan@example.com" autocomplete="email" required />
             </div>
             <div class="form-group">
-              <label for="guest-phone">Phone Number</label>
-              <input type="tel" id="guest-phone" name="guestPhone" placeholder="+63 9XX XXX XXXX" required />
+              <label for="guest-phone">Phone number</label>
+              <input type="tel" id="guest-phone" name="guestPhone" placeholder="+63 9XX XXX XXXX" autocomplete="tel" required />
             </div>
             <div class="form-group">
-              <label for="booking-notes">Special Requests</label>
-              <textarea id="booking-notes" name="notes" rows="3" placeholder="Any special requests or arrival time?"></textarea>
+              <label for="booking-notes">Special requests <span class="label-optional">Optional</span></label>
+              <textarea id="booking-notes" name="notes" rows="3" placeholder="Arrival time, dietary needs, anything else we should know."></textarea>
             </div>
 
             <div class="form-actions">
-              <button type="button" class="btn btn-outline" id="btn-change-room" style="margin-right:0.75rem;">Change Room</button>
-              <button type="submit" class="btn btn-primary" id="booking-submit">Submit Booking Request</button>
+              <button type="button" class="btn btn-outline" id="btn-change-room">Change room</button>
+              <button type="submit" class="btn btn-primary" id="booking-submit">Submit booking request</button>
             </div>
           </div>
 
-          <div id="booking-msg" class="form-msg"></div>
+          <div id="booking-msg" class="form-msg" role="alert"></div>
         </form>
 
-        <div id="booking-success" style="display:none; text-align:center; padding:1rem 0;">
-          <div style="font-size:3rem; color:var(--color-success); margin-bottom:1rem;"><i class="fa-solid fa-check-circle"></i></div>
-          <h3 style="color:var(--color-forest); margin-bottom:0.5rem;">Booking Request Submitted</h3>
-          <p style="color:var(--color-muted);">Your reservation request has been sent to our front desk. We'll confirm your booking shortly.</p>
+        <div id="booking-success" class="booking-success" style="display:none;">
+          <span class="booking-success__icon"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
+          <h3>Booking request submitted</h3>
+          <p>Your reservation request has been sent to our front desk. We will confirm your booking shortly.</p>
         </div>
       </div>
     </div>

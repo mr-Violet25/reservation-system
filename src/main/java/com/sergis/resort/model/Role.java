@@ -41,7 +41,8 @@ public enum Role {
             Permission.REFUND_PAYMENT,
             Permission.MANAGE_ROOMS,
             Permission.VIEW_REPORTS,
-            Permission.EXPORT_DATA),
+            Permission.EXPORT_DATA,
+            Permission.MANAGE_WEBSITE),
 
     ADMIN(
             Permission.VIEW_ROOMS,
@@ -63,7 +64,8 @@ public enum Role {
             Permission.EXPORT_DATA,
             Permission.MANAGE_USERS,
             Permission.VIEW_AUDIT_LOG,
-            Permission.MANAGE_SETTINGS);
+            Permission.MANAGE_SETTINGS,
+            Permission.MANAGE_WEBSITE);
 
     private final Set<Permission> permissions;
 

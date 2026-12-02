@@ -22,3 +22,7 @@ logs/
 .classpath
 .project
 .settings/
+
+# Photos uploaded from the desktop app website editor
+portal/public/uploads/*
+!portal/public/uploads/.gitkeep

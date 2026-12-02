@@ -35,7 +35,8 @@ class PermissionMatrixTest {
     void managerAddsSupervisoryPermissions() {
         Set<Permission> expected = EnumSet.copyOf(SHARED);
         expected.addAll(EnumSet.of(Permission.DISCOUNT_ANY, Permission.REFUND_PAYMENT,
-                Permission.MANAGE_ROOMS, Permission.VIEW_REPORTS, Permission.EXPORT_DATA));
+                Permission.MANAGE_ROOMS, Permission.VIEW_REPORTS, Permission.EXPORT_DATA,
+                Permission.MANAGE_WEBSITE));
         assertEquals(expected, Role.MANAGER.permissions());
     }
 

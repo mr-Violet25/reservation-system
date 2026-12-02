@@ -10,6 +10,7 @@ import com.sergis.resort.repo.JdbcRoomRepository;
 import com.sergis.resort.repo.JdbcSettingsRepository;
 import com.sergis.resort.repo.JdbcTransactionRunner;
 import com.sergis.resort.repo.JdbcUserRepository;
+import com.sergis.resort.repo.JdbcWebsiteRepository;
 import com.sergis.resort.security.PasswordHasher;
 import com.sergis.resort.service.ChatRepository;
 import com.sergis.resort.service.ChatService;
@@ -28,6 +29,8 @@ import com.sergis.resort.service.SettingsRepository;
 import com.sergis.resort.service.TransactionRunner;
 import com.sergis.resort.service.UserRepository;
 import com.sergis.resort.service.UserService;
+import com.sergis.resort.service.WebsiteRepository;
+import com.sergis.resort.service.WebsiteService;
 
 import java.time.Clock;
 
@@ -43,7 +46,8 @@ public record Services(
         ReportService reports,
         AuditService audit,
         ChatRepository chatRepository,
-        ChatService chat) {
+        ChatService chat,
+        WebsiteService website) {
 
     public static Services wire(Database database, Clock clock) {
         UserRepository userRepository = new JdbcUserRepository(database);
@@ -58,6 +62,7 @@ public record Services(
         PasswordHasher hasher = new PasswordHasher();
         ChatRepository chatRepository = new JdbcChatRepository(database);
         ChatService chat = new ChatService(chatRepository);
+        WebsiteRepository websiteRepository = new JdbcWebsiteRepository(database);
 
         return new Services(
                 database,
@@ -71,6 +76,7 @@ public record Services(
                 new ReportService(roomRepository, reservationRepository),
                 audit,
                 chatRepository,
-                chat);
+                chat,
+                new WebsiteService(websiteRepository, audit));
     }
 }

@@ -5,89 +5,178 @@
 
 const API_BASE = ''; // same origin
 
+document.documentElement.classList.add('js');
+
 /* ------------------------------------------------------------------ */
 const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (prefersReduced) document.body.classList.add('reduced-motion');
 
-/* ── Data (customer-facing room information — preserved from existing portal) ──────────── */
+/* ── Data (customer-facing room information) ─────────────────────────────── */
 
-const HERO_IMAGE = 'images/898797672.jpg';
+/** Live room records from the shared DB, including the website listing fields. */
+let roomsFromApi = [];
 
-const rooms = [
-  {
-    id: 1,
-    name: 'Standard Double Room',
-    rateDisplay: '₱1,600 / night',
-    capacity: 2,
-    capacityDisplay: 'Up to 2 Guests',
-    beds: '1 Double/Full Bed • Private Bathroom',
-    highlights: 'Air-conditioned, flat-screen TV, refrigerator, free Wi-Fi. Ideal for couples or solo travelers heading to Kalanggaman Island.',
-    amenities: ['Air conditioning', 'Flat-screen TV', 'Refrigerator', 'Free Wi-Fi', 'Private bathroom'],
-    image: 'images/898797674.jpg'
-  },
-  {
-    id: 2,
-    name: 'Deluxe Queen Room',
-    rateDisplay: '₱1,800 / night',
-    capacity: 2,
-    capacityDisplay: 'Up to 2 Guests',
-    beds: '1 Queen Bed • Private Bathroom (~161 sq ft)',
-    highlights: 'Upgraded space with queen bedding, air conditioning, refrigerator, flat-screen TV, and free Wi-Fi.',
-    amenities: ['Air conditioning', 'Queen bed', 'Flat-screen TV', 'Refrigerator', 'Free Wi-Fi', 'Private bathroom'],
-    image: 'images/908811659.jpg'
-  },
-  {
-    id: 3,
-    name: 'Classic Quadruple Room',
-    rateDisplay: '₱1,900 / night',
-    capacity: 4,
-    capacityDisplay: 'Up to 4 Guests',
-    beds: '2 Bunk Beds • Private Bathroom',
-    highlights: 'Budget-friendly setup for small groups or barkadas, equipped with A/C, refrigerator, TV, and free Wi-Fi.',
-    amenities: ['Air conditioning', '2 bunk beds', 'Flat-screen TV', 'Refrigerator', 'Free Wi-Fi', 'Private bathroom'],
-    image: 'images/ab4c22f8e84544ecb43e6e2e97d8c19b.jpeg'
-  },
-  {
-    id: 4,
-    name: 'Family Room',
-    rateDisplay: '₱6,000 / night',
-    capacity: 8,
-    capacityDisplay: 'Up to 8 Guests',
-    beds: '2 Queen Beds + 4 Single/Twin Beds + 1 Futon • Private Bathroom (~538 sq ft)',
-    highlights: 'Spacious family suite with air conditioning, refrigerator, TV, and easy access to the beach.',
-    amenities: ['Air conditioning', '2 queen beds', '4 twin beds', '1 futon', 'Flat-screen TV', 'Refrigerator', 'Free Wi-Fi', 'Private bathroom'],
-    image: 'images/35cb11c9672e4ca59ce1745ff20fd351.jpeg'
-  },
-  {
-    id: 5,
-    name: 'Four-Bedroom Beach House / Villa',
-    rateDisplay: '₱11,300 / night',
-    capacity: 14,
-    capacityDisplay: 'Up to 14 Guests',
-    beds: '4 Full Beds • Shared Bathroom (~1,615 sq ft)',
-    highlights: 'Private balcony with sea view, dedicated dining area, refrigerator, A/C, and room for large reunions or company outings.',
-    amenities: ['Air conditioning', '4 full beds', 'Shared bathroom', 'Private balcony', 'Sea view', 'Dedicated dining area', 'Refrigerator', 'Free Wi-Fi'],
-    image: 'images/315c225afb80e95da9c57375873cbb27.jpeg'
+/** Page copy and gallery tiles maintained in the desktop app's Website tab. */
+let siteContent = {};
+let siteGallery = [];
+let siteLoaded = false;
+
+/** Fetch the editable page copy and gallery from the shared DB. */
+async function fetchSite() {
+  try {
+    const res = await fetch(`${API_BASE}/api/site`, {
+      headers: { 'Accept': 'application/json' }
+    });
+    if (!res.ok) throw new Error('Unable to load website content.');
+    const data = await res.json();
+    siteContent = data.content || {};
+    siteGallery = Array.isArray(data.gallery) ? data.gallery : [];
+  } catch (err) {
+    console.error('Failed to load website content:', err);
+    siteContent = {};
+    siteGallery = [];
+  } finally {
+    siteLoaded = true;
   }
-];
+}
 
-const galleryImages = [
-  { src: 'images/898797672.jpg', alt: 'Beachfront shoreline at Sergi\'s Beach Resort Palompon', category: 'beachfront', caption: 'Beachfront shoreline at Sergi\'s Beach Resort, Palompon, Leyte' },
-  { src: 'images/882460329.jpg', alt: 'Sandy beach and shoreline at Sergi\'s Beach Resort', category: 'beachfront', caption: 'Sandy shoreline and beachfront access' },
-  { src: 'images/626af4feaa237563b289fbe9ee42312b.jpeg', alt: 'Beachfront view at Sergi\'s Beach Resort', category: 'beachfront', caption: 'Beachfront property view' },
-  { src: 'images/898797674.jpg', alt: 'Standard Double Room accommodation', category: 'accommodations', caption: 'Standard Double Room — air-conditioned with private bathroom' },
-  { src: 'images/908811659.jpg', alt: 'Deluxe Queen Room accommodation', category: 'accommodations', caption: 'Deluxe Queen Room with upgraded space' },
-  { src: 'images/ab4c22f8e84544ecb43e6e2e97d8c19b.jpeg', alt: 'Classic Quadruple Room accommodation', category: 'accommodations', caption: 'Classic Quadruple Room for small groups' },
-  { src: 'images/898797679.jpg', alt: 'Beachfront cottage at Sergi\'s Beach Resort', category: 'cottages', caption: 'Open-air beachfront cottage for day and overnight use' },
-  { src: 'images/315c225afb80e95da9c57375873cbb27.jpeg', alt: 'Four-bedroom beach house villa', category: 'cottages', caption: 'Four-Bedroom Beach House / Villa for large groups' },
-  { src: 'images/898797680.jpg', alt: 'Lutos Bar & Restaurant dining area', category: 'dining', caption: 'Lutos Bar & Restaurant — on-site Filipino dining by the sea' },
-  { src: 'images/35cb11c9672e4ca59ce1745ff20fd351.jpeg', alt: 'Restaurant and dining facilities', category: 'dining', caption: 'On-site restaurant and dining area' },
-  { src: 'images/898797681.jpg', alt: 'Event space at Sergi\'s Beach Resort', category: 'events', caption: 'Garden and beachfront event spaces' },
-  { src: 'images/898797682.jpg', alt: 'Resort facilities and amenities', category: 'facilities', caption: 'Resort facilities including parking and front desk' },
-  { src: 'images/373ccc9e798759a56045311974694cc7.png', alt: 'Resort facility photo', category: 'facilities', caption: 'Resort facility' },
-  { src: 'images/activity-carousel-view-all-2x.jpg', alt: 'Coastal activities at Sergi\'s Beach Resort', category: 'activities', caption: 'Coastal activities and sea swimming access' },
-  { src: 'images/562fdbbb4b34e4be93a45c0db1b12166.jpeg', alt: 'Beach activities at the resort', category: 'activities', caption: 'Beach and water activities' }
-];
+/** Fetch live rooms from the shared MySQL DB via the Express API. */
+async function fetchRooms() {
+  try {
+    const res = await fetch(`${API_BASE}/api/rooms`, {
+      headers: { 'Accept': 'application/json' }
+    });
+    if (!res.ok) throw new Error('Unable to load rooms.');
+    const data = await res.json();
+    roomsFromApi = data.rooms || [];
+  } catch (err) {
+    console.error('Failed to load rooms from API:', err);
+    roomsFromApi = [];
+  }
+}
+
+/** Room records enriched with the display fields an admin maintains in the desktop app. */
+function mergeRooms() {
+  return roomsFromApi.map(room => ({
+    id: room.id,
+    name: room.name,
+    type: room.type,
+    capacity: room.capacity,
+    rate_per_night: room.rate_per_night,
+    rateDisplay: formatMoney(room.rate_per_night) + ' / night',
+    capacityDisplay: `Up to ${room.capacity} Guests`,
+    tag: room.display_tag || room.type || 'Room',
+    beds: room.beds || '',
+    highlights: room.highlights || '',
+    amenities: String(room.amenities || '')
+      .split(',')
+      .map(item => item.trim())
+      .filter(Boolean),
+    imagePath: room.image_path || '',
+    sortOrder: room.sort_order == null ? 999 : Number(room.sort_order),
+  })).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+}
+
+/** The CMS value for a key, or an empty string when it is not set. */
+function siteValue(key) {
+  const value = siteContent[key];
+  return typeof value === 'string' && value.trim() ? value : '';
+}
+
+/** Escaped text where *asterisks* become italics, used by headings edited in the CMS. */
+function renderInline(value) {
+  return escapeHtml(value).replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+/** Uploaded photo when there is one; otherwise the site's hatched placeholder. */
+function mediaBlock({ imagePath, alt, tag, modifier = '', extra = '' }) {
+  const url = imagePath ? (imagePath.startsWith('/') ? imagePath : '/' + imagePath) : '';
+  if (url) {
+    return `<div class="media ${modifier} media--photo">
+      <img class="media__img" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" />
+      ${tag ? `<span class="media__tag media__tag--photo">${escapeHtml(tag)}</span>` : ''}
+      ${extra}
+    </div>`;
+  }
+  return `<div class="media ${modifier}" role="img" aria-label="Photo placeholder: ${escapeHtml(alt)}">
+    <span class="media__mark" aria-hidden="true">S</span>
+    ${tag ? `<span class="media__tag">${escapeHtml(tag)}</span>` : ''}
+    <span class="media__label">Image placeholder</span>
+    ${extra}
+  </div>`;
+}
+
+/** Applies CMS copy to elements marked with data-site. */
+function applySiteContent() {
+  document.querySelectorAll('[data-site]').forEach(el => {
+    const value = siteValue(el.dataset.site);
+    if (!value) return;
+
+    if (el.hasAttribute('data-site-rich')) {
+      el.innerHTML = renderInline(value);
+    } else {
+      el.textContent = value;
+    }
+
+    if (el.dataset.sitePrefix === 'tel') {
+      el.setAttribute('href', 'tel:' + value.replace(/[^\d+]/g, ''));
+    } else if (el.dataset.sitePrefix === 'mailto') {
+      el.setAttribute('href', 'mailto:' + value.trim());
+    }
+    if (el.dataset.siteHref) {
+      const href = siteValue(el.dataset.siteHref);
+      if (href) el.setAttribute('href', href);
+    }
+  });
+}
+
+/**
+ * Page photos borrow the first gallery tile in their category, so one photo editor fills
+ * the hero, the about block and the dining block as well as the gallery itself.
+ */
+function applyPagePhotos() {
+  const used = new Set();
+
+  document.querySelectorAll('[data-site-media]').forEach(el => {
+    // Earlier categories win, and a photo already used elsewhere on the page is skipped
+    // so the hero and about blocks do not show the same picture.
+    const categories = el.dataset.siteMedia.split(/\s+/).filter(Boolean);
+    let item = null;
+    for (const category of categories) {
+      item = siteGallery.find(tile => tile.image_path && tile.category === category
+        && !used.has(tile.image_path));
+      if (item) break;
+    }
+    if (!item) {
+      item = siteGallery.find(tile => tile.image_path && categories.includes(tile.category));
+    }
+    if (!item) return;
+    used.add(item.image_path);
+
+    const tag = el.querySelector('.media__tag');
+    const url = item.image_path.startsWith('/') ? item.image_path : '/' + item.image_path;
+    const alt = item.caption || item.title;
+
+    el.classList.add('media--photo');
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+    el.innerHTML = `<img class="media__img" src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" />`
+      + (tag ? `<span class="media__tag media__tag--photo">${escapeHtml(tag.textContent)}</span>` : '');
+
+    const caption = el.parentElement && el.parentElement.querySelector('.hero__caption');
+    if (caption) {
+      caption.innerHTML = '<span class="hero__caption-dot" aria-hidden="true"></span>'
+        + escapeHtml(alt);
+    }
+  });
+}
+
+async function initSite() {
+  await fetchSite();
+  applySiteContent();
+  applyPagePhotos();
+  if (typeof window.renderGallery === 'function') window.renderGallery();
+}
 
 /* ── Authentic guest reviews (scraped from Booking.com and Agoda) ──────────── */
 
@@ -209,7 +298,6 @@ const els = {
 /* ── Initialization ───────────────────────────────────────────────── */
 
 document.addEventListener('DOMContentLoaded', () => {
-  renderRooms();
   initNav();
   initFaq();
   initGallery();
@@ -218,53 +306,157 @@ document.addEventListener('DOMContentLoaded', () => {
   initChat();
   initSmoothScroll();
   initScrollEffects();
+  initScrollProgress();
+  initReveals();
   initToastContainer();
+  initQuickSearch();
+  initSite();
+  initRooms();
 
   // Set min date for check-in (today)
-  const today = new Date().toISOString().split('T')[0];
+  const today = toIsoDate(new Date());
   if (els.checkInInput) els.checkInInput.min = today;
   if (els.checkOutInput) els.checkOutInput.min = today;
 });
 
 /* ── Rooms Rendering (public display) ──────────────────────────────── */
 
-function renderRooms() {
+/** Merged room list (live DB records + local display assets), used by cards and the booking modal. */
+let rooms = [];
+
+async function initRooms() {
   const grid = document.getElementById('room-grid');
   if (!grid) return;
 
-  grid.innerHTML = rooms.map(room => `
-    <article class="room-card" data-room-id="${room.id}">
-      <div class="room-image">
-        <img src="${escapeHtml(room.image)}" alt="${escapeHtml(room.name)} — accommodation at Sergi's Beach Resort" loading="lazy" decoding="async" />
-        <div class="room-badge">${escapeHtml(room.rateDisplay)}</div>
-      </div>
+  renderRoomSkeletons(grid);
+  await fetchRooms();
+  rooms = mergeRooms();
+  renderRooms(rooms);
+}
+
+function renderRoomSkeletons(grid) {
+  grid.innerHTML = Array.from({ length: 3 }).map(() => `
+    <div class="room-card room-card--skeleton" aria-hidden="true">
+      <div class="skeleton skeleton--image"></div>
       <div class="room-body">
-        <h3>${escapeHtml(room.name)}</h3>
-        <div class="room-rate">
-          ${escapeHtml(room.rateDisplay)}
+        <div class="skeleton skeleton--line skeleton--w60"></div>
+        <div class="skeleton skeleton--line skeleton--w90"></div>
+        <div class="skeleton skeleton--line skeleton--w40"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderEmptyRooms(grid) {
+  grid.innerHTML = `
+    <div class="room-empty">
+      <p class="room-empty__title">Room list is being updated</p>
+      <p class="room-empty__text">Our accommodations could not be loaded right now. Please call our front desk at <a href="tel:+639056183919">+63 905 618 3919</a> and we will hold a room for you.</p>
+    </div>
+  `;
+}
+
+function renderRooms(roomList) {
+  const grid = document.getElementById('room-grid');
+  if (!grid) return;
+
+  if (!roomList.length) {
+    renderEmptyRooms(grid);
+    return;
+  }
+
+  grid.innerHTML = roomList.map(room => `
+    <article class="room-card" data-room-id="${room.id}" tabindex="0" role="button" aria-label="Book ${escapeHtml(room.name)}, ${escapeHtml(room.rateDisplay)}">
+      ${mediaBlock({
+        imagePath: room.imagePath,
+        alt: room.name + " at Sergi's Beach Resort",
+        tag: room.tag,
+        modifier: 'media--room room-media',
+        extra: `<span class="room-badge">${escapeHtml(room.capacityDisplay)}</span>`
+      })}
+      <div class="room-body">
+        <div class="room-heading">
+          <h3>${escapeHtml(room.name)}</h3>
+          <span class="room-type">${escapeHtml(room.type)}</span>
         </div>
-        <div class="room-capacity">
-          <i class="fa-solid fa-user-group" aria-hidden="true"></i>
-          <span>${escapeHtml(room.capacityDisplay)}</span>
+        ${room.beds ? `<p class="room-beds">${escapeHtml(room.beds)}</p>` : ''}
+        ${room.highlights ? `<p class="room-highlights">${escapeHtml(room.highlights)}</p>` : ''}
+        ${room.amenities.length ? `<ul class="room-amenities">
+          ${room.amenities.slice(0, 3).map(a => `<li class="room-amenity">${escapeHtml(a)}</li>`).join('')}
+        </ul>` : ''}
+      </div>
+      <div class="room-footer">
+        <div class="room-price">
+          <span class="room-price__amount">${formatMoney(room.rate_per_night || 0)}</span>
+          <span class="room-price__unit">per night</span>
         </div>
-        <div class="room-details"><b>${escapeHtml(room.beds)}</b></div>
-        <div class="room-amenities">
-          ${room.amenities.slice(0, 4).map(a => `<span class="room-amenity" aria-hidden="true">${escapeHtml(a)}</span>`).join('')}
-        </div>
-        <div class="room-actions">
-          <button class="btn btn-outline btn-full btn-sm" data-room-id="${room.id}" type="button">Select Room</button>
-        </div>
+        <span class="btn btn-primary btn-sm">Book this room</span>
       </div>
     </article>
   `).join('');
 
-  grid.querySelectorAll('[data-room-id]').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      const roomId = parseInt(e.currentTarget.dataset.roomId, 10);
-      bookingTrigger = e.currentTarget;
+  grid.querySelectorAll('.room-card').forEach(card => {
+    const openCard = () => {
+      const roomId = parseInt(card.dataset.roomId, 10);
+      bookingTrigger = card;
       openBookingModal(roomId);
+    };
+    card.addEventListener('click', openCard);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openCard();
+      }
     });
   });
+}
+
+/* ── Quick availability search (hero) ──────────────────────────────── */
+
+function initQuickSearch() {
+  const form = document.getElementById('quick-search-form');
+  if (!form) return;
+
+  const quickIn = document.getElementById('quick-check-in');
+  const quickOut = document.getElementById('quick-check-out');
+  const quickGuests = document.getElementById('quick-guests');
+
+  const today = toIsoDate(new Date());
+  quickIn.min = today;
+  quickIn.value = today;
+  quickOut.min = today;
+  quickOut.value = addDays(today, 2);
+
+  quickIn.addEventListener('change', () => {
+    quickOut.min = quickIn.value;
+    if (quickOut.value && quickOut.value <= quickIn.value) {
+      quickOut.value = addDays(quickIn.value, 1);
+    }
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!quickIn.value || !quickOut.value) return;
+    openBookingModal(null, document.querySelector('#nav-book-now'), {
+      checkIn: quickIn.value,
+      checkOut: quickOut.value,
+      guests: parseInt(quickGuests.value, 10) || 2,
+      autoCheck: true
+    });
+  });
+}
+
+/** Local-time YYYY-MM-DD. toISOString() converts to UTC first, which shifts the date
+    back a day east of Greenwich and breaks date arithmetic near midnight. */
+function toIsoDate(date) {
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function addDays(isoDate, days) {
+  const d = new Date(isoDate + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return toIsoDate(d);
 }
 
 /* ── Navigation ───────────────────────────────────────────────────── */
@@ -273,23 +465,31 @@ function initNav() {
   const toggle = els.navToggle;
   const links = els.navList;
 
+  const navPanel = document.getElementById('main-nav');
+  const header = els.header;
+
+  const setMenu = (open) => {
+    links.classList.toggle('active', open);
+    if (navPanel) navPanel.classList.toggle('open', open);
+    header.classList.toggle('nav-open', open);
+    document.body.classList.toggle('no-scroll', open);
+    toggle.setAttribute('aria-expanded', String(open));
+  };
+
   if (toggle && links) {
     toggle.addEventListener('click', () => {
-      const active = links.classList.toggle('active');
-      toggle.setAttribute('aria-expanded', active);
+      setMenu(!links.classList.contains('active'));
     });
   }
 
   // Close mobile menu on link click
   document.querySelectorAll('.nav-list a').forEach(link => {
-    link.addEventListener('click', () => {
-      links.classList.remove('active');
-      toggle.setAttribute('aria-expanded', 'false');
-    });
+    link.addEventListener('click', () => setMenu(false));
   });
 
-  // Header scroll effect
-  const header = els.header;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && links && links.classList.contains('active')) setMenu(false);
+  });
   window.addEventListener('scroll', () => {
     if (window.scrollY > 60) {
       header.classList.add('scrolled');
@@ -322,6 +522,44 @@ function initScrollEffects() {
     const el = document.getElementById(id);
     if (el) observer.observe(el);
   });
+}
+
+/* ── Scroll progress & reveal-on-scroll ─────────────────────────── */
+
+function initScrollProgress() {
+  const bar = document.getElementById('scroll-progress');
+  if (!bar) return;
+
+  const update = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    bar.style.transform = `scaleX(${ratio})`;
+  };
+
+  update();
+  window.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+}
+
+function initReveals() {
+  const items = document.querySelectorAll('[data-reveal]');
+  if (!items.length) return;
+
+  if (prefersReduced || typeof IntersectionObserver === 'undefined') {
+    items.forEach(el => el.classList.add('is-visible'));
+    return;
+  }
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+
+  items.forEach(el => observer.observe(el));
 }
 
 /* ── FAQ Accordion ─────────────────────────────────────────────────── */
@@ -360,16 +598,31 @@ function initGallery() {
   if (!grid) return;
 
   let currentFilter = 'all';
+  let currentSet = [];
   let currentIndex = 0;
 
   function renderGallery() {
-    grid.innerHTML = galleryImages
-      .filter(img => currentFilter === 'all' || img.category === currentFilter)
-      .map((img, idx) => `
-        <div class="gallery-item" data-index="${idx}" role="button" tabindex="0" aria-label="View photo: ${escapeHtml(img.alt)}" aria-roledescription="image">
-          <img src="${escapeHtml(img.src)}" alt="${escapeHtml(img.alt)}" loading="lazy" decoding="async" />
+    currentSet = siteGallery
+      .filter(item => currentFilter === 'all' || item.category === currentFilter)
+      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.id - b.id);
+
+    if (!currentSet.length) {
+      grid.innerHTML = `<p class="gallery-empty">${siteLoaded
+        ? 'Gallery photos are being prepared. Please check back soon.'
+        : 'Loading gallery…'}</p>`;
+      return;
+    }
+
+    grid.innerHTML = currentSet
+      .map((item, idx) => `
+        <div class="gallery-item" data-index="${idx}" role="button" tabindex="0" aria-label="View photo: ${escapeHtml(item.caption || item.title)}">
+          ${mediaBlock({
+            imagePath: item.image_path,
+            alt: item.caption || item.title
+          })}
+          <span class="gallery-item__tag">${escapeHtml(item.title)}</span>
           <div class="gallery-overlay">
-            <button class="view-btn" type="button">View photo</button>
+            <span class="view-btn">View photo</span>
           </div>
         </div>
       `).join('');
@@ -412,7 +665,7 @@ function initGallery() {
   lightbox.innerHTML = `
     <button class="lightbox-close" type="button" aria-label="Close gallery">&times;</button>
     <div class="lightbox-content">
-      <img class="lightbox-image" alt="" />
+      <div class="lightbox-media-holder"></div>
       <div class="lightbox-caption"></div>
     </div>
     <div class="lightbox-nav">
@@ -422,18 +675,23 @@ function initGallery() {
   `;
   document.body.appendChild(lightbox);
 
-  const lbImg = lightbox.querySelector('.lightbox-image');
+  const lbHolder = lightbox.querySelector('.lightbox-media-holder');
   const lbCaption = lightbox.querySelector('.lightbox-caption');
   const lbClose = lightbox.querySelector('.lightbox-close');
   const lbPrev = lightbox.querySelector('.lightbox-prev');
   const lbNext = lightbox.querySelector('.lightbox-next');
 
   function showLightbox(index) {
+    if (!currentSet.length) return;
     currentIndex = index;
-    const img = galleryImages[currentIndex];
-    lbImg.src = img.src;
-    lbImg.alt = img.alt;
-    lbCaption.textContent = img.caption;
+    const item = currentSet[currentIndex];
+    lbHolder.innerHTML = mediaBlock({
+      imagePath: item.image_path,
+      alt: item.caption || item.title,
+      tag: item.title,
+      modifier: 'lightbox-media'
+    });
+    lbCaption.textContent = item.caption || item.title;
     lightbox.classList.add('open');
     document.body.style.overflow = 'hidden';
     lbClose.focus();
@@ -445,6 +703,7 @@ function initGallery() {
   }
 
   openLightboxGallery = (index) => { showLightbox(index); };
+  window.renderGallery = renderGallery;
 
   lbClose.addEventListener('click', closeLightbox);
   lightbox.addEventListener('click', (e) => {
@@ -452,11 +711,11 @@ function initGallery() {
   });
 
   lbPrev.addEventListener('click', () => {
-    currentIndex = (currentIndex - 1 + galleryImages.length) % galleryImages.length;
+    currentIndex = (currentIndex - 1 + currentSet.length) % currentSet.length;
     showLightbox(currentIndex);
   });
   lbNext.addEventListener('click', () => {
-    currentIndex = (currentIndex + 1) % galleryImages.length;
+    currentIndex = (currentIndex + 1) % currentSet.length;
     showLightbox(currentIndex);
   });
 
@@ -528,6 +787,9 @@ let chatSocket = null;
 let chatCurrentConversationId = null;
 let chatUnread = 0;
 
+/** Guided booking state inside the chat widget. */
+let chatFlow = null;
+
 function initChat() {
   const floatingBtn = document.getElementById('floating-chat');
   const toggleBtn = document.getElementById('chat-toggle');
@@ -539,8 +801,13 @@ function initChat() {
 
   if (!floatingBtn || !panel) return;
 
-  // Connect Socket.io
-  chatSocket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+  // Connect Socket.io when the client is available; otherwise keep the panel usable.
+  if (typeof io === 'function') {
+    chatSocket = io(window.location.origin, { transports: ['websocket', 'polling'] });
+  } else {
+    chatSocket = { on() {}, emit() {} };
+    appendSystemMessage('Live chat is offline right now. Please call the front desk at +63 905 618 3919.');
+  }
 
   chatSocket.on('connect', () => {
     console.log('Chat connected');
@@ -575,6 +842,8 @@ function initChat() {
     toggleBtn.querySelector('i').className = 'fa-solid fa-comments';
   });
 
+  renderChatOptions(CHAT_DEFAULT_OPTIONS);
+
   // Join conversation
   chatSocket.emit('join', { conversationId: null, guestName: 'Guest' });
   chatSocket.on('joined', (data) => {
@@ -586,8 +855,14 @@ function initChat() {
   chatSocket.on('message', (data) => {
     if (data.conversationId !== chatCurrentConversationId) return;
 
+    // The guest's own message is echoed back with the AI reply; don't duplicate it.
     if (data.aiReply) {
       appendAiMessage(data.aiReply);
+    }
+
+    // A typed booking request opens the same guided flow as the reply chip.
+    if (data.action === 'book') {
+      beginChatBooking(true);
     }
 
     if (panel.classList.contains('open')) {
@@ -603,18 +878,378 @@ function initChat() {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = input.value.trim();
-    if (!text || !chatCurrentConversationId) return;
+    if (!text) return;
+    if (!chatCurrentConversationId) {
+      appendAiMessage('Chat is still connecting — give me one moment, then send that again.');
+      return;
+    }
 
-    appendUserMessage(text);
     input.value = '';
-
-    chatSocket.emit('message', {
-      conversationId: chatCurrentConversationId,
-      senderType: 'guest',
-      senderName: 'Guest',
-      message: text
-    });
+    sendChatText(text);
   });
+}
+
+/* ── Guided chat: quick replies and in-chat booking ─────────────────── */
+
+const CHAT_DEFAULT_OPTIONS = [
+  { label: 'Book a room', action: 'book' },
+  { label: 'Room rates', action: 'text', text: 'What are your room rates?' },
+  { label: 'Check-in & check-out', action: 'text', text: 'What time is check-in and check-out?' },
+  { label: 'How to get here', action: 'text', text: 'How do I get to the resort from Palompon port?' },
+  { label: 'Talk to the front desk', action: 'text', text: 'Can I talk to the front desk?' }
+];
+
+/** Renders the tappable replies above the message box. */
+function renderChatOptions(options) {
+  const box = document.getElementById('chat-quick');
+  if (!box) return;
+
+  box.innerHTML = '';
+  if (!options || !options.length) {
+    box.hidden = true;
+    return;
+  }
+
+  box.hidden = false;
+  options.forEach(option => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chat-choice' + (option.meta ? ' chat-choice--wide' : '');
+    button.innerHTML = option.meta
+      ? `<span class="chat-choice__label">${escapeHtml(option.label)}</span>
+         <span class="chat-choice__meta">${escapeHtml(option.meta)}</span>`
+      : escapeHtml(option.label);
+    button.addEventListener('click', () => handleChatChoice(option));
+    box.appendChild(button);
+  });
+}
+
+function handleChatChoice(option) {
+  switch (option.action) {
+    case 'book':
+      beginChatBooking();
+      break;
+    case 'room':
+      chooseChatRoom(option.roomId);
+      break;
+    case 'rooms':
+      renderChatRoomChoices();
+      break;
+    case 'dates':
+      appendChatDateCard();
+      renderChatOptions([{ label: 'Cancel booking', action: 'cancel' }]);
+      break;
+    case 'cancel':
+      cancelChatBooking();
+      break;
+    default:
+      sendChatText(option.text);
+  }
+}
+
+/** A normal guest message: the server's assistant answers it. */
+function sendChatText(text) {
+  appendUserMessage(text);
+  if (!chatCurrentConversationId) return;
+  chatSocket.emit('message', {
+    conversationId: chatCurrentConversationId,
+    senderType: 'guest',
+    senderName: 'Guest',
+    message: text
+  });
+}
+
+/** A message from the booking flow, already answered in the widget. */
+function chatGuestSaid(text) {
+  appendUserMessage(text);
+  if (!chatCurrentConversationId) return;
+  chatSocket.emit('message', {
+    conversationId: chatCurrentConversationId,
+    senderType: 'guest',
+    senderName: 'Guest',
+    message: text,
+    guided: true
+  });
+}
+
+function chatIsoDate(offsetDays) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function chatPrettyDate(iso) {
+  if (!iso) return '';
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(year, month - 1, day)
+    .toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function chatNights() {
+  if (!chatFlow || !chatFlow.checkIn || !chatFlow.checkOut) return 0;
+  return Math.max(0, Math.round(
+    (new Date(chatFlow.checkOut) - new Date(chatFlow.checkIn)) / (1000 * 60 * 60 * 24)));
+}
+
+function chatMoney(value) {
+  return formatMoney(Number(value) || 0);
+}
+
+function appendChatTyping() {
+  const container = document.getElementById('chat-messages');
+  const bubble = document.createElement('div');
+  bubble.className = 'message ai chat-typing';
+  bubble.innerHTML = `
+    <div class="message-avatar" aria-hidden="true">AI</div>
+    <div class="message-bubble"><span></span><span></span><span></span></div>
+  `;
+  container.appendChild(bubble);
+  scrollMessages();
+  return bubble;
+}
+
+/** Adds an assistant card (a small form) to the transcript. */
+function appendChatCard(innerHtml) {
+  const container = document.getElementById('chat-messages');
+  const wrap = document.createElement('div');
+  wrap.className = 'message ai';
+  wrap.innerHTML = `<div class="message-avatar" aria-hidden="true">AI</div>${innerHtml}`;
+  container.appendChild(wrap);
+  scrollMessages();
+  return wrap;
+}
+
+function setChatCardError(form, message) {
+  const error = form.querySelector('.chat-card__error');
+  if (!error) return;
+  error.textContent = message;
+  error.hidden = false;
+}
+
+function beginChatBooking(alreadyGreeted = false) {
+  chatFlow = { step: 'dates' };
+  if (!alreadyGreeted) {
+    chatGuestSaid("I'd like to book a room.");
+    appendAiMessage('Happy to help. Choose your dates and how many guests are staying, and I will show you what is free.');
+  }
+  appendChatDateCard();
+  renderChatOptions([{ label: 'Cancel booking', action: 'cancel' }]);
+}
+
+function appendChatDateCard() {
+  const today = chatIsoDate(0);
+  const wrap = appendChatCard(`
+    <form class="chat-card" novalidate>
+      <p class="chat-card__title">Check availability</p>
+      <label class="chat-card__field">Check in
+        <input type="date" name="checkIn" value="${chatIsoDate(1)}" min="${today}" required />
+      </label>
+      <label class="chat-card__field">Check out
+        <input type="date" name="checkOut" value="${chatIsoDate(3)}" min="${today}" required />
+      </label>
+      <label class="chat-card__field">Guests
+        <select name="guests">${Array.from({ length: 10 }, (_, i) =>
+          `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1} guest${i ? 's' : ''}</option>`).join('')}</select>
+      </label>
+      <p class="chat-card__error" hidden></p>
+      <button type="submit" class="chat-card__submit">Show available rooms</button>
+    </form>
+  `);
+
+  const form = wrap.querySelector('form');
+  const button = form.querySelector('.chat-card__submit');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const checkIn = form.elements.checkIn.value;
+    const checkOut = form.elements.checkOut.value;
+    const guests = parseInt(form.elements.guests.value, 10) || 1;
+
+    if (!checkIn || !checkOut) {
+      setChatCardError(form, 'Choose both dates.');
+      return;
+    }
+    if (checkOut <= checkIn) {
+      setChatCardError(form, 'Check-out must be after check-in.');
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Checking…';
+    chatGuestSaid(`${chatPrettyDate(checkIn)} to ${chatPrettyDate(checkOut)} · ${guests} guest${guests === 1 ? '' : 's'}`);
+    chatFlow = { step: 'rooms', checkIn, checkOut, guests };
+
+    const typing = appendChatTyping();
+    try {
+      const res = await fetch(`${API_BASE}/api/rooms?checkIn=${encodeURIComponent(checkIn)}&checkOut=${encodeURIComponent(checkOut)}&guests=${encodeURIComponent(guests)}`, {
+        headers: { 'Accept': 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      typing.remove();
+      if (!res.ok) throw new Error(data.error || 'I could not check availability just now.');
+
+      const available = (data.rooms || []).filter(room => Number(room.capacity) >= guests);
+      if (!available.length) {
+        wrap.remove();
+        appendAiMessage(`I could not find a free room for ${guests} guest${guests === 1 ? '' : 's'} on those dates. Try different dates, or I can ask the front desk to help.`);
+        renderChatOptions([
+          { label: 'Try different dates', action: 'dates' },
+          { label: 'Ask the front desk', action: 'text', text: 'Can the front desk help with availability for my dates?' }
+        ]);
+        return;
+      }
+
+      wrap.remove();
+      chatFlow.rooms = available;
+      appendAiMessage(`${available.length} room${available.length === 1 ? '' : 's'} available for ${chatNights()} night${chatNights() === 1 ? '' : 's'}. Choose one:`);
+      renderChatRoomChoices();
+    } catch (err) {
+      typing.remove();
+      button.disabled = false;
+      button.textContent = 'Show available rooms';
+      setChatCardError(form, err.message || 'Something went wrong. Please try again.');
+    }
+  });
+}
+
+function renderChatRoomChoices() {
+  if (!chatFlow || !chatFlow.rooms) {
+    appendChatDateCard();
+    return;
+  }
+  const nights = chatNights();
+  const options = chatFlow.rooms.map(room => ({
+    action: 'room',
+    roomId: room.id,
+    label: room.name,
+    meta: `${chatMoney(room.rate_per_night)}/night · ${nights} night${nights === 1 ? '' : 's'} · ${chatMoney(Number(room.rate_per_night) * nights)} total · sleeps ${room.capacity}`
+  }));
+  options.push({ label: 'Cancel booking', action: 'cancel' });
+  renderChatOptions(options);
+}
+
+function chooseChatRoom(roomId) {
+  if (!chatFlow || !chatFlow.rooms) return;
+  const room = chatFlow.rooms.find(item => item.id === roomId);
+  if (!room) return;
+
+  chatFlow.room = room;
+  chatFlow.step = 'guest';
+  const nights = chatNights();
+  const total = Math.round(Number(room.rate_per_night) * nights * 100) / 100;
+
+  chatGuestSaid(room.name);
+  appendAiMessage(`${room.name} for ${nights} night${nights === 1 ? '' : 's'} — ${chatMoney(total)} total, payable at the front desk. Who should I put the reservation under?`);
+  appendChatGuestCard();
+  renderChatOptions([
+    { label: 'Choose another room', action: 'rooms' },
+    { label: 'Cancel booking', action: 'cancel' }
+  ]);
+}
+
+function appendChatGuestCard() {
+  const wrap = appendChatCard(`
+    <form class="chat-card" novalidate>
+      <p class="chat-card__title">Guest details</p>
+      <label class="chat-card__field">Full name
+        <input type="text" name="fullName" autocomplete="name" placeholder="Juan Dela Cruz" required />
+      </label>
+      <label class="chat-card__field">Mobile number
+        <input type="tel" name="phone" autocomplete="tel" placeholder="+63 9XX XXX XXXX" required />
+      </label>
+      <label class="chat-card__field">Email <span>(optional)</span>
+        <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
+      </label>
+      <p class="chat-card__error" hidden></p>
+      <button type="submit" class="chat-card__submit">Confirm reservation</button>
+    </form>
+  `);
+
+  const form = wrap.querySelector('form');
+  const button = form.querySelector('.chat-card__submit');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fullName = form.elements.fullName.value.trim();
+    const phone = form.elements.phone.value.trim();
+    const email = form.elements.email.value.trim();
+
+    if (!fullName) {
+      setChatCardError(form, 'Please enter the guest name.');
+      return;
+    }
+    if (!phone) {
+      setChatCardError(form, 'Please enter a mobile number so the front desk can confirm.');
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setChatCardError(form, 'That email address does not look right.');
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Booking…';
+    chatGuestSaid(`${fullName} · ${phone}${email ? ' · ' + email : ''}`);
+
+    // Capture the flow now: the guest could start a new flow while this request runs.
+    const booking = {
+      roomName: chatFlow.room.name,
+      checkIn: chatFlow.checkIn,
+      checkOut: chatFlow.checkOut,
+      guests: chatFlow.guests
+    };
+    const typing = appendChatTyping();
+    try {
+      const res = await fetch(`${API_BASE}/api/reservations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guestName: fullName,
+          guestPhone: phone,
+          guestEmail: email || null,
+          roomId: chatFlow.room.id,
+          checkIn: booking.checkIn,
+          checkOut: booking.checkOut,
+          numGuests: booking.guests,
+          notes: 'Booked through website chat'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      typing.remove();
+
+      if (!res.ok) {
+        button.disabled = false;
+        button.textContent = 'Confirm reservation';
+        setChatCardError(form, data.error || 'The reservation could not be created. Please try again.');
+        return;
+      }
+
+      const reservation = data.reservation || {};
+      wrap.remove();
+      appendAiMessage(`You are booked! Confirmation #${reservation.id} — ${booking.roomName}, `
+        + `${chatPrettyDate(booking.checkIn)} to ${chatPrettyDate(booking.checkOut)}, `
+        + `${booking.guests} guest${booking.guests === 1 ? '' : 's'}. `
+        + `Total ${chatMoney(reservation.total)}, payable at the front desk. `
+        + `The front desk will contact you at ${phone} to confirm.`);
+      chatFlow = null;
+      renderChatOptions([
+        { label: 'Book another room', action: 'book' },
+        { label: 'Ask another question', action: 'text', text: 'I have another question.' }
+      ]);
+    } catch (err) {
+      typing.remove();
+      button.disabled = false;
+      button.textContent = 'Confirm reservation';
+      setChatCardError(form, 'Could not reach the booking service. Please try again.');
+    }
+  });
+}
+
+function cancelChatBooking() {
+  chatFlow = null;
+  appendAiMessage('No problem — I have cancelled the booking. Ask me anything else, or tap Book a room when you are ready.');
+  renderChatOptions(CHAT_DEFAULT_OPTIONS);
 }
 
 function appendUserMessage(text) {
@@ -647,7 +1282,7 @@ function appendSystemMessage(text) {
   const div = document.createElement('div');
   div.className = 'message ai';
   div.innerHTML = `
-    <div class="message-bubble" style="font-size:0.8rem; color:var(--color-muted); font-style:italic">${escapeHtml(text)}</div>
+    <div class="message-bubble" style="font-size:0.8rem; color:var(--muted); font-style:italic">${escapeHtml(text)}</div>
   `;
   container.appendChild(div);
   scrollMessages();
@@ -746,8 +1381,8 @@ function initBooking() {
   const msg = els.bookingMsg;
   const submitBtn = els.bookingSubmit;
 
-  // Open modal with optional preselected room
-  window.openBookingModal = (preselectRoomId = null, triggerEl = null) => {
+  // Open modal with optional preselected room and pre-filled dates
+  window.openBookingModal = (preselectRoomId = null, triggerEl = null, prefill = null) => {
     resetBookingState();
     bookingTrigger = triggerEl || null;
     if (preselectRoomId) {
@@ -764,9 +1399,18 @@ function initBooking() {
     els.numGuestsInput.value = '2';
     showPanel('panel-dates');
     updateSteps(0);
+
+    if (prefill) {
+      if (prefill.checkIn) els.checkInInput.value = prefill.checkIn;
+      if (prefill.checkOut) els.checkOutInput.value = prefill.checkOut;
+      if (prefill.guests) els.numGuestsInput.value = String(prefill.guests);
+    }
+
     // Move focus into modal for accessibility
     const focusEl = modal.querySelector('[autofocus], button, input') || closeBtn;
     if (focusEl) focusEl.focus();
+
+    if (prefill && prefill.autoCheck) els.btnCheckAvailability.click();
   };
 
   const closeBookingModal = () => {
@@ -824,7 +1468,7 @@ function initBooking() {
     btn.innerHTML = '<span class="btn-loading" aria-hidden="true"></span> Checking…';
 
     try {
-      const res = await fetch(`${API_BASE}/api/rooms?checkIn=${encodeURIComponent(checkInDate)}&checkOut=${encodeURIComponent(checkOutDate)}`, {
+      const res = await fetch(`${API_BASE}/api/rooms?checkIn=${encodeURIComponent(checkInDate)}&checkOut=${encodeURIComponent(checkOutDate)}&guests=${encodeURIComponent(numGuests)}`, {
         headers: { 'Accept': 'application/json' }
       });
 
@@ -839,10 +1483,12 @@ function initBooking() {
       renderRoomOptions(availableRooms);
 
       if (availableRooms.length === 0) {
-        showMsg(msg, 'No rooms are available for your selected dates. Please try different dates.', 'error');
+        showMsg(msg, `No rooms are available for ${numGuests} guest${numGuests === 1 ? '' : 's'} on those dates. Please try different dates.`, 'error');
         els.availabilityResults.style.display = 'none';
       } else {
         els.availabilityResults.style.display = 'block';
+        showPanel('panel-rooms');
+        updateSteps(1);
         // If a room was preselected and still available, select it using API data
         if (selectedRoomId && availableRooms.some(r => r.id === selectedRoomId)) {
           const apiRoom = availableRooms.find(r => r.id === selectedRoomId);
@@ -880,18 +1526,19 @@ function initBooking() {
       el.className = `room-option${isSelected ? ' selected' : ''}`;
       el.innerHTML = `
         <div class="room-option-header">
+          <span class="room-option__mark" aria-hidden="true"></span>
           <h5>${escapeHtml(displayName)}</h5>
           <span class="opt-rate">${formatMoney(nightly)} / night</span>
         </div>
-        <p>${escapeHtml(displayHighlights)}</p>
-        <div class="room-option-meta" style="margin-top:0.5rem; font-size:0.8rem; color:var(--color-muted);">
+        ${displayHighlights ? `<p>${escapeHtml(displayHighlights)}</p>` : ''}
+        <div class="room-option-meta" style="margin-top:0.5rem;">
           <span aria-hidden="true">${displayCapacity}</span>
           <span aria-hidden="true">•</span>
           <span>${computedNights} night${computedNights !== 1 ? 's' : ''}</span>
           <span aria-hidden="true">•</span>
           <span>Estimated total: <strong>${formatMoney(total)}</strong></span>
         </div>
-        ${displayBeds ? `<div style="margin-top:0.4rem; font-size:0.82rem; color:var(--color-body);"><strong>Bed config:</strong> ${escapeHtml(displayBeds)}</div>` : ''}
+        ${displayBeds ? `<div style="margin-top:0.4rem; font-size:0.82rem; color:var(--body-text);"><strong>Bed config:</strong> ${escapeHtml(displayBeds)}</div>` : ''}
       `;
       el.addEventListener('click', () => selectRoom(room.id, room.name, nightly));
       container.appendChild(el);
@@ -1000,7 +1647,7 @@ function initBooking() {
         els.bookingSuccess.style.display = 'none';
         bookingSubmitting = false;
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Submit Booking Request';
+        submitBtn.textContent = 'Submit booking request';
         resetBookingState();
       }, 3000);
     } catch (err) {
@@ -1008,7 +1655,7 @@ function initBooking() {
     } finally {
       bookingSubmitting = false;
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Submit Booking Request';
+      submitBtn.textContent = 'Submit booking request';
     }
   });
 }

@@ -50,7 +50,16 @@ mysql -u sergis_app -p < sql/V1__schema.sql
 ```
 
 The schema scripts are numbered and applied in order, exactly once. Never edit a script
-that has already been applied — add `V2__...` instead. See `sql/README`.
+that has already been applied — add a new numbered file instead. See `sql/README`.
+
+```bash
+mysql -u sergis_app -p sergis_resort < sql/V2__payments_tax.sql
+mysql -u sergis_app -p sergis_resort < sql/V3__cms.sql
+```
+
+`V3__cms.sql` adds the website editor tables (`site_content`, `room_site_content`,
+`site_gallery`) and seeds the current page copy. Until it is applied the desktop app shows
+a reminder in the Website tab and the public site falls back to its built-in copy.
 
 ## 2. Point the application at the database
 
@@ -90,7 +99,9 @@ If PowerShell says `The term 'java' is not recognized` or Maven reports
 on PATH. Two ways to start the app anyway:
 
 - Double-click **`run.bat`** (or run `run.bat` in a terminal). It locates a JDK 17 under
-  `C:\Program Files\Eclipse Adoptium`, `\Java` or `\Microsoft`, then launches the JAR.
+  `C:\Program Files\Eclipse Adoptium`, `\Java` or `\Microsoft`, rebuilds
+  `target\sergis-resort.jar` when `src\main` or `pom.xml` changed since the last build, then
+  launches it. The automatic rebuild skips tests; run `mvnw.cmd package` to run them.
 - Or point the current terminal at your JDK for this session:
 
 ```powershell
@@ -118,7 +129,7 @@ The script looks for MySQL under `%XAMPP%\mysql\bin`, `C:\xampp`, `D:\xampp` and
 
 ### Online portal setup (Node.js)
 
-The portal lives in a sibling `portal/` directory (not yet created). Once created:
+The portal lives in the `portal/` directory of this project:
 
 ```bash
 cd portal
@@ -141,6 +152,29 @@ The portal shares the same `sergis_resort` database as the desktop app. New onli
 reservations appear in the desktop app's Reservations table (marked "Online" in the Source
 column) and new chat conversations appear in the Chat tab, both polled every 30 seconds.
 
+### Website tab (CMS)
+
+Managers and Admins get a **Website** tab that edits the public page without touching code
+or redeploying. It writes the same MySQL rows the portal reads, so saved changes appear on
+the site at the next page load.
+
+- **Page content** — hero and about copy, address, phones, email and Facebook link.
+  Wrapping a word in `*asterisks*` italicises it in headings.
+- **Photo gallery** — add, edit, hide or delete gallery tiles. Categories match the site's
+  filters (beachfront, accommodations, cottages, dining, events, facilities, activities).
+  Tiles without a photo render as placeholders.
+- **Rooms** — each room's website listing (display tag, beds, highlights, amenities, photo,
+  position) is edited in the existing Rooms tab.
+
+Uploaded photos are copied into `portal/public/uploads/` and the database stores only the
+relative path. Point the desktop app at a different portal folder with
+`-Dsite.upload.dir=/path/to/portal/public/uploads`; the **Open website** button uses
+`-Dsite.url` (default `http://localhost:3000`).
+
+Hero images use the first beachfront gallery photo, the about block the first beachfront
+or cottage photo, and the dining block the first dining photo, so one gallery feeds the
+whole page.
+
 ### Chat tab
 
 Every role that can view reservations (Front Desk, Manager, Admin) sees a **Chat** tab. It
@@ -148,6 +182,13 @@ lists conversations guests started through the portal's chat widget. Conversatio
 could not answer are flagged "Waiting for staff" — select one, read the message history, and
 send a reply. Replies are written to the same MySQL database and appear to the guest
 instantly.
+
+The widget offers tappable suggestions (booking, rates, check-in times, directions, front
+desk) so guests do not have to type. Choosing **Book a room** — or typing a booking request —
+starts a guided flow inside the chat: pick dates and guests, see rooms that are actually
+free, choose one, enter name and mobile number, and the reservation is created with the same
+`POST /api/reservations` endpoint the booking form uses. Guided messages are stored in the
+conversation so staff can see what the guest booked.
 
 
 ### First run
@@ -165,6 +206,7 @@ no default password. After that, every launch starts at the sign-in screen.
 | Discounts beyond the front-desk limit | | ✓ | ✓ |
 | Refunds | | ✓ | ✓ |
 | Rooms and rates | | ✓ | ✓ |
+| Website content and photos | | ✓ | ✓ |
 | Reports and CSV export | | ✓ | ✓ |
 | Staff accounts | | | ✓ |
 | Audit log | | | ✓ |
@@ -251,6 +293,8 @@ src/main/java/com/sergis/resort/
 ├── security/     password hashing, permissions, password policy
 └── ui/           Swing screens and dialogs
 sql/              numbered migrations + demo seed
+portal/           public website (Express API + static site)
+portal/public/uploads/  website photos uploaded from the desktop app
 scripts/          backup scripts
 logs/             rotating application log (git-ignored)
 ```
