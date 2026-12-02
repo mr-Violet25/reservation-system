@@ -3263,6 +3263,71 @@ img.footer__wordmark {
   background: #fdf3ef;
 }
 
+/* ── Date fields: typed MM/DD/YYYY plus the calendar picker ─────────────── */
+
+.date-field {
+  position: relative;
+}
+
+.date-field .date-field__input {
+  padding-right: 2.9rem;
+}
+
+.date-field__button {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: color var(--fast), background var(--fast);
+}
+
+.date-field__button:hover {
+  background: rgba(8, 33, 31, 0.06);
+  color: var(--ink);
+}
+
+.date-field__button:focus-visible {
+  color: var(--ink);
+  outline: 2px solid var(--clay);
+  outline-offset: 1px;
+}
+
+.date-field .date-field__native {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.4rem;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.date-field__error {
+  display: none;
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--error);
+}
+
+.date-field__error.is-visible {
+  display: block;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;

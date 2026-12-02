@@ -762,11 +762,25 @@
         <div class="availability-fields">
           <div class="availability-field">
             <label for="availability-check-in">Check in</label>
-            <input type="date" id="availability-check-in" name="checkIn" required />
+            <div class="date-field">
+              <input class="date-field__input" type="text" id="availability-check-in" name="checkIn" placeholder="MM/DD/YYYY" inputmode="numeric" autocomplete="off" maxlength="10" aria-describedby="availability-check-in-error" required />
+              <button type="button" class="date-field__button" data-date-picker="availability-check-in" aria-label="Open calendar to choose the check-in date">
+                <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+              </button>
+              <input class="date-field__native" type="date" id="availability-check-in-picker" tabindex="-1" aria-hidden="true" />
+            </div>
+            <p class="date-field__error" id="availability-check-in-error" aria-live="polite"></p>
           </div>
           <div class="availability-field">
             <label for="availability-check-out">Check out</label>
-            <input type="date" id="availability-check-out" name="checkOut" required />
+            <div class="date-field">
+              <input class="date-field__input" type="text" id="availability-check-out" name="checkOut" placeholder="MM/DD/YYYY" inputmode="numeric" autocomplete="off" maxlength="10" aria-describedby="availability-check-out-error" required />
+              <button type="button" class="date-field__button" data-date-picker="availability-check-out" aria-label="Open calendar to choose the check-out date">
+                <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+              </button>
+              <input class="date-field__native" type="date" id="availability-check-out-picker" tabindex="-1" aria-hidden="true" />
+            </div>
+            <p class="date-field__error" id="availability-check-out-error" aria-live="polite"></p>
           </div>
           <div class="availability-field availability-field--wide">
             <label for="availability-guests">Guests</label>
@@ -840,11 +854,25 @@
             <div class="form-row">
               <div class="form-group">
                 <label for="check-in">Check-in date</label>
-                <input type="date" id="check-in" name="checkIn" required />
+                <div class="date-field">
+                  <input class="date-field__input" type="text" id="check-in" name="checkIn" placeholder="MM/DD/YYYY" inputmode="numeric" autocomplete="off" maxlength="10" aria-describedby="check-in-error" required />
+                  <button type="button" class="date-field__button" data-date-picker="check-in" aria-label="Open calendar to choose the check-in date">
+                    <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+                  </button>
+                  <input class="date-field__native" type="date" id="check-in-picker" tabindex="-1" aria-hidden="true" />
+                </div>
+                <p class="date-field__error" id="check-in-error" aria-live="polite"></p>
               </div>
               <div class="form-group">
                 <label for="check-out">Check-out date</label>
-                <input type="date" id="check-out" name="checkOut" required />
+                <div class="date-field">
+                  <input class="date-field__input" type="text" id="check-out" name="checkOut" placeholder="MM/DD/YYYY" inputmode="numeric" autocomplete="off" maxlength="10" aria-describedby="check-out-error" required />
+                  <button type="button" class="date-field__button" data-date-picker="check-out" aria-label="Open calendar to choose the check-out date">
+                    <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+                  </button>
+                  <input class="date-field__native" type="date" id="check-out-picker" tabindex="-1" aria-hidden="true" />
+                </div>
+                <p class="date-field__error" id="check-out-error" aria-live="polite"></p>
               </div>
             </div>
 
