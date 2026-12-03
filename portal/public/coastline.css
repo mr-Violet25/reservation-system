@@ -31,7 +31,6 @@
 
   --font-display: 'Cormorant Garamond', 'Times New Roman', serif;
   --font-sans: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-number: 'Gardena Holmes Script Number', 'GardenaHolmesScriptNumber', 'Gardena Holmes Script', 'GardenaHolmesScriptDEMO', 'Gardena Holmes', cursive;
 
   --shell-width: 1240px;
   --radius-sm: 2px;
@@ -44,16 +43,6 @@
   --shadow-sm: 0 1px 2px rgba(6, 38, 34, 0.06);
   --shadow: 0 24px 48px -32px rgba(6, 38, 34, 0.55);
   --shadow-lg: 0 48px 90px -48px rgba(6, 38, 34, 0.6);
-}
-
-@font-face {
-  font-family: 'Gardena Holmes Script Number';
-  src: local('Gardena Holmes Script Number'),
-       local('GardenaHolmesScriptNumber'),
-       local('Gardena Holmes Script'),
-       local('GardenaHolmesScriptDEMO'),
-       local('Gardena Holmes');
-  font-display: swap;
 }
 
 /* ── Base typography ─────────────────────────────────────────────────────── */
@@ -1105,25 +1094,17 @@ h1, h2, h3, h4, h5 {
 }
 
 .day-rate {
-  font-family: var(--font-number);
   font-size: 2.35rem;
   color: #F0E9D9;
 }
 
 .day-rate--free {
-  font-family: var(--font-number);
   color: #A9B8AC;
 }
 
 .day-rate span {
   color: #A9B8AC;
   font-size: 0.9rem;
-}
-
-.num,
-.price-num,
-.rating-num {
-  font-family: var(--font-number);
 }
 
 .day-card__text {
