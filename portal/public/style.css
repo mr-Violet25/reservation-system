@@ -4191,3 +4191,7 @@ img.footer__wordmark {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+.hero__stat--rating dd .rating-value {
+  font-size: inherit;
+}

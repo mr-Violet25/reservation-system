@@ -1699,6 +1699,10 @@ p.testimonial-source {
   font-variant-numeric: tabular-nums;
 }
 
+.hero__stat--rating dd .rating-value {
+  font-size: inherit;
+}
+
 #summary-total,
 .price-value,
 .rating-value {
