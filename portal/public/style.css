@@ -879,7 +879,7 @@ input, select, textarea {
   align-items: flex-start;
   gap: 0.55rem;
   margin-top: 1rem;
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   line-height: 1.6;
   color: rgba(242, 234, 223, 0.5);
 }

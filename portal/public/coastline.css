@@ -458,7 +458,7 @@ h1, h2, h3, h4, h5 {
   background: transparent;
   border: 0;
   box-shadow: none;
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   line-height: 1.6;
   color: rgba(240, 231, 214, 0.62);
 }
