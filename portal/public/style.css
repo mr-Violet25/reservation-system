@@ -1627,7 +1627,7 @@ input, select, textarea {
 }
 
 .day-rate {
-  font-family: 'Gardena Holmes Script Number', 'GardenaHolmesScriptNumber', 'Gardena Holmes Script', 'GardenaHolmesScriptDEMO', 'Gardena Holmes', cursive;
+  font-family: var(--font-display);
   font-size: 1.6rem;
   line-height: 1.2;
   color: var(--sand);
@@ -1642,7 +1642,6 @@ input, select, textarea {
 }
 
 .day-rate--free {
-  font-family: 'Gardena Holmes Script Number', 'GardenaHolmesScriptNumber', 'Gardena Holmes Script', 'GardenaHolmesScriptDEMO', 'Gardena Holmes', cursive;
   color: var(--sea-soft);
 }
 

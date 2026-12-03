@@ -1094,13 +1094,11 @@ h1, h2, h3, h4, h5 {
 }
 
 .day-rate {
-  font-family: 'Gardena Holmes Script Number', 'GardenaHolmesScriptNumber', 'Gardena Holmes Script', 'GardenaHolmesScriptDEMO', 'Gardena Holmes', cursive;
   font-size: 2.35rem;
   color: #F0E9D9;
 }
 
 .day-rate--free {
-  font-family: 'Gardena Holmes Script Number', 'GardenaHolmesScriptNumber', 'Gardena Holmes Script', 'GardenaHolmesScriptDEMO', 'Gardena Holmes', cursive;
   color: #A9B8AC;
 }
 
