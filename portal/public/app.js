@@ -2050,7 +2050,7 @@ function initBooking() {
           <span aria-hidden="true">•</span>
           <span>${computedNights} night${computedNights !== 1 ? 's' : ''}</span>
           <span aria-hidden="true">•</span>
-          <span>Estimated total: <strong>${formatMoney(total)}</strong></span>
+          <span>Estimated total: <strong class="price-num">${formatMoney(total)}</strong></span>
         </div>
         ${displayBeds ? `<div style="margin-top:0.4rem; font-size:0.82rem; color:var(--body-text);"><strong>Bed config:</strong> ${escapeHtml(displayBeds)}</div>` : ''}
       `;
