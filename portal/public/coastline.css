@@ -29,7 +29,7 @@
   --rule-soft: rgba(6, 38, 34, 0.09);
   --rule-light: rgba(240, 231, 214, 0.16);
 
-  --font-display: 'Instrument Serif', 'Times New Roman', serif;
+  --font-display: 'Cormorant Garamond', 'Times New Roman', serif;
   --font-sans: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --shell-width: 1240px;
@@ -384,7 +384,7 @@ h1, h2, h3, h4, h5 {
 }
 
 .hero__stat dd {
-  font-family: var(--font-display);
+  font-family: 'Outfit', var(--font-sans);
   font-size: clamp(1.9rem, 3vw, 2.4rem);
   line-height: 1;
   color: var(--sand);
@@ -447,13 +447,16 @@ h1, h2, h3, h4, h5 {
 .hero__caption {
   position: relative;
   z-index: 2;
-  width: calc(100% - 1.5rem);
-  margin: -2.1rem 0 0 -1.25rem;
-  padding: 1rem 1.25rem;
-  background: var(--ink-2);
-  border-left: 2px solid var(--clay);
-  box-shadow: 0 30px 50px -40px #000;
-  font-size: 0.7rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  width: 100%;
+  margin: 1rem 0 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font-size: 0.72rem;
   line-height: 1.6;
   color: rgba(240, 231, 214, 0.62);
 }
@@ -1546,8 +1549,7 @@ p.testimonial-source {
   }
 
   .hero__caption {
-    margin-left: -0.5rem;
-    width: calc(100% - 0.5rem);
+    margin-top: 0.85rem;
   }
 
   .hero__stat {

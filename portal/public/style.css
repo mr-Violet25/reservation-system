@@ -31,7 +31,7 @@
   --success: #2f6f57;
   --error: #a9432c;
 
-  --font-display: 'Fraunces', 'Times New Roman', serif;
+  --font-display: 'Cormorant Garamond', 'Times New Roman', serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --shell-width: 1180px;
@@ -852,7 +852,7 @@ input, select, textarea {
 }
 
 .hero__stat dd {
-  font-family: var(--font-display);
+  font-family: 'Outfit', var(--font-sans);
   font-size: 1.6rem;
   line-height: 1;
   color: var(--sand);
