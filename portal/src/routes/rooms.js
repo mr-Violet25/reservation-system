@@ -1,19 +1,22 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const { parseDate, isoDate, priceStay, loadCharges, loadRateRules } = require('../lib/pricing');
 
 /**
- * GET /api/rooms?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD
+ * GET /api/rooms?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD&guests=N
  *
- * Without checkIn/checkOut: returns every active room with its rate and the website
+ * Without dates: returns every active room with its rate and the website
  * listing fields maintained in the desktop app (display tag, beds, highlights, amenities,
  * photo, sort order).
  *
- * With dates: returns active rooms that have no blocking (CONFIRMED/CHECKED_IN) stay
- * overlapping the requested half-open range [checkIn, checkOut) (for availability checks).
+ * With dates: returns active rooms that have no blocking (CONFIRMED/CHECKED_IN)
+ * stay and no maintenance block overlapping the requested half-open range
+ * [checkIn, checkOut). Each room carries the priced total for the stay, so the
+ * guest sees the same amount here, in the form and in the confirmation.
  *
- * If the V3 CMS tables have not been installed, the endpoint still answers from the base
- * rooms table so the site keeps working.
+ * If the website tables have not been installed, the endpoint still answers from
+ * the base rooms table so the site keeps working.
  */
 
 const BASE_FIELDS = 'r.id, r.name, r.type, r.capacity, r.rate_per_night';
@@ -28,21 +31,16 @@ const NOT_BLOCKED = ` AND NOT EXISTS (
        AND b.status IN ('CONFIRMED','CHECKED_IN')
        AND b.check_in < ?
        AND b.check_out > ?
+  ) AND NOT EXISTS (
+    SELECT 1 FROM room_blocks blk
+     WHERE blk.room_id = r.id
+       AND blk.start_date < ?
+       AND blk.end_date > ?
   )`;
 
 async function query(sql, params) {
   const [rows] = await pool.query(sql, params);
   return rows;
-}
-
-/**
- * Formats a local-time Date as YYYY-MM-DD. toISOString() would convert to UTC first,
- * which moves the date back a day east of Greenwich and makes availability check the
- * wrong nights.
- */
-function isoDate(date) {
-  const pad = value => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 router.get('/', async (req, res, next) => {
@@ -73,9 +71,9 @@ router.get('/', async (req, res, next) => {
     return res.status(400).json({ error: 'checkIn and checkOut are required together (YYYY-MM-DD).' });
   }
 
-  const inDate = new Date(checkIn + 'T00:00:00');
-  const outDate = new Date(checkOut + 'T00:00:00');
-  if (isNaN(inDate.getTime()) || isNaN(outDate.getTime())) {
+  const inDate = parseDate(checkIn);
+  const outDate = parseDate(checkOut);
+  if (!inDate || !outDate) {
     return res.status(400).json({ error: 'Invalid check-in or check-out date.' });
   }
   if (outDate <= inDate) {
@@ -89,9 +87,40 @@ router.get('/', async (req, res, next) => {
   const guests = Number(req.query.guests);
   const partySize = Number.isInteger(guests) && guests > 0 ? guests : null;
   const capacityFilter = partySize ? ' AND r.capacity >= ?' : '';
-  const params = partySize ? [partySize, outStr, inStr] : [outStr, inStr];
 
   try {
+    // One rules query and one settings read price every room in the list; doing
+    // it per room would be N+1 round trips on a list the guest waits for.
+    const [rules, charges] = await Promise.all([
+      loadRateRules(pool, null, inDate, outDate),
+      loadCharges(pool)
+    ]);
+    const withPricing = (roomList) => roomList.map((room) => {
+      const priced = priceStay(room, inDate, outDate, rules, charges);
+      return {
+        ...room,
+        pricing: {
+          nights: priced.nights,
+          nightlyTotal: priced.nightlyTotal,
+          serviceCharge: priced.serviceCharge,
+          tax: priced.tax,
+          total: priced.total,
+          // Average per night after seasonal rules, for the "x / night" label.
+          effectiveNightly: Math.round((priced.nightlyTotal / priced.nights) * 100) / 100,
+          perNight: priced.perNight
+        },
+        // The booking dialog prices from `rate_per_night`; keep it consistent with
+        // any seasonal rule by exposing the effective nightly rate as well.
+        rate_per_night: priced.nights > 0
+          ? Math.round((priced.nightlyTotal / priced.nights) * 100) / 100
+          : Number(room.rate_per_night)
+      };
+    });
+
+    const params = partySize
+      ? [partySize, outStr, inStr, outStr, inStr]
+      : [outStr, inStr, outStr, inStr];
+
     try {
       const rooms = await query(
         `SELECT ${SITE_FIELDS}
@@ -99,7 +128,13 @@ router.get('/', async (req, res, next) => {
           WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}${SITE_ORDER}`,
         params
       );
-      return res.json({ rooms, checkIn: inStr, checkOut: outStr, guests: partySize });
+      return res.json({
+        rooms: withPricing(rooms),
+        checkIn: inStr,
+        checkOut: outStr,
+        guests: partySize,
+        charges
+      });
     } catch (err) {
       if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
       const rooms = await query(
@@ -109,7 +144,13 @@ router.get('/', async (req, res, next) => {
           ORDER BY r.name`,
         params
       );
-      return res.json({ rooms, checkIn: inStr, checkOut: outStr, guests: partySize });
+      return res.json({
+        rooms: withPricing(rooms),
+        checkIn: inStr,
+        checkOut: outStr,
+        guests: partySize,
+        charges
+      });
     }
   } catch (err) {
     next(err);

@@ -24,6 +24,7 @@ import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.net.URI;
@@ -94,9 +95,9 @@ public final class WebsitePanel extends JPanel implements Refreshable {
     // --- Page content -----------------------------------------------------------
 
     private JPanel buildContentTab() {
-        JPanel form = new JPanel(new GridBagLayout());
+        JPanel form = new FillPanel(new GridBagLayout());
         form.setBackground(Theme.SURFACE);
-        form.setBorder(BorderFactory.createEmptyBorder(16, 18, 8, 18));
+        form.setBorder(BorderFactory.createEmptyBorder(18, 22, 12, 22));
 
         GridBagConstraints c = new GridBagConstraints();
         c.anchor = GridBagConstraints.NORTHWEST;
@@ -122,6 +123,8 @@ public final class WebsitePanel extends JPanel implements Refreshable {
         hint.setForeground(Theme.MUTED);
         c.gridy = 11;
         c.gridx = 1;
+        c.weightx = 0;
+        c.fill = GridBagConstraints.NONE;
         form.add(hint, c);
 
         JScrollPane scroll = new JScrollPane(form);
@@ -136,7 +139,9 @@ public final class WebsitePanel extends JPanel implements Refreshable {
         save.addActionListener(e -> saveContent(save));
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        buttons.setOpaque(false);
+        buttons.setOpaque(true);
+        buttons.setBackground(Theme.CANVAS);
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
         buttons.add(reload);
         buttons.add(save);
 
@@ -163,14 +168,50 @@ public final class WebsitePanel extends JPanel implements Refreshable {
 
         c.gridy = row;
         c.gridx = 0;
+        c.weightx = 0;
+        c.fill = GridBagConstraints.NONE;
         JLabel caption = new JLabel(label);
         caption.setFont(Theme.font(Font.PLAIN, 12));
         caption.setForeground(Theme.MUTED);
         form.add(caption, c);
         c.gridx = 1;
+        c.weightx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
         c.insets = new Insets(0, 0, 12, 0);
         form.add(wrapper != null ? wrapper : field, c);
         c.insets = new Insets(0, 0, 12, 12);
+    }
+
+    /** Lets the form fill the scroller, so fields use the space instead of a narrow column. */
+    private static final class FillPanel extends JPanel implements javax.swing.Scrollable {
+        FillPanel(java.awt.LayoutManager layout) {
+            super(layout);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 18;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 140;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
     }
 
     private static JTextField textField() {

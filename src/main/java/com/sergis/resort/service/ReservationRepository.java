@@ -74,4 +74,10 @@ public interface ReservationRepository {
     Map<String, BigDecimal> revenueByRoomType(LocalDate from, LocalDate to);
 
     Map<ReservationStatus, Integer> countsByStatus(LocalDate from, LocalDate to);
+
+    /** Room revenue, service charge, tax and revenue split by booking source. */
+    ReportTotals totals(LocalDate from, LocalDate to);
+
+    /** Payments and refunds in the period, grouped by method, for cash reconciliation. */
+    List<PaymentMethodTotal> paymentsByMethod(LocalDate from, LocalDate to);
 }

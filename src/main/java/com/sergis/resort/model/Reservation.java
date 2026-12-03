@@ -8,9 +8,9 @@ import java.time.temporal.ChronoUnit;
 /**
  * A stay for one guest in one room.
  *
- * <p>{@code subtotal} is the room rate at booking time multiplied by the nights, so later
+ * <p>{@code subtotal} is the nightly rates at booking time summed over the nights, so later
  * rate changes never alter an existing booking. {@code total} is that subtotal after the
- * manual discount percentage.
+ * manual discount, plus any service charge and tax.
  */
 public record Reservation(
         int id,
@@ -21,6 +21,8 @@ public record Reservation(
         int numGuests,
         BigDecimal subtotal,
         BigDecimal discountPercent,
+        BigDecimal serviceCharge,
+        BigDecimal taxAmount,
         BigDecimal total,
         ReservationStatus status,
         String notes,
@@ -33,5 +35,10 @@ public record Reservation(
 
     public DateRange dateRange() {
         return new DateRange(checkIn, checkOut);
+    }
+
+    /** The room total after the discount, before service charge and tax. */
+    public BigDecimal discountedRoomTotal() {
+        return total.subtract(serviceCharge).subtract(taxAmount);
     }
 }

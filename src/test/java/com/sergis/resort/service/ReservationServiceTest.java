@@ -31,6 +31,8 @@ class ReservationServiceTest {
     private InMemoryReservationRepository reservations;
     private InMemoryPaymentRepository payments;
     private InMemorySettingsRepository settings;
+    private InMemoryRoomBlockRepository blocks;
+    private InMemoryRateRuleRepository rateRules;
     private InMemoryAuditRepository auditRepository;
     private MutableClock clock;
     private ReservationService service;
@@ -48,11 +50,14 @@ class ReservationServiceTest {
         reservations = new InMemoryReservationRepository();
         payments = new InMemoryPaymentRepository();
         settings = new InMemorySettingsRepository();
+        blocks = new InMemoryRoomBlockRepository();
+        rateRules = new InMemoryRateRuleRepository();
         auditRepository = new InMemoryAuditRepository();
         clock = new MutableClock(Instant.parse("2026-11-30T08:00:00Z"));
 
         service = new ReservationService(rooms, guests, reservations, payments, settings,
-                new AuditService(auditRepository), new ImmediateTransactionRunner(), clock);
+                blocks, rateRules, new AuditService(auditRepository),
+                new ImmediateTransactionRunner(), clock);
 
         room101 = rooms.seed("Room 101", "Standard Room", 2, "2500.00");
         villa = rooms.seed("Villa Sergi", "Villa", 8, "12000.00");
@@ -389,6 +394,67 @@ class ReservationServiceTest {
         User deactivated = new User(9, "old", "Old", Role.FRONT_DESK, false,
                 LocalDateTime.now(), null);
         assertThrows(AccessDeniedException.class, () -> service.today(deactivated));
+    }
+
+    @Test
+    void aMaintenanceBlockPreventsBookingThoseDates() throws Exception {
+        blocks.seed(room101.id(), room101.name(), TODAY.plusDays(2), TODAY.plusDays(4),
+                "Repainting");
+
+        BookingException error = assertThrows(BookingException.class,
+                () -> create(room101, TODAY.plusDays(1), TODAY.plusDays(3), 2, null));
+        assertTrue(error.getMessage().contains("out of service"));
+        assertEquals(0, reservations.countsByStatus(TODAY, TODAY.plusDays(30))
+                .get(ReservationStatus.CONFIRMED));
+    }
+
+    @Test
+    void aBlockedRoomIsNotOfferedForThoseDates() throws Exception {
+        blocks.seed(room101.id(), room101.name(), TODAY.plusDays(1), TODAY.plusDays(5),
+                "Air conditioning repair");
+
+        List<Room> available = service.availableRooms(frontDesk, TODAY.plusDays(2),
+                TODAY.plusDays(3), null);
+
+        assertTrue(available.stream().noneMatch(room -> room.id() == room101.id()));
+        assertTrue(available.stream().anyMatch(room -> room.id() == villa.id()));
+    }
+
+    @Test
+    void aSeasonalRulePricesOnlyTheNightsItCovers() throws Exception {
+        rateRules.seed("Holy Week", null, null, TODAY.plusDays(2), TODAY.plusDays(3), "20");
+
+        Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
+
+        // 2500 + 3000 + 2500
+        assertEquals(new BigDecimal("8000.00"), created.subtotal());
+    }
+
+    @Test
+    void serviceChargeAndTaxAreAppliedAfterTheDiscount() throws Exception {
+        settings.setServiceChargePercent("10");
+        settings.setTaxPercent("12");
+
+        Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(3), 2,
+                new BigDecimal("10"));
+
+        // 5000 room - 10% = 4500; service 10% = 450; tax 12% of 4950 = 594; total 5544.
+        assertEquals(new BigDecimal("4500.00"), created.discountedRoomTotal());
+        assertEquals(new BigDecimal("450.00"), created.serviceCharge());
+        assertEquals(new BigDecimal("594.00"), created.taxAmount());
+        assertEquals(new BigDecimal("5544.00"), created.total());
+    }
+
+    @Test
+    void theQuoteShowsTheSameChargesAsTheSavedBooking() throws Exception {
+        settings.setTaxPercent("12");
+
+        ReservationQuote quote = service.quote(frontDesk, room101.id(), TODAY.plusDays(1),
+                TODAY.plusDays(3), BigDecimal.ZERO);
+
+        assertEquals(new BigDecimal("5000.00"), quote.subtotal());
+        assertEquals(new BigDecimal("600.00"), quote.taxAmount());
+        assertEquals(new BigDecimal("5600.00"), quote.total());
     }
 
     @Test

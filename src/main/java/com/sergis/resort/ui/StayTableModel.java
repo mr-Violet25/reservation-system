@@ -11,7 +11,8 @@ import java.util.List;
 public final class StayTableModel extends AbstractTableModel {
 
     private static final String[] COLUMNS = {
-            "Guest", "Room", "Check-in", "Check-out", "Guests", "Total", "Status"
+            "Guest", "Room", "Check-in", "Check-out", "Guests",
+            "Total", "Paid", "Balance", "Status"
     };
 
     private List<ReservationListItem> rows = new ArrayList<>();
@@ -44,7 +45,7 @@ public final class StayTableModel extends AbstractTableModel {
     public Class<?> getColumnClass(int columnIndex) {
         return switch (columnIndex) {
             case 4 -> Integer.class;
-            case 5 -> BigDecimal.class;
+            case 5, 6, 7 -> BigDecimal.class;
             default -> String.class;
         };
     }
@@ -59,7 +60,9 @@ public final class StayTableModel extends AbstractTableModel {
             case 3 -> Ui.date(row.checkOut());
             case 4 -> row.numGuests();
             case 5 -> row.total();
-            case 6 -> row.status().name();
+            case 6 -> row.paid();
+            case 7 -> row.balance();
+            case 8 -> row.status().name();
             default -> "";
         };
     }

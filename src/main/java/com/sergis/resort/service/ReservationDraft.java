@@ -16,6 +16,8 @@ public record ReservationDraft(
         int numGuests,
         BigDecimal subtotal,
         BigDecimal discountPercent,
+        BigDecimal serviceCharge,
+        BigDecimal taxAmount,
         BigDecimal total,
         String notes,
         int createdBy) {

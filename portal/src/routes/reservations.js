@@ -4,11 +4,23 @@ const express = require('express');
 const router = express.Router();
 const pool = require('../db');
 const { KeyedRateLimiter } = require('../lib/rateLimiter');
+const { normalizeReference, insertWithReference } = require('../lib/references');
+const { isoDate, toDateOnly, parseDate, quoteStay } = require('../lib/pricing');
+const {
+  POLICY_VERSION,
+  enqueueEmail,
+  confirmationEmail,
+  cancellationEmail,
+  prettyDate
+} = require('../lib/notifications');
 
 const MAX_NAME = 100;
 const MAX_PHONE = 30;
 const MAX_EMAIL = 100;
 const MAX_NOTES = 500;
+const MAX_DEPOSIT_REFERENCE = 60;
+
+const DEPOSIT_METHODS = ['GCASH', 'MAYA', 'BANK_TRANSFER', 'CARD', 'OTHER'];
 
 /**
  * One IP can create a handful of online bookings an hour. A public form that
@@ -19,36 +31,11 @@ const bookingsPerIp = new KeyedRateLimiter(
   60 * 60 * 1000
 );
 
-/**
- * Parses YYYY-MM-DD as a local calendar date, rejecting impossible days.
- * `new Date('2026-12-24')` parses as UTC midnight, which shifts the date for
- * clients west of Greenwich; building the date locally keeps it as typed.
- */
-function parseDate(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
-  if (!match) {
-    return null;
-  }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return null;
-  }
-  return date;
-}
-
-/** Formats a local Date as YYYY-MM-DD (never via toISOString, which uses UTC). */
-function isoDate(date) {
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** Days since the epoch at local midnight, immune to daylight-saving offsets. */
-function dayNumber(date) {
-  return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
-}
+/** Lookup and cancellation both check a short code, so limit wrong guesses. */
+const lookupsPerIp = new KeyedRateLimiter(
+  Number(process.env.LOOKUP_RATE_LIMIT) || 40,
+  60 * 60 * 1000
+);
 
 function today() {
   const now = new Date();
@@ -60,14 +47,40 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function maskEmail(email) {
+  if (!email) {
+    return null;
+  }
+  const [name, domain] = String(email).split('@');
+  if (!domain) {
+    return '***';
+  }
+  const visible = name.slice(0, 1);
+  return `${visible}${'*'.repeat(Math.max(2, name.length - 1))}@${domain}`;
+}
+
+function truthy(value) {
+  return value === true || value === 'true' || value === 1 || value === '1' || value === 'on';
+}
+
+/** SQL fragment: the room is not blocked for maintenance on any of these dates. */
+const NOT_BLOCKED = `NOT EXISTS (
+  SELECT 1 FROM room_blocks b
+   WHERE b.room_id = rooms.id
+     AND b.start_date < ?
+     AND b.end_date > ?
+)`;
+
 /**
  * POST /api/reservations
- * Body: { guestName, guestPhone?, guestEmail?, roomId, checkIn, checkOut,
- *         numGuests, notes? }
+ * Body: { guestName, guestPhone, guestEmail, roomId, checkIn, checkOut,
+ *         numGuests, notes?, consent, depositAmount?, depositMethod?,
+ *         depositReference? }
  *
- * Creates a guest (or reuses an existing one by email/phone) and books a room
- * with booking_source = 'ONLINE'. No discount is applied to online bookings.
- * Returns the created reservation.
+ * Creates a guest (or reuses one by email/phone) and books a room with
+ * booking_source = 'ONLINE'. Prices the stay with the same rate rules and
+ * charges the desktop app uses. Returns the created reservation, including the
+ * guest-facing booking reference.
  */
 router.post('/', async (req, res, next) => {
   if (!bookingsPerIp.allow(req.ip)) {
@@ -78,7 +91,8 @@ router.post('/', async (req, res, next) => {
 
   const {
     guestName, guestPhone, guestEmail,
-    roomId, checkIn, checkOut, numGuests, notes
+    roomId, checkIn, checkOut, numGuests, notes,
+    consent, depositAmount, depositMethod, depositReference
   } = req.body || {};
 
   const name = text(guestName);
@@ -88,6 +102,11 @@ router.post('/', async (req, res, next) => {
 
   if (!name || !roomId || !checkIn || !checkOut || !numGuests) {
     return res.status(400).json({ error: 'guestName, roomId, checkIn, checkOut and numGuests are required.' });
+  }
+  if (!truthy(consent)) {
+    return res.status(400).json({
+      error: 'Please agree to the privacy notice so we can store your booking details.'
+    });
   }
   if (name.length > MAX_NAME || (phone && phone.length > MAX_PHONE)
       || (email && email.length > MAX_EMAIL) || (note && note.length > MAX_NOTES)) {
@@ -114,6 +133,24 @@ router.post('/', async (req, res, next) => {
     return res.status(400).json({ error: 'numGuests must be a positive integer.' });
   }
 
+  // Optional deposit claim — recorded, never posted to the ledger here.
+  const claimAmount = Number(depositAmount);
+  const claimMethod = text(depositMethod).toUpperCase();
+  const claimReference = text(depositReference);
+  let claim = null;
+  if (depositAmount !== undefined && depositAmount !== null && depositAmount !== '') {
+    if (!Number.isFinite(claimAmount) || claimAmount <= 0) {
+      return res.status(400).json({ error: 'The deposit amount must be greater than zero.' });
+    }
+    if (!DEPOSIT_METHODS.includes(claimMethod)) {
+      return res.status(400).json({ error: 'Choose how you paid the deposit.' });
+    }
+    if (!claimReference || claimReference.length > MAX_DEPOSIT_REFERENCE) {
+      return res.status(400).json({ error: 'Enter the deposit reference number.' });
+    }
+    claim = { amount: Math.round(claimAmount * 100) / 100, method: claimMethod, reference: claimReference };
+  }
+
   const checkInStr = isoDate(inDate);
   const checkOutStr = isoDate(outDate);
 
@@ -126,7 +163,8 @@ router.post('/', async (req, res, next) => {
     // same room — from two portal tabs, or the portal and the front desk — then
     // queue on this row, so only one can pass the overlap check below.
     const [rooms] = await connection.query(
-      'SELECT id, name, capacity, rate_per_night FROM rooms WHERE id = ? AND active = TRUE FOR UPDATE',
+      `SELECT id, name, capacity, rate_per_night, type
+         FROM rooms WHERE id = ? AND active = TRUE FOR UPDATE`,
       [roomId]
     );
     if (rooms.length === 0) {
@@ -138,6 +176,17 @@ router.post('/', async (req, res, next) => {
       await connection.rollback();
       return res.status(409).json({
         error: `${room.name} sleeps at most ${room.capacity} guests.`
+      });
+    }
+
+    const [blocked] = await connection.query(
+      `SELECT 1 FROM room_blocks WHERE room_id = ? AND start_date < ? AND end_date > ? LIMIT 1`,
+      [roomId, checkOutStr, checkInStr]
+    );
+    if (blocked.length > 0) {
+      await connection.rollback();
+      return res.status(409).json({
+        error: `${room.name} is not available for some of those dates.`
       });
     }
 
@@ -179,36 +228,50 @@ router.post('/', async (req, res, next) => {
     }
     if (!guestId) {
       const [result] = await connection.query(
-        `INSERT INTO guests (full_name, phone, email, notes)
-         VALUES (?, ?, ?, ?)`,
-        [name, phone, email, note]
+        `INSERT INTO guests (full_name, phone, email, notes, consent_at, consent_version)
+         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+        [name, phone, email, note, POLICY_VERSION]
       );
       guestId = result.insertId;
     } else {
-      // Refresh contact details if we have them and they were missing before
+      // Refresh contact details and record the consent given with this booking.
       await connection.query(
         `UPDATE guests SET full_name = COALESCE(NULLIF(TRIM(?), ''), full_name),
                             phone = COALESCE(?, phone),
-                            email = COALESCE(?, email)
+                            email = COALESCE(?, email),
+                            consent_at = CURRENT_TIMESTAMP,
+                            consent_version = ?
          WHERE id = ?`,
-        [name, phone, email, guestId]
+        [name, phone, email, POLICY_VERSION, guestId]
       );
     }
 
-    // Price: flat nightly rate × nights, no discount for online bookings
-    const nights = dayNumber(outDate) - dayNumber(inDate);
-    const rate = Number(room.rate_per_night);
-    const subtotal = Math.round(rate * nights * 100) / 100;
-    const total = subtotal;
+    // Price with the shared rules: seasonal adjustments, service charge, tax.
+    const quote = await quoteStay(connection, room, inDate, outDate);
 
-    const [result] = await connection.query(
-      `INSERT INTO reservations
-         (guest_id, room_id, check_in, check_out, num_guests, subtotal,
-          discount_percent, total, status, notes, booking_source, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'CONFIRMED', ?, 'ONLINE', NULL)`,
-      [guestId, roomId, checkInStr, checkOutStr, guestsCount, subtotal, total, note]
+    const { reference, result } = await insertWithReference(connection, (bookingReference) =>
+      connection.query(
+        `INSERT INTO reservations
+           (guest_id, room_id, check_in, check_out, num_guests, subtotal,
+            discount_percent, total, status, notes, booking_source, created_by,
+            booking_reference, service_charge, tax_amount)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'CONFIRMED', ?, 'ONLINE', NULL, ?, ?, ?)`,
+        [
+          guestId, roomId, checkInStr, checkOutStr, guestsCount,
+          quote.nightlyTotal, quote.total, note, bookingReference,
+          quote.serviceCharge, quote.tax
+        ]
+      )
     );
     const reservationId = result.insertId;
+
+    if (claim) {
+      await connection.query(
+        `INSERT INTO deposit_claims (reservation_id, amount, method, reference)
+         VALUES (?, ?, ?, ?)`,
+        [reservationId, claim.amount, claim.method, claim.reference]
+      );
+    }
 
     // The desktop app records every change in audit_log in the same transaction; an
     // online booking must appear there too. There is no signed-in user, so the row is
@@ -216,13 +279,31 @@ router.post('/', async (req, res, next) => {
     await connection.query(
       `INSERT INTO audit_log (user_id, username, action, entity, entity_id, details)
        VALUES (NULL, 'ONLINE', 'RESERVATION_CREATED', 'RESERVATION', ?, ?)`,
-      [reservationId, `${room.name}, ${checkInStr} to ${checkOutStr}, online booking`]
+      [reservationId, `${room.name}, ${checkInStr} to ${checkOutStr}, online booking ${reference}`]
     );
+
+    // Queue the confirmation inside the same transaction, so the guest never
+    // ends up with a booking and no message because the server stopped.
+    const notice = confirmationEmail({
+      reference,
+      guestName: name,
+      roomName: room.name,
+      checkIn: checkInStr,
+      checkOut: checkOutStr,
+      numGuests: guestsCount,
+      nightlyTotal: quote.nightlyTotal,
+      serviceCharge: quote.serviceCharge,
+      tax: quote.tax,
+      total: quote.total
+    });
+    await enqueueEmail(connection, email, notice.subject, notice.body,
+      'RESERVATION', reservationId);
 
     const [created] = await connection.query(
       `SELECT r.id, r.guest_id, r.room_id, r.check_in, r.check_out, r.num_guests,
               r.subtotal, r.discount_percent, r.total, r.status, r.notes,
-              r.booking_source, r.created_at, g.full_name AS guest_name
+              r.booking_source, r.created_at, r.booking_reference,
+              r.service_charge, r.tax_amount, g.full_name AS guest_name
        FROM reservations r
        JOIN guests g ON g.id = r.guest_id
        WHERE r.id = ?`,
@@ -230,7 +311,14 @@ router.post('/', async (req, res, next) => {
     );
 
     await connection.commit();
-    res.status(201).json({ reservation: created[0] });
+    res.status(201).json({
+      reservation: created[0],
+      pricing: quote,
+      cancelPolicy: {
+        hours: Number(await cancelWindowHours()),
+        note: 'Free cancellation online until the cutoff shown on the booking page.'
+      }
+    });
   } catch (err) {
     if (connection) {
       await connection.rollback().catch(() => { /* ignore rollback errors */ });
@@ -243,4 +331,213 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+async function cancelWindowHours() {
+  const [rows] = await pool.query(
+    "SELECT setting_value FROM settings WHERE setting_key = 'online_cancel_hours'"
+  );
+  const hours = Number(rows[0] && rows[0].setting_value);
+  return Number.isFinite(hours) && hours >= 0 ? hours : 24;
+}
+
+/**
+ * Loads one booking by reference and proves the caller knows the guest.
+ * Returns null when the reference does not exist; the caller answers the same
+ * way for "wrong code" and "wrong contact" so codes cannot be enumerated.
+ */
+async function findBooking(reference, contact) {
+  const normalized = normalizeReference(reference);
+  if (!normalized || !contact) {
+    return null;
+  }
+  const contactValue = String(contact).trim();
+  const [rows] = await pool.query(
+    `SELECT r.id, r.booking_reference, r.check_in, r.check_out, r.num_guests,
+            r.subtotal, r.discount_percent, r.total, r.status, r.notes,
+            r.service_charge, r.tax_amount, r.created_at, r.room_id,
+            rm.name AS room_name, rm.type AS room_type,
+            g.id AS guest_id, g.full_name AS guest_name, g.email AS guest_email,
+            g.phone AS guest_phone,
+            COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.reservation_id = r.id), 0) AS paid
+       FROM reservations r
+       JOIN rooms rm ON rm.id = r.room_id
+       JOIN guests g ON g.id = r.guest_id
+      WHERE r.booking_reference = ?
+        AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))
+      LIMIT 1`,
+    [normalized, contactValue, contactValue]
+  );
+  return rows[0] || null;
+}
+
+function bookingView(row, cancelHours, now = new Date()) {
+  const checkInDate = new Date(toDateOnly(row.check_in) + 'T00:00:00');
+  const cutoff = new Date(checkInDate.getTime() - cancelHours * 3_600_000);
+  const cancellable = row.status === 'CONFIRMED' && now <= cutoff;
+  const paid = Number(row.paid);
+  const total = Number(row.total);
+  return {
+    reference: row.booking_reference,
+    guestName: row.guest_name,
+    guestEmail: maskEmail(row.guest_email),
+    guestPhone: row.guest_phone,
+    roomName: row.room_name,
+    roomType: row.room_type,
+    checkIn: toDateOnly(row.check_in),
+    checkOut: toDateOnly(row.check_out),
+    numGuests: row.num_guests,
+    status: row.status,
+    notes: row.notes,
+    pricing: {
+      nightlyTotal: Number(row.subtotal),
+      discountPercent: Number(row.discount_percent),
+      serviceCharge: Number(row.service_charge),
+      tax: Number(row.tax_amount),
+      total,
+      paid,
+      balance: Math.round((total - paid) * 100) / 100
+    },
+    canCancel: cancellable,
+    cancelReason: cancellable
+      ? null
+      : row.status !== 'CONFIRMED'
+        ? 'Only a confirmed reservation can be cancelled online.'
+        : `The online cancellation cutoff has passed. Please call the front desk.`,
+    cancelCutoff: cancellable ? cutoff.toISOString() : null
+  };
+}
+
+/**
+ * GET /api/reservations/lookup?reference=SBR-XXXXXXXX&contact=email-or-phone
+ * The contact must match the booking, so a guessed reference reveals nothing.
+ */
+router.get('/lookup', async (req, res, next) => {
+  if (!lookupsPerIp.allow(req.ip)) {
+    return res.status(429).json({ error: 'Too many lookups. Please try again later.' });
+  }
+  const { reference, contact } = req.query;
+  if (!reference || !contact) {
+    return res.status(400).json({ error: 'Enter your booking reference and the email or phone number you booked with.' });
+  }
+  try {
+    const row = await findBooking(reference, contact);
+    if (!row) {
+      return res.status(404).json({
+        error: 'We could not find a booking with that reference and contact detail.'
+      });
+    }
+    const hours = await cancelWindowHours();
+    return res.json({ booking: bookingView(row, hours) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/reservations/:reference/cancel
+ * Body: { contact }
+ * Guests may cancel a CONFIRMED booking up to `online_cancel_hours` before
+ * check-in. The change and its guest notice are written in one transaction.
+ */
+router.post('/:reference/cancel', async (req, res, next) => {
+  if (!lookupsPerIp.allow(req.ip)) {
+    return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+  }
+  const { reference } = req.params;
+  const contact = text(req.body && req.body.contact);
+  if (!contact) {
+    return res.status(400).json({ error: 'Enter the email or phone number you booked with.' });
+  }
+
+  let connection;
+  try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [rows] = await connection.query(
+      `SELECT r.id, r.status, r.check_in, r.check_out, r.total,
+              r.booking_reference, rm.name AS room_name,
+              g.full_name AS guest_name, g.email AS guest_email
+         FROM reservations r
+         JOIN rooms rm ON rm.id = r.room_id
+         JOIN guests g ON g.id = r.guest_id
+        WHERE r.booking_reference = ?
+          AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))
+        LIMIT 1
+        FOR UPDATE`,
+      [normalizeReference(reference), contact, contact]
+    );
+    if (rows.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({
+        error: 'We could not find a booking with that reference and contact detail.'
+      });
+    }
+
+    const booking = rows[0];
+    const hours = await cancelWindowHours();
+    const checkInDate = new Date(toDateOnly(booking.check_in) + 'T00:00:00');
+    const cutoff = new Date(checkInDate.getTime() - hours * 3_600_000);
+
+    if (booking.status !== 'CONFIRMED') {
+      await connection.rollback();
+      return res.status(409).json({
+        error: booking.status === 'CHECKED_IN'
+          ? 'This stay is already in progress. Please speak to the front desk.'
+          : `This booking is already ${String(booking.status).toLowerCase()}.`
+      });
+    }
+    if (new Date() > cutoff) {
+      await connection.rollback();
+      return res.status(409).json({
+        error: 'The online cancellation cutoff has passed. Please call the front desk so we can help.'
+      });
+    }
+
+    const [update] = await connection.query(
+      "UPDATE reservations SET status = 'CANCELLED' WHERE id = ? AND status = 'CONFIRMED'",
+      [booking.id]
+    );
+    if (update.affectedRows === 0) {
+      await connection.rollback();
+      return res.status(409).json({ error: 'This booking was just changed. Refresh and try again.' });
+    }
+
+    await connection.query(
+      `INSERT INTO audit_log (user_id, username, action, entity, entity_id, details)
+       VALUES (NULL, 'ONLINE', 'RESERVATION_CANCELLED', 'RESERVATION', ?, ?)`,
+      [booking.id, `Cancelled online by guest, booking ${booking.booking_reference}`]
+    );
+
+    const notice = cancellationEmail(
+      {
+        reference: booking.booking_reference,
+        guestName: booking.guest_name,
+        roomName: booking.room_name,
+        checkIn: toDateOnly(booking.check_in),
+        checkOut: toDateOnly(booking.check_out)
+      },
+      'you'
+    );
+    await enqueueEmail(connection, booking.guest_email, notice.subject, notice.body,
+      'RESERVATION', booking.id);
+
+    await connection.commit();
+
+    const view = await findBooking(booking.booking_reference, contact);
+    return res.json({ booking: bookingView(view, hours) });
+  } catch (err) {
+    if (connection) {
+      await connection.rollback().catch(() => { /* ignore rollback errors */ });
+    }
+    return next(err);
+  } finally {
+    if (connection) {
+      connection.release();
+    }
+  }
+});
+
 module.exports = router;
+module.exports.findBooking = findBooking;
+module.exports.bookingView = bookingView;
+module.exports.cancelWindowHours = cancelWindowHours;

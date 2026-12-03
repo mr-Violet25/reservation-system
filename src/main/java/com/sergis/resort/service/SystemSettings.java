@@ -1,0 +1,16 @@
+package com.sergis.resort.service;
+
+import java.math.BigDecimal;
+
+/**
+ * The values an Admin can change from the Settings screen. Prices already quoted keep the
+ * amounts they were sold at; this only affects new quotes, new payments and new bookings.
+ */
+public record SystemSettings(
+        BigDecimal taxPercent,
+        BigDecimal serviceChargePercent,
+        int onlineCancelHours,
+        int desktopIdleMinutes,
+        int frontDeskMaxDiscountPercent,
+        String icalToken) {
+}

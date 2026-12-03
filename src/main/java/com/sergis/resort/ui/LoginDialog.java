@@ -4,95 +4,50 @@ import com.sergis.resort.model.User;
 import com.sergis.resort.service.AuthService;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
 
-/** Sign-in window. Closes with a null result when the user cancels. */
+/** Sign-in window: an ink brand panel beside a quiet paper form. Closes with null on cancel. */
 public final class LoginDialog extends JDialog {
 
     private final AuthService auth;
     private final JTextField usernameField = new JTextField(18);
     private final JPasswordField passwordField = new JPasswordField(18);
     private final JButton signInButton = new JButton("Sign in");
+    private final JCheckBox showPassword = new JCheckBox("Show password");
     private User result;
 
-    private LoginDialog(Window owner, AuthService auth) {
+    LoginDialog(Window owner, AuthService auth) {
         super(owner, "Sign in", ModalityType.APPLICATION_MODAL);
         this.auth = auth;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setIconImage(Brand.appIcon());
 
         getContentPane().setBackground(Theme.SURFACE);
-        JPanel form = new JPanel(new GridBagLayout());
-        form.setOpaque(false);
-        form.setBorder(BorderFactory.createEmptyBorder(20, 24, 12, 24));
-        GridBagConstraints constraints = new GridBagConstraints();
-        constraints.gridx = 0;
-        constraints.gridy = 0;
-        constraints.gridwidth = 2;
-        constraints.anchor = GridBagConstraints.WEST;
-        constraints.insets = new Insets(0, 0, 14, 0);
-
-        JPanel brand = new JPanel();
-        brand.setLayout(new javax.swing.BoxLayout(brand, javax.swing.BoxLayout.Y_AXIS));
-        brand.setOpaque(false);
-        JLabel logo = new JLabel(Brand.logo(150));
-        logo.setAlignmentX(Component.CENTER_ALIGNMENT);
-        JLabel tagline = new JLabel("Reservation system");
-        tagline.setFont(Theme.font(Font.PLAIN, 12));
-        tagline.setForeground(Theme.MUTED);
-        tagline.setAlignmentX(Component.CENTER_ALIGNMENT);
-        brand.add(logo);
-        brand.add(javax.swing.Box.createVerticalStrut(6));
-        brand.add(tagline);
-        brand.add(javax.swing.Box.createVerticalStrut(12));
-        constraints.fill = GridBagConstraints.HORIZONTAL;
-        form.add(brand, constraints);
-        constraints.fill = GridBagConstraints.NONE;
-
-        addRow(form, constraints, 1, "Username", usernameField);
-
-        JButton showPassword = new JButton("Show");
-        showPassword.setFocusable(false);
-        showPassword.addActionListener(e -> {
-            if (passwordField.getEchoChar() == (char) 0) {
-                passwordField.setEchoChar('•');
-                showPassword.setText("Show");
-            } else {
-                passwordField.setEchoChar((char) 0);
-                showPassword.setText("Hide");
-            }
-        });
-        JPanel passwordRow = new JPanel(new BorderLayout(6, 0));
-        passwordRow.add(passwordField, BorderLayout.CENTER);
-        passwordRow.add(showPassword, BorderLayout.EAST);
-        addRow(form, constraints, 2, "Password", passwordRow);
-
-        JPanel buttons = new JPanel();
-        buttons.setOpaque(false);
-        JButton cancelButton = new JButton("Cancel");
-        cancelButton.addActionListener(e -> dispose());
-        signInButton.addActionListener(e -> signIn());
-        buttons.add(cancelButton);
-        buttons.add(signInButton);
-
         setLayout(new BorderLayout());
-        add(form, BorderLayout.CENTER);
-        add(buttons, BorderLayout.SOUTH);
+        add(new BrandPanel(), BorderLayout.WEST);
+        add(buildForm(), BorderLayout.CENTER);
+
         getRootPane().setDefaultButton(signInButton);
         getRootPane().registerKeyboardAction(e -> dispose(),
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
@@ -111,6 +66,97 @@ public final class LoginDialog extends JDialog {
         return dialog.result;
     }
 
+    private JPanel buildForm() {
+        JPanel form = new JPanel();
+        form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
+        form.setBackground(Theme.SURFACE);
+        form.setBorder(BorderFactory.createEmptyBorder(46, 44, 34, 44));
+
+        JLabel overline = new JLabel("FRONT DESK CONSOLE");
+        overline.setFont(Theme.font(Font.BOLD, 9));
+        overline.setForeground(Theme.ACCENT);
+        overline.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel title = new JLabel("Sign in");
+        title.setFont(Theme.display(Font.PLAIN, 32));
+        title.setForeground(Theme.TEXT);
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel caption = new JLabel("Use your staff account to open the console.");
+        caption.setFont(Theme.font(Font.PLAIN, 12));
+        caption.setForeground(Theme.MUTED);
+        caption.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        usernameField.setFont(Theme.font(Font.PLAIN, 13));
+        passwordField.setFont(Theme.font(Font.PLAIN, 13));
+        passwordField.setEchoChar('•');
+
+        JPanel fields = new JPanel();
+        fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
+        fields.setOpaque(false);
+        fields.setAlignmentX(Component.LEFT_ALIGNMENT);
+        addField(fields, "USERNAME", usernameField);
+        addField(fields, "PASSWORD", passwordField);
+
+        showPassword.setFont(Theme.font(Font.PLAIN, 11));
+        showPassword.setForeground(Theme.MUTED);
+        showPassword.setOpaque(false);
+        showPassword.setFocusPainted(false);
+        showPassword.setAlignmentX(Component.LEFT_ALIGNMENT);
+        showPassword.addActionListener(e -> passwordField.setEchoChar(
+                showPassword.isSelected() ? (char) 0 : '•'));
+
+        JButton cancel = new JButton("Cancel");
+        cancel.addActionListener(e -> dispose());
+        cancel.setPreferredSize(new Dimension(104, 38));
+        Ui.primary(signInButton);
+        signInButton.setPreferredSize(new Dimension(140, 38));
+        signInButton.addActionListener(e -> signIn());
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.setOpaque(false);
+        buttons.setAlignmentX(Component.LEFT_ALIGNMENT);
+        buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        buttons.add(cancel);
+        buttons.add(signInButton);
+
+        JLabel hint = new JLabel("No account? Ask a manager to create one.");
+        hint.setFont(Theme.font(Font.PLAIN, 11));
+        hint.setForeground(Theme.FAINT);
+        hint.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        form.add(overline);
+        form.add(Box.createVerticalStrut(10));
+        form.add(title);
+        form.add(Box.createVerticalStrut(8));
+        form.add(caption);
+        form.add(Box.createVerticalStrut(30));
+        form.add(fields);
+        form.add(Box.createVerticalStrut(10));
+        form.add(showPassword);
+        form.add(Box.createVerticalStrut(26));
+        form.add(buttons);
+        form.add(Box.createVerticalStrut(20));
+        form.add(hint);
+        return form;
+    }
+
+    private static void addField(JPanel form, String label, JTextField field) {
+        JLabel caption = new JLabel(label);
+        caption.setFont(Theme.font(Font.BOLD, 9));
+        caption.setForeground(Theme.MUTED);
+        caption.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        field.setAlignmentX(Component.LEFT_ALIGNMENT);
+        field.setPreferredSize(new Dimension(340, 38));
+        field.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
+
+        form.add(caption);
+        form.add(Box.createVerticalStrut(6));
+        form.add(field);
+        form.add(Box.createVerticalStrut(16));
+    }
+
     private void signIn() {
         String username = usernameField.getText().trim();
         String password = new String(passwordField.getPassword());
@@ -124,17 +170,109 @@ public final class LoginDialog extends JDialog {
         });
     }
 
-    private static void addRow(JPanel form, GridBagConstraints constraints, int row,
-                               String label, Component field) {
-        constraints.gridwidth = 1;
-        constraints.gridy = row;
-        constraints.gridx = 0;
-        constraints.insets = new Insets(0, 0, 10, 12);
-        form.add(new JLabel(label), constraints);
+    /** Ink brand panel with a tide-line motif behind the wordmark. */
+    private static final class BrandPanel extends JPanel {
 
-        constraints.gridx = 1;
-        constraints.insets = new Insets(0, 0, 10, 0);
-        field.setPreferredSize(new Dimension(230, field.getPreferredSize().height));
-        form.add(field, constraints);
+        BrandPanel() {
+            setOpaque(false);
+            setLayout(new BorderLayout());
+            setBorder(BorderFactory.createEmptyBorder(38, 34, 32, 34));
+            setPreferredSize(new Dimension(348, 560));
+
+            JPanel row = new JPanel();
+            row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
+            row.setOpaque(false);
+
+            JLabel tile = new JLabel(Brand.mark(30, Theme.SIDEBAR_BG));
+            tile.setOpaque(true);
+            tile.setBackground(Theme.SIDEBAR_TEXT);
+            tile.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            tile.putClientProperty("JComponent.roundRect", true);
+            tile.setAlignmentY(Component.CENTER_ALIGNMENT);
+
+            JPanel names = new JPanel();
+            names.setLayout(new BoxLayout(names, BoxLayout.Y_AXIS));
+            names.setOpaque(false);
+            JLabel name = new JLabel("Sergi's");
+            name.setFont(Theme.display(Font.PLAIN, 26));
+            name.setForeground(Theme.SIDEBAR_TEXT);
+            name.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JLabel sub = new JLabel("BEACH RESORT");
+            sub.setFont(Theme.font(Font.BOLD, 8));
+            sub.setForeground(Theme.SIDEBAR_MUTED);
+            sub.setAlignmentX(Component.LEFT_ALIGNMENT);
+            names.add(name);
+            names.add(Box.createVerticalStrut(1));
+            names.add(sub);
+
+            row.add(tile);
+            row.add(Box.createHorizontalStrut(12));
+            row.add(names);
+            row.add(Box.createHorizontalGlue());
+            add(row, BorderLayout.NORTH);
+
+            JPanel statement = new JPanel();
+            statement.setLayout(new BoxLayout(statement, BoxLayout.Y_AXIS));
+            statement.setOpaque(false);
+            JLabel lineOne = new JLabel("A quieter way to run");
+            lineOne.setFont(Theme.display(Font.PLAIN, 24));
+            lineOne.setForeground(Theme.SIDEBAR_TEXT);
+            lineOne.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JLabel lineTwo = new JLabel("the shoreline.");
+            lineTwo.setFont(Theme.display(Font.ITALIC, 24));
+            lineTwo.setForeground(Theme.ACCENT_SOFT);
+            lineTwo.setAlignmentX(Component.LEFT_ALIGNMENT);
+            statement.add(Box.createVerticalGlue());
+            statement.add(lineOne);
+            statement.add(Box.createVerticalStrut(3));
+            statement.add(lineTwo);
+            statement.add(Box.createVerticalStrut(14));
+            JLabel note = new JLabel("<html>Arrivals, rooms and guest messages<br>in one calm place.</html>");
+            note.setFont(Theme.font(Font.PLAIN, 11));
+            note.setForeground(Theme.SIDEBAR_MUTED);
+            note.setAlignmentX(Component.LEFT_ALIGNMENT);
+            statement.add(note);
+            statement.add(Box.createVerticalGlue());
+            add(statement, BorderLayout.CENTER);
+
+            JPanel meta = new JPanel();
+            meta.setLayout(new BoxLayout(meta, BoxLayout.Y_AXIS));
+            meta.setOpaque(false);
+            JLabel place = new JLabel("PALOMPON  ·  LEYTE");
+            place.setFont(Theme.font(Font.BOLD, 9));
+            place.setForeground(Theme.SIDEBAR_MUTED);
+            place.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JLabel coordinates = new JLabel("11.0720° N  ·  124.3829° E");
+            coordinates.setFont(Theme.mono(Font.PLAIN, 9));
+            coordinates.setForeground(Theme.SIDEBAR_MUTED);
+            coordinates.setAlignmentX(Component.LEFT_ALIGNMENT);
+            meta.add(place);
+            meta.add(Box.createVerticalStrut(5));
+            meta.add(coordinates);
+            add(meta, BorderLayout.SOUTH);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+                int width = getWidth();
+                int height = getHeight();
+                g.setColor(Theme.SIDEBAR_BG);
+                g.fillRect(0, 0, width, height);
+                g.setStroke(new BasicStroke(1f));
+                g.setColor(new Color(233, 142, 108, 42));
+                g.drawOval(width - 150, height - 250, 320, 320);
+                g.setColor(new Color(233, 142, 108, 26));
+                g.drawOval(width - 96, height - 196, 212, 212);
+                g.setColor(new Color(241, 233, 219, 22));
+                g.fillRect(0, height - 1, width, 1);
+            } finally {
+                g.dispose();
+            }
+            super.paintComponent(graphics);
+        }
     }
 }

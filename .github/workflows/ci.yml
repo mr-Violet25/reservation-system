@@ -6,8 +6,24 @@ on:
 
 jobs:
   java:
-    name: Java unit tests
+    name: Java tests (with MySQL)
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: sergis_resort
+          MYSQL_USER: sergis_app
+          MYSQL_PASSWORD: app
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -15,12 +31,30 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      # The unit tests use in-memory fakes; the database integration tests only run
-      # with -Dintegration=true, so no MySQL service is needed here.
-      - name: Run tests
+
+      # The unit tests use in-memory fakes, but the double-booking and two-instance
+      # tests only mean something against a real server, so CI provides one.
+      - name: Load the schema
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot < sql/V1__schema.sql
+          mysql -h 127.0.0.1 -uroot -proot < sql/V3__trust_and_operations.sql
+
+      - name: Point the tests at the CI database
+        run: |
+          mkdir -p src/test/resources
+          cat > src/test/resources/db.properties <<'EOF'
+          db.url=jdbc:mysql://127.0.0.1:3306/sergis_resort?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Manila&characterEncoding=utf8
+          db.username=sergis_app
+          db.password=app
+          db.pool.maximumPoolSize=5
+          db.pool.minimumIdle=1
+          db.pool.connectionTimeoutMs=10000
+          EOF
+
+      - name: Run unit and database tests
         run: |
           chmod +x mvnw
-          ./mvnw -B test
+          ./mvnw -B test -Dintegration=true
 
   portal:
     name: Portal tests

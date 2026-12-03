@@ -33,7 +33,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                      ReservationStatus status, BigDecimal subtotal, BigDecimal total) {
         int id = nextId++;
         Reservation reservation = new Reservation(id, guestId, roomId, checkIn, checkOut, 1,
-                subtotal, BigDecimal.ZERO, total, status, null, 1, LocalDateTime.now());
+                subtotal, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, total, status, null, 1,
+                LocalDateTime.now());
         reservations.put(id, reservation);
         return reservation;
     }
@@ -74,8 +75,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
         int id = nextId++;
         reservations.put(id, new Reservation(id, draft.guestId(), draft.roomId(), draft.checkIn(),
                 draft.checkOut(), draft.numGuests(), draft.subtotal(), draft.discountPercent(),
-                draft.total(), ReservationStatus.CONFIRMED, draft.notes(), draft.createdBy(),
-                LocalDateTime.now()));
+                draft.serviceCharge(), draft.taxAmount(), draft.total(), ReservationStatus.CONFIRMED,
+                draft.notes(), draft.createdBy(), LocalDateTime.now()));
         return id;
     }
 
@@ -95,8 +96,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
         }
         reservations.put(id, new Reservation(current.id(), current.guestId(), current.roomId(),
                 current.checkIn(), current.checkOut(), current.numGuests(), current.subtotal(),
-                current.discountPercent(), current.total(), next, current.notes(),
-                current.createdBy(), current.createdAt()));
+                current.discountPercent(), current.serviceCharge(), current.taxAmount(),
+                current.total(), next, current.notes(), current.createdBy(), current.createdAt()));
         return 1;
     }
 
@@ -121,11 +122,15 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.checkIn(),
                         reservation.checkOut(),
                         reservation.numGuests(),
+                        reservation.subtotal(),
+                        reservation.serviceCharge(),
+                        reservation.taxAmount(),
                         reservation.total(),
                         BigDecimal.ZERO,
                         reservation.status(),
                         "FRONT_DESK",
-                        reservation.createdAt())));
+                        reservation.createdAt(),
+                        "SBR-TEST" + reservation.id())));
         return rows;
     }
 
@@ -171,11 +176,15 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.checkIn(),
                         reservation.checkOut(),
                         reservation.numGuests(),
+                        reservation.subtotal(),
+                        reservation.serviceCharge(),
+                        reservation.taxAmount(),
                         reservation.total(),
                         BigDecimal.ZERO,
                         reservation.status(),
                         "FRONT_DESK",
-                        reservation.createdAt())));
+                        reservation.createdAt(),
+                        "SBR-TEST" + reservation.id())));
         return rows;
     }
 
@@ -213,6 +222,33 @@ final class InMemoryReservationRepository implements ReservationRepository {
     @Override
     public Map<String, BigDecimal> revenueByRoomType(LocalDate from, LocalDate to) {
         return new LinkedHashMap<>();
+    }
+
+    @Override
+    public ReportTotals totals(LocalDate from, LocalDate to) {
+        BigDecimal roomRevenue = BigDecimal.ZERO;
+        BigDecimal serviceCharge = BigDecimal.ZERO;
+        BigDecimal tax = BigDecimal.ZERO;
+        Map<String, BigDecimal> bySource = new LinkedHashMap<>();
+        for (Reservation reservation : reservations.values()) {
+            if (reservation.status() == ReservationStatus.CANCELLED) {
+                continue;
+            }
+            if (!reservation.checkIn().isBefore(to) || !reservation.checkOut().isAfter(from)) {
+                continue;
+            }
+            roomRevenue = roomRevenue.add(reservation.total()
+                    .subtract(reservation.serviceCharge()).subtract(reservation.taxAmount()));
+            serviceCharge = serviceCharge.add(reservation.serviceCharge());
+            tax = tax.add(reservation.taxAmount());
+            bySource.merge("FRONT_DESK", reservation.total(), BigDecimal::add);
+        }
+        return new ReportTotals(roomRevenue, serviceCharge, tax, bySource);
+    }
+
+    @Override
+    public List<PaymentMethodTotal> paymentsByMethod(LocalDate from, LocalDate to) {
+        return List.of();
     }
 
     @Override

@@ -11,12 +11,20 @@ const reservationRoutes = require('./routes/reservations');
 const roomRoutes = require('./routes/rooms');
 const guestRoutes = require('./routes/guests');
 const siteRoutes = require('./routes/site');
+const calendarRoutes = require('./routes/calendar');
 const chatSocket = require('./socket/chat');
 const { startOnlineHoldSweeper } = require('./lib/onlineHold');
+const { createMailer, startNotificationWorker } = require('./lib/notifications');
+const { securityHeaders, originAllowed } = require('./lib/securityHeaders');
 
 const app = express();
 app.disable('x-powered-by');
-app.use(cors());
+app.use(securityHeaders());
+// Same-origin only unless ALLOWED_ORIGINS names another site explicitly.
+app.use(cors({
+  origin: (origin, callback) => callback(null, originAllowed(origin)),
+  credentials: false
+}));
 // Booking forms are small; a cap keeps a huge body from tying up the server.
 app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -30,6 +38,7 @@ app.use('/api/reservations', reservationRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/guests', guestRoutes);
 app.use('/api/site', siteRoutes);
+app.use('/api', calendarRoutes);
 
 app.get('/api/health', async (_req, res) => {
   try {
@@ -73,7 +82,7 @@ app.use((err, _req, res, _next) => {
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: (origin, callback) => callback(null, originAllowed(origin)),
     methods: ['GET', 'POST']
   },
   // A guest message is at most 1 KB, so a small frame cap is plenty.
@@ -82,6 +91,9 @@ const io = new Server(server, {
 
 chatSocket(io, pool);
 startOnlineHoldSweeper(pool);
+
+// Guest notices are queued in MySQL first, so this worker only has to deliver.
+startNotificationWorker(pool, createMailer());
 
 const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, () => {

@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,7 +25,8 @@ import java.util.Objects;
  * reservations in that range.
  *
  * <p>Occupancy is occupied room-nights divided by available room-nights, where available is
- * every active room multiplied by the nights in the range.
+ * every active room multiplied by the nights in the range. ADR and RevPAR use room revenue
+ * (after discount, before service charge and tax), so taxes never inflate them.
  */
 public final class ReportService {
 
@@ -57,12 +59,53 @@ public final class ReportService {
                         .multiply(BigDecimal.valueOf(100))
                         .divide(BigDecimal.valueOf(availableRoomNights), 1, RoundingMode.HALF_UP);
 
+        ReportTotals totals = reservations.totals(from, to);
+        BigDecimal roomRevenue = scale(totals.netRoomRevenue());
+        BigDecimal adr = occupied == 0 ? scale(BigDecimal.ZERO)
+                : roomRevenue.divide(BigDecimal.valueOf(occupied), 2, RoundingMode.HALF_UP);
+        BigDecimal revpar = availableRoomNights == 0 ? scale(BigDecimal.ZERO)
+                : roomRevenue.divide(BigDecimal.valueOf(availableRoomNights), 2, RoundingMode.HALF_UP);
+
         Map<ReservationStatus, Integer> counts = reservations.countsByStatus(from, to);
         int total = counts.values().stream().mapToInt(Integer::intValue).sum();
         int cancellations = counts.getOrDefault(ReservationStatus.CANCELLED, 0);
 
-        return new ReportSummary(occupancy, reservations.revenueByRoomType(from, to),
+        return new ReportSummary(occupancy, adr, revpar, occupied, roomRevenue,
+                scale(totals.serviceChargeCollected()), scale(totals.taxCollected()),
+                reservations.revenueByRoomType(from, to),
+                totals.revenueBySource() == null ? Map.of() : totals.revenueBySource(),
                 counts, cancellations, total);
+    }
+
+    /**
+     * Cashier reconciliation for a day. {@code from} is the business day; the next day is
+     * exclusive, so a payment at 23:59 belongs to this report and one at 00:01 does not.
+     */
+    public CashReport cashReport(User actor, LocalDate day)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.VIEW_REPORTS);
+        if (day == null) {
+            throw new BookingException("Choose the day to reconcile.");
+        }
+        List<PaymentMethodTotal> totals = reservations.paymentsByMethod(day, day.plusDays(1));
+
+        BigDecimal gross = scale(BigDecimal.ZERO);
+        BigDecimal refunds = scale(BigDecimal.ZERO);
+        BigDecimal net = scale(BigDecimal.ZERO);
+        int count = 0;
+        Map<com.sergis.resort.model.PaymentMethod, BigDecimal> netByMethod =
+                new LinkedHashMap<>();
+        Map<com.sergis.resort.model.PaymentMethod, BigDecimal> grossByMethod =
+                new LinkedHashMap<>();
+        for (PaymentMethodTotal total : totals) {
+            gross = gross.add(total.gross());
+            refunds = refunds.add(total.refunds());
+            net = net.add(total.net());
+            count += total.count();
+            netByMethod.put(total.method(), scale(total.net()));
+            grossByMethod.put(total.method(), scale(total.gross()));
+        }
+        return new CashReport(gross, refunds, net, netByMethod, grossByMethod, count);
     }
 
     /**
@@ -96,6 +139,10 @@ public final class ReportService {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not write " + target, e);
         }
+    }
+
+    private static BigDecimal scale(BigDecimal value) {
+        return (value == null ? BigDecimal.ZERO : value).setScale(2, RoundingMode.HALF_UP);
     }
 
     private static void validateRange(LocalDate from, LocalDate to) throws BookingException {

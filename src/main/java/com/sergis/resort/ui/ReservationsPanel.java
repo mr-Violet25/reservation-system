@@ -38,7 +38,7 @@ import java.util.List;
  */
 public final class ReservationsPanel extends JPanel implements Refreshable {
 
-    private static final Color NEW_TINT = new Color(0xFF, 0xF5, 0xE0);
+    private static final Color NEW_TINT = new Color(0xFB, 0xEE, 0xE2);
 
     private final Services services;
     private final User actor;
@@ -55,6 +55,8 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
     private final JButton checkOutButton = new JButton("Check out");
     private final JButton cancelButton = new JButton("Cancel booking");
     private final JButton paymentButton = new JButton("Add payment");
+    private final JButton printButton = new JButton("Print slip");
+    private final JButton depositsButton = new JButton("Online deposits");
     private final JButton refreshButton = new JButton("Refresh");
     private final JButton newCountButton = new JButton();
     private final PaymentsTableModel historyModel = new PaymentsTableModel();
@@ -85,7 +87,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {48, 140, 118, 100, 100, 80, 80, 100, 95, 105, 100, 110, 150};
+        int[] widths = {44, 150, 125, 105, 105, 70, 70, 110, 110, 110, 100, 120, 90, 110};
         for (int column = 0; column < widths.length; column++) {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
@@ -96,8 +98,13 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         for (int column : new int[] {7, 8, 9}) {
             table.getColumnModel().getColumn(column).setCellRenderer(Ui.moneyRenderer());
         }
-        for (int column : new int[] {1, 2, 10, 11, 12}) {
+        for (int column : new int[] {0, 1, 2, 10, 11, 12, 13}) {
             table.getColumnModel().getColumn(column).setCellRenderer(Ui.paddedTextRenderer());
+        }
+        // The detail pane below carries the reservation number, payment history and booking
+        // source; hiding those columns keeps guest, stay dates and balance readable.
+        for (int column : new int[] {13, 12, 10, 8, 0}) {
+            table.removeColumn(table.getColumnModel().getColumn(column));
         }
         installNewRowRenderer();
 
@@ -125,6 +132,9 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         checkOutButton.addActionListener(e -> checkOut());
         cancelButton.addActionListener(e -> cancelReservation());
         paymentButton.addActionListener(e -> addPayment());
+        printButton.addActionListener(e -> ReservationSlip.print(this, selectedRow()));
+        depositsButton.addActionListener(e ->
+                DepositClaimsDialog.show(this, services, actor, this::refresh));
         refreshButton.addActionListener(e -> refresh());
 
         setPreferredSize(new Dimension(1000, 600));
@@ -174,7 +184,8 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         for (int column = 0; column < table.getColumnCount(); column++) {
             TableCellRenderer base = table.getColumnModel().getColumn(column).getCellRenderer();
             if (base == null) {
-                base = table.getDefaultRenderer(model.getColumnClass(column));
+                base = table.getDefaultRenderer(
+                        model.getColumnClass(table.convertColumnIndexToModel(column)));
             }
             TableCellRenderer delegate = base;
             table.getColumnModel().getColumn(column).setCellRenderer(
@@ -213,8 +224,8 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
 
         javax.swing.JSplitPane split = new javax.swing.JSplitPane(
                 javax.swing.JSplitPane.VERTICAL_SPLIT, tableCard, historyCard);
-        split.setResizeWeight(0.55);
-        split.setDividerLocation(240);
+        split.setResizeWeight(0.6);
+        split.setDividerLocation(0.6);
         split.setBorder(BorderFactory.createEmptyBorder());
         split.setOpaque(false);
         return split;
@@ -255,6 +266,8 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         buttons.add(checkInButton);
         buttons.add(checkOutButton);
         buttons.add(paymentButton);
+        buttons.add(depositsButton);
+        buttons.add(printButton);
         cancelButton.setForeground(Theme.DANGER);
         buttons.add(cancelButton);
 
@@ -334,10 +347,14 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
             List<ReservationListItem> active = rows.stream()
                     .filter(row -> row.status() != ReservationStatus.CANCELLED)
                     .toList();
+            table.clearSelection();
             model.setRows(active);
             resultLabel.setText(active.isEmpty() ? "No reservations match these filters."
                     : active.size() + (active.size() == 1 ? " reservation" : " reservations"));
             updateNewBadge();
+            if (!active.isEmpty()) {
+                table.setRowSelectionInterval(0, 0);
+            }
             updateButtons();
         });
     }
@@ -447,5 +464,6 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         checkOutButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CHECKED_IN);
         cancelButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
         paymentButton.setEnabled(hasSelection);
+        printButton.setEnabled(hasSelection);
     }
 }

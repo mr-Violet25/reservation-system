@@ -20,18 +20,19 @@
   <meta property="og:site_name" content="Sergi's Beach Resort" />
   <meta property="og:locale" content="en_PH" />
 
-  <meta name="theme-color" content="#08211F" />
+  <meta name="theme-color" content="#062622" />
 
   <link rel="icon" type="image/png" href="/images/logo-mark.png" />
 
-  <!-- Fonts: Fraunces (editorial display), Inter (interface & body) -->
+  <!-- Fonts: Instrument Serif (editorial display), Space Grotesk (interface & body) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="coastline.css" />
 </head>
 <body>
 
@@ -57,6 +58,7 @@
           <li><a href="#dining">Dining &amp; events</a></li>
           <li><a href="#amenities">Good to know</a></li>
           <li><a href="#contact">Contact</a></li>
+          <li><a href="booking.html">My booking</a></li>
         </ul>
       </nav>
 
@@ -76,6 +78,7 @@
   <!-- ======================== HERO ======================== -->
   <section class="hero" id="home">
     <div class="hero__glow" aria-hidden="true"></div>
+    <span class="hero__ghost" aria-hidden="true">Palompon</span>
 
     <div class="shell">
       <div class="hero__grid">
@@ -117,6 +120,7 @@
         </div>
 
         <div class="hero__aside" data-reveal>
+          <span class="hero__coords" aria-hidden="true">11.0720&deg; N &middot; 124.3829&deg; E</span>
           <div class="media media--portrait media--photo" role="img" aria-label="Beachfront shoreline at Sergi's Beach Resort">
             <img class="media__img" src="/photos/hero.png" alt="Beachfront shoreline at Sergi's Beach Resort" loading="eager" decoding="async" />
             <span class="media__tag media__tag--photo">Shoreline</span>
@@ -128,6 +132,8 @@
         </div>
       </div>
     </div>
+
+    <span class="hero__cue" aria-hidden="true"><span></span>Scroll</span>
   </section>
 
   <!-- ======================== MAIN ======================== -->
@@ -640,6 +646,20 @@
   <!-- ======================== FOOTER ======================== -->
   <footer class="footer">
     <div class="shell">
+      <div class="footer__cta">
+        <div class="footer__cta-copy">
+          <p class="kicker kicker--light">Reservations</p>
+          <h2 class="footer__cta-title">Your place by the water is waiting.</h2>
+        </div>
+        <div class="footer__cta-actions">
+          <button class="btn btn-primary" type="button" data-availability-open aria-haspopup="dialog" aria-controls="availability-modal">Check availability</button>
+          <a class="footer__cta-phone" href="tel:+639056183919">
+            <span>Call the front desk</span>
+            +63 905 618 3919
+          </a>
+        </div>
+      </div>
+
       <div class="footer__top">
         <div class="footer__brand">
           <a class="brand brand--footer" href="#home" aria-label="Sergi's Beach Resort homepage">
@@ -653,7 +673,6 @@
             A peaceful beachfront escape in Palompon, Leyte &mdash; just five minutes from the
             Kalanggaman Island jump-off port.
           </p>
-          <img class="footer__wordmark" src="/images/logo-full.png" alt="" aria-hidden="true" />
         </div>
 
         <nav class="footer__col" aria-label="Stays">
@@ -686,6 +705,7 @@
         <p>&copy; 2026 Sergi's Beach Resort and Hotel. All rights reserved.</p>
         <p>Palompon, Leyte &middot; Philippines</p>
       </div>
+
     </div>
   </footer>
 
@@ -947,6 +967,14 @@
               <textarea id="booking-notes" name="notes" rows="3" placeholder="Arrival time, dietary needs, anything else we should know."></textarea>
             </div>
 
+            <label class="consent-field">
+              <input type="checkbox" id="guest-consent" name="consent" required />
+              <span>
+                I agree that Sergi's Beach Resort may store these details to hold and manage my
+                booking. See the <a href="privacy.html">privacy notice</a>.
+              </span>
+            </label>
+
             <div class="form-actions">
               <button type="button" class="btn btn-outline" id="btn-change-room">Change room</button>
               <button type="submit" class="btn btn-primary" id="booking-submit">Submit booking request</button>
@@ -958,8 +986,14 @@
 
         <div id="booking-success" class="booking-success" style="display:none;">
           <span class="booking-success__icon"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
-          <h3>Booking request submitted</h3>
-          <p>Your reservation request has been sent to our front desk. We will confirm your booking shortly.</p>
+          <h3>Booking confirmed</h3>
+          <p>Keep this reference &mdash; it is how you and the front desk find your booking.</p>
+          <p class="booking-reference" data-booking-reference>&mdash;</p>
+          <p data-booking-email-note class="booking-success__note"></p>
+          <p class="booking-success__links">
+            <a class="btn btn-outline btn-sm" data-booking-manage href="booking.html">View or cancel booking</a>
+            <a class="btn btn-outline btn-sm" data-booking-print href="booking.html">Print confirmation</a>
+          </p>
         </div>
       </div>
     </div>

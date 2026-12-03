@@ -56,6 +56,18 @@ A database created before the guest lookup indexes existed only needs the small
 migration `sql/V2__online_bookings.sql`, which adds them and the `online_hold_hours`
 setting. It is safe to re-run.
 
+Then apply `sql/V3__trust_and_operations.sql` **once**, as a MySQL administrator (not
+`sergis_app`, which deliberately has no `ALTER` right):
+
+```bash
+mysql -u root -p < sql/V3__trust_and_operations.sql
+```
+
+V3 adds the guest-facing booking reference, consent fields, the notification outbox,
+maintenance blocks, housekeeping state, seasonal rate rules and deposit claims. Existing
+bookings get a reference derived from their id. Take a backup first; the file is additive
+but is meant to run once.
+
 ## 2. Point the application at the database
 
 ```bash
@@ -132,7 +144,7 @@ npm install
 npm start
 ```
 
-Configure `portal/.env`:
+Configure `portal/.env` (copy `portal/.env.example`):
 
 ```ini
 DB_HOST=127.0.0.1
@@ -141,8 +153,20 @@ DB_USER=sergis_app
 DB_PASSWORD=your-password
 DB_NAME=sergis_resort
 PORT=3000
-# ONLINE_HOLD_HOURS=24      # optional; see below
+PUBLIC_URL=http://localhost:3000   # used in confirmation emails and the booking link
+# ONLINE_HOLD_HOURS=24            # optional; see below
+# SMTP_HOST=smtp.gmail.com        # omit to keep guest emails queued in MySQL
+# SMTP_PORT=587
+# SMTP_USER=sergisresortandhotel@gmail.com
+# SMTP_PASS=app-password
+# MAIL_FROM=Sergi's Beach Resort <sergisresortandhotel@gmail.com>
+# ALLOWED_ORIGINS=https://www.sergisbeachresort.com
 ```
+
+Without `SMTP_HOST` nothing is sent, but nothing is lost either: every confirmation,
+cancellation and hold-expiry notice is written to the `notifications` table inside the
+same transaction as the change. Set the SMTP values and the portal delivers the queue and
+retries failures (five attempts, then the row is marked `FAILED` for a human).
 
 The portal shares the same `sergis_resort` database as the desktop app. New online
 reservations appear in the desktop app's Reservations table (marked "Online" in the Source
@@ -211,6 +235,61 @@ free, choose one, enter name and mobile number, and the reservation is created w
 conversation so staff can see what the guest booked.
 
 
+### Guest communication and self-service
+
+Every booking — desk or online — gets a reference such as `SBR-7K2M9XQ4`. The portal emails
+it with the dates, totals and a link to the booking page; the desk prints it on the slip.
+
+The Reservations item in the navigation rail shows a count of deposits still waiting for
+verification, so an online GCash payment is not forgotten between shifts. Today's arrival,
+departure and in-house tables show total, paid and balance, so the desk sees who still owes
+money without leaving the screen.
+
+A guest can open **My booking** on the website with that reference **and** the email or
+mobile number used to book, then view, print or cancel it. The contact check happens on the
+server, the booking page masks the stored email, and a wrong contact is answered exactly
+like an unknown reference, so codes cannot be enumerated. Online cancellation stops
+`online_cancel_hours` before check-in (default 24).
+
+The booking form requires agreement to the privacy notice (`privacy.html`), which follows
+the Philippine Data Privacy Act (RA 10173); the consent time and notice version are stored
+on the guest record.
+
+### Maintenance blocks, housekeeping and rates
+
+- **Block dates…** in the Rooms tab takes a room out of service for a date range (repair,
+  repainting) without deactivating it. Blocks hide the room from availability and the
+  website, and cannot overlap a guest's stay.
+- **Housekeeping** on the Today tab tracks each room as clean, needs cleaning, inspected or
+  out of order — the 12:00 checkout / 14:00 check-in question.
+- **Seasonal rates…** in the Rooms tab adds date-ranged percentage adjustments (Holy Week,
+  fiestas, promos). A room-specific rule beats an all-rooms rule; existing bookings keep
+  the price they were sold at.
+- Tax and service charge add those amounts after the discount. Both default to 0; set tax
+  only if the resort is VAT-registered. Reports show room revenue, service charge and tax
+  separately. Admins change them in **Settings**, not in SQL.
+
+### Online deposits
+
+An online booking may declare a GCash, Maya or bank deposit with its reference. That is a
+**claim**, not a payment: nothing touches the ledger until **Online deposits** on the
+Reservations tab verifies it. Accepting posts the payment and audits it; refusing records
+the reason.
+
+### Cash report, calendar feed and auto-lock
+
+- **Cash report** (Reports tab) lists what was taken and refunded per payment method for
+  one business day, for counting the drawer at close.
+- For a read-only feed of stays and maintenance blocks, call
+  `/api/calendar.ics?token=...` with `settings.ical_token`. It contains room names, dates
+  and references — no guest names or amounts — so it can be subscribed to from Booking.com,
+  Agoda or a phone calendar.
+- The desktop locks itself after the idle minutes set in **Settings** (default 10, `0`
+  disables) of no keyboard or mouse activity and returns to the sign-in screen.
+- **Settings** (Management, Admin only) also holds the online cancellation window, the Front
+  Desk discount cap, the calendar feed token (copy or rotate it) and the date of the newest
+  database dump. Values apply to new quotes and bookings; sold stays keep their price.
+
 ### First run
 
 With an empty `users` table the app opens **first-run setup** and asks for the first
@@ -261,6 +340,22 @@ Take a dump before applying any schema change and at the end of every business d
 `scripts/` uses `--single-transaction`, so a running system stays consistent while the
 dump is taken.
 
+#### Scheduled backups
+
+Copy `scripts/backup.env.example` to `scripts/backup.env` (it is git-ignored), fill in the
+password and, on Windows, run `scripts\install-backup-task.bat` once. That registers a
+daily 23:30 task which dumps the database, refuses to report success for an empty file,
+logs to `logs\backup.log` and deletes dumps older than `RETENTION_DAYS` (30).
+
+On Linux/macOS, run `scripts/backup-daily.sh` from cron:
+
+```cron
+30 23 * * * /path/to/resort/scripts/backup-daily.sh >> /path/to/resort/logs/backup.log 2>&1
+```
+
+Keep a copy of the dumps off the machine itself: a backup that lives only on the disk that
+fails is not a backup.
+
 ## 5. Demo data
 
 For a client demo, after the first Admin exists:
@@ -302,9 +397,9 @@ every section, the booking dialog, the gallery lightbox, the FAQ and the chat wi
 `logs/visual/`. It fails on console errors, failed requests, horizontal overflow or a
 dialog that does not fit the window.
 
-CI runs the Java unit tests and the portal unit tests on every push and pull request
-(`.github/workflows/ci.yml`). The database integration, smoke and visual checks still run
-locally, since they need MySQL and a running portal.
+CI runs the Java unit tests **and** the database integration tests against a MySQL service,
+plus the portal unit tests, on every push and pull request (`.github/workflows/ci.yml`).
+The smoke and visual checks still run locally, since they need a running portal.
 
 The integration tests use the same `db.properties`, skip themselves when the database is
 unreachable, and clean up the rows they create. `TwoInstanceBookingIntegrationTest` opens

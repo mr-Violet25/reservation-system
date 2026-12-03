@@ -1,7 +1,10 @@
 package com.sergis.resort.repo;
 
+import com.sergis.resort.model.PaymentMethod;
 import com.sergis.resort.model.Reservation;
 import com.sergis.resort.model.ReservationStatus;
+import com.sergis.resort.service.PaymentMethodTotal;
+import com.sergis.resort.service.ReportTotals;
 import com.sergis.resort.service.ReservationDraft;
 import com.sergis.resort.service.ReservationExportRow;
 import com.sergis.resort.service.ReservationListItem;
@@ -28,11 +31,14 @@ import java.util.Optional;
 public final class JdbcReservationRepository implements ReservationRepository {
 
     private static final String COLUMNS = "id, guest_id, room_id, check_in, check_out, num_guests, "
-            + "subtotal, discount_percent, total, status, notes, created_by, created_at";
+            + "subtotal, discount_percent, service_charge, tax_amount, total, status, notes, "
+            + "created_by, created_at";
     private static final String BLOCKING = "status IN ('CONFIRMED','CHECKED_IN')";
     private static final String LIST_SELECT = "SELECT res.id, g.full_name AS guest_name, "
-            + "r.name AS room_name, res.check_in, res.check_out, res.num_guests, res.total, "
-            + "res.status, COALESCE(p.paid, 0) AS paid, res.booking_source, res.created_at "
+            + "r.name AS room_name, res.check_in, res.check_out, res.num_guests, "
+            + "res.subtotal, res.service_charge, res.tax_amount, res.total, "
+            + "res.status, COALESCE(p.paid, 0) AS paid, res.booking_source, res.created_at, "
+            + "res.booking_reference "
             + "FROM reservations res "
             + "JOIN guests g ON g.id = res.guest_id "
             + "JOIN rooms r ON r.id = res.room_id "
@@ -113,30 +119,44 @@ public final class JdbcReservationRepository implements ReservationRepository {
     @Override
     public int insert(ReservationDraft draft) {
         return database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests, "
-                            + "subtotal, discount_percent, total, status, notes, created_by) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?)",
-                    Statement.RETURN_GENERATED_KEYS)) {
-                statement.setInt(1, draft.guestId());
-                statement.setInt(2, draft.roomId());
-                statement.setDate(3, Date.valueOf(draft.checkIn()));
-                statement.setDate(4, Date.valueOf(draft.checkOut()));
-                statement.setInt(5, draft.numGuests());
-                statement.setBigDecimal(6, draft.subtotal());
-                statement.setBigDecimal(7, draft.discountPercent());
-                statement.setBigDecimal(8, draft.total());
-                statement.setString(9, draft.notes());
-                statement.setInt(10, draft.createdBy());
-                statement.executeUpdate();
-                try (ResultSet keys = statement.getGeneratedKeys()) {
-                    if (!keys.next()) {
-                        throw new DataAccessException(
-                                "The database did not return an id for the reservation", null);
+            // The reference is unique; a collision is astronomically unlikely but retry
+            // rather than fail a booking because two codes happened to match.
+            for (int attempt = 0; attempt < 5; attempt++) {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests, "
+                                + "subtotal, discount_percent, service_charge, tax_amount, total, "
+                                + "status, notes, created_by, booking_reference) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?, ?)",
+                        Statement.RETURN_GENERATED_KEYS)) {
+                    statement.setInt(1, draft.guestId());
+                    statement.setInt(2, draft.roomId());
+                    statement.setDate(3, Date.valueOf(draft.checkIn()));
+                    statement.setDate(4, Date.valueOf(draft.checkOut()));
+                    statement.setInt(5, draft.numGuests());
+                    statement.setBigDecimal(6, draft.subtotal());
+                    statement.setBigDecimal(7, draft.discountPercent());
+                    statement.setBigDecimal(8, draft.serviceCharge());
+                    statement.setBigDecimal(9, draft.taxAmount());
+                    statement.setBigDecimal(10, draft.total());
+                    statement.setString(11, draft.notes());
+                    statement.setInt(12, draft.createdBy());
+                    statement.setString(13, BookingReferences.next());
+                    statement.executeUpdate();
+                    try (ResultSet keys = statement.getGeneratedKeys()) {
+                        if (!keys.next()) {
+                            throw new DataAccessException(
+                                    "The database did not return an id for the reservation", null);
+                        }
+                        return keys.getInt(1);
                     }
-                    return keys.getInt(1);
+                } catch (SQLException e) {
+                    if (e.getErrorCode() == 1062 && attempt < 4) {
+                        continue;
+                    }
+                    throw e;
                 }
             }
+            throw new DataAccessException("Could not allocate a booking reference", null);
         });
     }
 
@@ -145,16 +165,19 @@ public final class JdbcReservationRepository implements ReservationRepository {
         database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     "UPDATE reservations SET room_id = ?, check_in = ?, check_out = ?, num_guests = ?, "
-                            + "subtotal = ?, discount_percent = ?, total = ?, notes = ? WHERE id = ?")) {
+                            + "subtotal = ?, discount_percent = ?, service_charge = ?, tax_amount = ?, "
+                            + "total = ?, notes = ? WHERE id = ?")) {
                 statement.setInt(1, reservation.roomId());
                 statement.setDate(2, Date.valueOf(reservation.checkIn()));
                 statement.setDate(3, Date.valueOf(reservation.checkOut()));
                 statement.setInt(4, reservation.numGuests());
                 statement.setBigDecimal(5, reservation.subtotal());
                 statement.setBigDecimal(6, reservation.discountPercent());
-                statement.setBigDecimal(7, reservation.total());
-                statement.setString(8, reservation.notes());
-                statement.setInt(9, reservation.id());
+                statement.setBigDecimal(7, reservation.serviceCharge());
+                statement.setBigDecimal(8, reservation.taxAmount());
+                statement.setBigDecimal(9, reservation.total());
+                statement.setString(10, reservation.notes());
+                statement.setInt(11, reservation.id());
                 statement.executeUpdate();
                 return null;
             }
@@ -258,11 +281,15 @@ public final class JdbcReservationRepository implements ReservationRepository {
                                 rs.getDate("check_in").toLocalDate(),
                                 rs.getDate("check_out").toLocalDate(),
                                 rs.getInt("num_guests"),
+                                rs.getBigDecimal("subtotal"),
+                                rs.getBigDecimal("service_charge"),
+                                rs.getBigDecimal("tax_amount"),
                                 rs.getBigDecimal("total"),
                                 rs.getBigDecimal("paid"),
                                 ReservationStatus.valueOf(rs.getString("status")),
                                 rs.getString("booking_source"),
-                                toLocalDateTime(rs.getTimestamp("created_at"))));
+                                toLocalDateTime(rs.getTimestamp("created_at")),
+                                rs.getString("booking_reference")));
                     }
                 }
                 return null;
@@ -372,6 +399,73 @@ public final class JdbcReservationRepository implements ReservationRepository {
         return result;
     }
 
+    @Override
+    public ReportTotals totals(LocalDate from, LocalDate to) {
+        String sql = "SELECT COALESCE(SUM(total - service_charge - tax_amount), 0) AS room_revenue, "
+                + "COALESCE(SUM(service_charge), 0) AS service_charge, "
+                + "COALESCE(SUM(tax_amount), 0) AS tax "
+                + "FROM reservations WHERE status <> 'CANCELLED' AND check_in < ? AND check_out > ?";
+
+        BigDecimal[] money = new BigDecimal[3];
+        Map<String, BigDecimal> bySource = new LinkedHashMap<>();
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setDate(1, Date.valueOf(to));
+                statement.setDate(2, Date.valueOf(from));
+                try (ResultSet rs = statement.executeQuery()) {
+                    rs.next();
+                    money[0] = rs.getBigDecimal("room_revenue");
+                    money[1] = rs.getBigDecimal("service_charge");
+                    money[2] = rs.getBigDecimal("tax");
+                }
+            }
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT booking_source, COALESCE(SUM(total), 0) AS revenue FROM reservations "
+                            + "WHERE status <> 'CANCELLED' AND check_in < ? AND check_out > ? "
+                            + "GROUP BY booking_source ORDER BY booking_source")) {
+                statement.setDate(1, Date.valueOf(to));
+                statement.setDate(2, Date.valueOf(from));
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        bySource.put(rs.getString("booking_source"), rs.getBigDecimal("revenue"));
+                    }
+                }
+            }
+            return null;
+        });
+        return new ReportTotals(money[0], money[1], money[2], bySource);
+    }
+
+    @Override
+    public List<PaymentMethodTotal> paymentsByMethod(LocalDate from, LocalDate to) {
+        String sql = "SELECT method, "
+                + "COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) AS gross, "
+                + "COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0) AS refunds, "
+                + "COALESCE(SUM(amount), 0) AS net, COUNT(*) AS entries "
+                + "FROM payments WHERE paid_at >= ? AND paid_at < ? "
+                + "GROUP BY method ORDER BY method";
+
+        List<PaymentMethodTotal> result = new ArrayList<>();
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setDate(1, Date.valueOf(from));
+                statement.setDate(2, Date.valueOf(to));
+                try (ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        result.add(new PaymentMethodTotal(
+                                PaymentMethod.valueOf(rs.getString("method")),
+                                rs.getBigDecimal("gross"),
+                                rs.getBigDecimal("refunds"),
+                                rs.getBigDecimal("net"),
+                                rs.getInt("entries")));
+                    }
+                }
+                return null;
+            }
+        });
+        return result;
+    }
+
     private static LocalDateTime toLocalDateTime(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toLocalDateTime();
     }
@@ -387,6 +481,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                 rs.getInt("num_guests"),
                 rs.getBigDecimal("subtotal"),
                 rs.getBigDecimal("discount_percent"),
+                rs.getBigDecimal("service_charge"),
+                rs.getBigDecimal("tax_amount"),
                 rs.getBigDecimal("total"),
                 ReservationStatus.valueOf(rs.getString("status")),
                 rs.getString("notes"),

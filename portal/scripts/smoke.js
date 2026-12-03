@@ -90,12 +90,17 @@ function bookingBody(room, dates, name) {
     checkIn: dates.checkIn,
     checkOut: dates.checkOut,
     numGuests: 1,
-    notes: 'Smoke test booking'
+    notes: 'Smoke test booking',
+    consent: true
   };
 }
 
 async function cleanup() {
   for (const id of created.reservations) {
+    await pool.query('DELETE FROM notifications WHERE related_type = ? AND related_id = ?',
+      ['RESERVATION', id]).catch(() => {});
+    await pool.query('DELETE FROM audit_log WHERE entity = ? AND entity_id = ?',
+      ['RESERVATION', id]).catch(() => {});
     await pool.query('DELETE FROM reservations WHERE id = ?', [id]).catch(() => {});
   }
   for (const id of created.guests) {
@@ -173,6 +178,14 @@ async function main() {
   });
   check('a party larger than the room is rejected', tooMany.status === 409, `${tooMany.status}`);
 
+  const noConsent = await api('/api/reservations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...bookingBody(room, dates, 'No Consent'), consent: false })
+  });
+  check('a booking without privacy consent is rejected', noConsent.status === 400,
+    `${noConsent.status}`);
+
   const created1 = await api('/api/reservations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -186,9 +199,22 @@ async function main() {
   const nights = 2;
   check('POST /api/reservations creates an online booking',
     created1.status === 201 && reservation1 && reservation1.booking_source === 'ONLINE'
+      && /^SBR-[2-9A-Z]{8}$/.test(reservation1.booking_reference || '')
       && reservation1.status === 'CONFIRMED' && Number(reservation1.discount_percent) === 0
       && Number(reservation1.total) === Math.round(Number(room.rate_per_night) * nights * 100) / 100,
-    `#${reservation1 && reservation1.id}, total ${reservation1 && reservation1.total}`);
+    `#${reservation1 && reservation1.id}, ref ${reservation1 && reservation1.booking_reference}, total ${reservation1 && reservation1.total}`);
+
+  if (reservation1 && reservation1.booking_reference) {
+    const lookup = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`
+      + `&contact=${encodeURIComponent(bookingBody(room, dates, 'x').guestPhone)}`);
+    check('a guest can open the booking with its reference and phone',
+      lookup.status === 200 && lookup.body.booking.reference === reservation1.booking_reference,
+      `${lookup.status}`);
+    const wrongContact = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`
+      + '&contact=nobody%40example.com');
+    check('a booking reference alone does not reveal the booking',
+      wrongContact.status === 404, `${wrongContact.status}`);
+  }
 
   const stored = reservation1
     ? (await pool.query(

@@ -64,7 +64,7 @@ public final class CalendarPanel extends JPanel implements Refreshable {
     private static final int MIN_COLUMN_WIDTH = 66;
 
     private static final DateTimeFormatter WEEKDAY = DateTimeFormatter.ofPattern("EEE");
-    private static final Color GRID = new Color(0xEE, 0xF2, 0xF3);
+    private static final Color GRID = new Color(0xE9, 0xDF, 0xCF);
 
     private final Services services;
     private final User actor;
@@ -403,7 +403,10 @@ public final class CalendarPanel extends JPanel implements Refreshable {
         if (columns == 0) {
             return;
         }
-        int available = scroll.getViewport().getWidth();
+        // The vertical scrollbar can appear after this sizing pass; reserve its width so the
+        // last day column is never clipped in half.
+        int available = scroll.getViewport().getWidth()
+                - scroll.getVerticalScrollBar().getPreferredSize().width;
         if (available <= 0) {
             return;
         }

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Find your booking | Sergi's Beach Resort</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#062622" />
+  <link rel="icon" type="image/png" href="/images/logo-mark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="coastline.css" />
+  <link rel="stylesheet" href="booking.css" />
+</head>
+<body class="booking-page">
+  <header class="site-header booking-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html" aria-label="Sergi's Beach Resort homepage">
+        <span class="brand__mark" aria-hidden="true"><span class="brand__logo"></span></span>
+        <span class="brand__text">
+          <span class="brand__name">Sergi's Beach Resort</span>
+          <span class="brand__meta">Palompon &middot; Leyte</span>
+        </span>
+      </a>
+      <div class="header-actions">
+        <a class="header-phone" href="tel:+639056183919">
+          <i class="fa-solid fa-phone" aria-hidden="true"></i>
+          <span>+63 905 618 3919</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell booking-shell" id="main-content">
+    <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
+    <h1 class="booking-title">Find your booking</h1>
+    <p class="booking-lead">
+      Enter the reference from your confirmation email together with the email or mobile
+      number you booked with. You can view, print or cancel it here.
+    </p>
+
+    <form class="booking-lookup" id="lookup-form" novalidate>
+      <div class="booking-lookup__field">
+        <label for="lookup-reference">Booking reference</label>
+        <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
+               autocomplete="off" spellcheck="false" maxlength="20" required />
+      </div>
+      <div class="booking-lookup__field">
+        <label for="lookup-contact">Email or mobile number</label>
+        <input type="text" id="lookup-contact" name="contact"
+               placeholder="you@example.com or +63 9XX XXX XXXX" autocomplete="email" required />
+      </div>
+      <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
+    </form>
+
+    <p class="booking-error" id="lookup-error" role="alert" hidden></p>
+
+    <section class="booking-card" id="booking-card" hidden aria-live="polite">
+      <header class="booking-card__head">
+        <div>
+          <p class="booking-card__label">Booking reference</p>
+          <p class="booking-card__reference" id="card-reference">&mdash;</p>
+        </div>
+        <span class="booking-status" id="card-status">&mdash;</span>
+      </header>
+
+      <div class="booking-card__grid">
+        <div>
+          <p class="booking-card__label">Room</p>
+          <p id="card-room">&mdash;</p>
+        </div>
+        <div>
+          <p class="booking-card__label">Guest</p>
+          <p id="card-guest">&mdash;</p>
+        </div>
+        <div>
+          <p class="booking-card__label">Check-in</p>
+          <p id="card-checkin">&mdash;</p>
+        </div>
+        <div>
+          <p class="booking-card__label">Check-out</p>
+          <p id="card-checkout">&mdash;</p>
+        </div>
+        <div>
+          <p class="booking-card__label">Guests</p>
+          <p id="card-guests">&mdash;</p>
+        </div>
+        <div>
+          <p class="booking-card__label">Contact</p>
+          <p id="card-contact">&mdash;</p>
+        </div>
+      </div>
+
+      <table class="booking-totals">
+        <tbody>
+          <tr><th scope="row">Room total</th><td id="card-nightly">&mdash;</td></tr>
+          <tr id="card-service-row" hidden><th scope="row">Service charge</th><td id="card-service">&mdash;</td></tr>
+          <tr id="card-tax-row" hidden><th scope="row">Tax</th><td id="card-tax">&mdash;</td></tr>
+          <tr class="booking-totals__total"><th scope="row">Total</th><td id="card-total">&mdash;</td></tr>
+          <tr><th scope="row">Paid at front desk</th><td id="card-paid">&mdash;</td></tr>
+          <tr><th scope="row">Balance due</th><td id="card-balance">&mdash;</td></tr>
+        </tbody>
+      </table>
+
+      <p class="booking-card__note" id="card-note" hidden></p>
+
+      <div class="booking-actions">
+        <button type="button" class="btn btn-outline" id="print-booking">
+          <i class="fa-solid fa-print" aria-hidden="true"></i> Print confirmation
+        </button>
+        <button type="button" class="btn btn-danger" id="cancel-booking" hidden>
+          Cancel booking
+        </button>
+      </div>
+      <p class="booking-policy" id="cancel-policy"></p>
+    </section>
+
+    <p class="booking-back"><a href="index.html">&larr; Back to the website</a></p>
+  </main>
+
+  <footer class="booking-footer">
+    <p>Sergi's Beach Resort and Hotel &middot; Sitio Buaya, Barangay Sabang, Palompon, Leyte</p>
+    <p><a href="privacy.html">Privacy notice</a></p>
+  </footer>
+
+  <script src="booking.js"></script>
+</body>
+</html>

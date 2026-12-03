@@ -7,5 +7,8 @@ public record ReservationQuote(
         long nights,
         BigDecimal subtotal,
         BigDecimal discountPercent,
+        BigDecimal discountAmount,
+        BigDecimal serviceCharge,
+        BigDecimal taxAmount,
         BigDecimal total) {
 }

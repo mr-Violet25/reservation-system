@@ -7,19 +7,16 @@ import com.sergis.resort.model.ReservationStatus;
 import com.sergis.resort.model.User;
 import com.sergis.resort.service.ReportSummary;
 
-import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.GridLayout;
 import java.io.File;
 import java.math.BigDecimal;
@@ -28,8 +25,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
-/** Occupancy, revenue and reservation counts for a date range, plus CSV export. */
+/**
+ * Occupancy, ADR, RevPAR, revenue mix and reservation counts for a date range, plus CSV
+ * export and the end-of-day cash reconciliation.
+ */
 public final class ReportsPanel extends JPanel implements Refreshable {
 
     private final Services services;
@@ -38,18 +39,24 @@ public final class ReportsPanel extends JPanel implements Refreshable {
     private final DatePicker fromPicker;
     private final DatePicker toPicker;
     private final JLabel occupancyValue = new JLabel("-");
+    private final JLabel adrValue = new JLabel("-");
+    private final JLabel revparValue = new JLabel("-");
+    private final JLabel nightsValue = new JLabel("-");
     private final JLabel cancellationsValue = new JLabel("-");
     private final JLabel reservationsValue = new JLabel("-");
     private final RevenueTableModel revenueModel = new RevenueTableModel();
+    private final SourceTableModel sourceModel = new SourceTableModel();
     private final StatusTableModel statusModel = new StatusTableModel();
+    private final ChargesTableModel chargesModel = new ChargesTableModel();
     private final JButton generateButton = new JButton("Generate");
     private final JButton exportButton = new JButton("Export CSV");
+    private final JButton cashButton = new JButton("Cash report");
 
     public ReportsPanel(Services services, User actor) {
         this.services = services;
         this.actor = actor;
         setLayout(new BorderLayout(0, 14));
-        setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
+        setBorder(javax.swing.BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
         fromPicker = datePicker();
         toPicker = datePicker();
@@ -63,24 +70,29 @@ public final class ReportsPanel extends JPanel implements Refreshable {
         body.add(buildStats(), BorderLayout.NORTH);
 
         JTable revenueTable = new JTable(revenueModel);
+        JTable sourceTable = new JTable(sourceModel);
         JTable statusTable = new JTable(statusModel);
-        for (JTable table : new JTable[] {revenueTable, statusTable}) {
+        JTable chargesTable = new JTable(chargesModel);
+        for (JTable table : new JTable[] {revenueTable, sourceTable, statusTable, chargesTable}) {
             Ui.styleTable(table);
             table.setRowHeight(26);
         }
         revenueTable.getColumnModel().getColumn(1).setCellRenderer(Ui.moneyRenderer());
-        revenueTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        statusTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        sourceTable.getColumnModel().getColumn(1).setCellRenderer(Ui.moneyRenderer());
+        chargesTable.getColumnModel().getColumn(1).setCellRenderer(Ui.moneyRenderer());
 
-        JPanel tables = new JPanel(new GridLayout(1, 2, 14, 0));
+        JPanel tables = new JPanel(new GridLayout(2, 2, 14, 14));
         tables.setOpaque(false);
         tables.add(Ui.card(Ui.sectionLabel("Revenue by room type"), Ui.tableScroll(revenueTable)));
+        tables.add(Ui.card(Ui.sectionLabel("Revenue by booking source"), Ui.tableScroll(sourceTable)));
         tables.add(Ui.card(Ui.sectionLabel("Reservations by status"), Ui.tableScroll(statusTable)));
+        tables.add(Ui.card(Ui.sectionLabel("Charges collected"), Ui.tableScroll(chargesTable)));
         body.add(tables, BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
         Ui.primary(generateButton);
+        actions.add(cashButton);
         actions.add(exportButton);
         actions.add(generateButton);
 
@@ -89,7 +101,7 @@ public final class ReportsPanel extends JPanel implements Refreshable {
         headerText.setOpaque(false);
         headerText.add(Ui.pageTitle("Reports"));
         headerText.add(javax.swing.Box.createVerticalStrut(3));
-        headerText.add(Ui.pageSubtitle("Occupancy, revenue and bookings for a chosen range"));
+        headerText.add(Ui.pageSubtitle("Occupancy, ADR, RevPAR and revenue for a chosen range"));
 
         JPanel header = new JPanel(new BorderLayout(16, 0));
         header.setOpaque(false);
@@ -107,6 +119,7 @@ public final class ReportsPanel extends JPanel implements Refreshable {
 
         generateButton.addActionListener(e -> generate());
         exportButton.addActionListener(e -> export());
+        cashButton.addActionListener(e -> CashReportDialog.show(this, services, actor));
         generate();
     }
 
@@ -121,9 +134,12 @@ public final class ReportsPanel extends JPanel implements Refreshable {
     }
 
     private JPanel buildStats() {
-        JPanel stats = new JPanel(new GridLayout(1, 3, 14, 0));
+        JPanel stats = new JPanel(new GridLayout(2, 3, 14, 10));
         stats.setOpaque(false);
         stats.add(Ui.statCard("Occupancy", occupancyValue));
+        stats.add(Ui.statCard("ADR", adrValue));
+        stats.add(Ui.statCard("RevPAR", revparValue));
+        stats.add(Ui.statCard("Room-nights sold", nightsValue));
         stats.add(Ui.statCard("Cancellations", cancellationsValue));
         stats.add(Ui.statCard("Reservations", reservationsValue));
         return stats;
@@ -148,18 +164,33 @@ public final class ReportsPanel extends JPanel implements Refreshable {
 
     private void render(ReportSummary summary) {
         occupancyValue.setText(summary.occupancyPercent().toPlainString() + "%");
+        adrValue.setText(Ui.money(summary.adr()));
+        revparValue.setText(Ui.money(summary.revpar()));
+        nightsValue.setText(Integer.toString(summary.roomNightsSold()));
         cancellationsValue.setText(Integer.toString(summary.cancellations()));
         reservationsValue.setText(Integer.toString(summary.reservationCount()));
 
-        List<java.util.Map.Entry<String, BigDecimal>> revenue = new ArrayList<>(
+        List<Map.Entry<String, BigDecimal>> revenue = new ArrayList<>(
                 summary.revenueByRoomType().entrySet());
-        revenue.sort(Comparator.comparing(java.util.Map.Entry<String, BigDecimal>::getKey));
+        revenue.sort(Comparator.comparing(Map.Entry<String, BigDecimal>::getKey));
         revenueModel.setRows(revenue);
 
-        List<java.util.Map.Entry<ReservationStatus, Integer>> counts =
+        List<Map.Entry<String, BigDecimal>> sources = new ArrayList<>(
+                summary.revenueBySource().entrySet());
+        sources.sort(Comparator.comparing(Map.Entry<String, BigDecimal>::getKey));
+        sourceModel.setRows(sources);
+
+        List<Map.Entry<ReservationStatus, Integer>> counts =
                 new ArrayList<>(summary.countsByStatus().entrySet());
-        counts.sort(Comparator.comparing(java.util.Map.Entry<ReservationStatus, Integer>::getKey));
+        counts.sort(Comparator.comparing(Map.Entry<ReservationStatus, Integer>::getKey));
         statusModel.setRows(counts);
+
+        chargesModel.setRows(List.of(
+                new ChargeRow("Room revenue", summary.roomRevenue()),
+                new ChargeRow("Service charge", summary.serviceChargeCollected()),
+                new ChargeRow("Tax", summary.taxCollected()),
+                new ChargeRow("Grand total", summary.roomRevenue()
+                        .add(summary.serviceChargeCollected()).add(summary.taxCollected()))));
     }
 
     private void export() {
@@ -193,12 +224,15 @@ public final class ReportsPanel extends JPanel implements Refreshable {
         return picker;
     }
 
+    private record ChargeRow(String label, BigDecimal amount) {
+    }
+
     private static final class RevenueTableModel extends AbstractTableModel {
 
         private static final String[] COLUMNS = {"Room type", "Revenue"};
-        private List<java.util.Map.Entry<String, BigDecimal>> rows = List.of();
+        private List<Map.Entry<String, BigDecimal>> rows = List.of();
 
-        void setRows(List<java.util.Map.Entry<String, BigDecimal>> rows) {
+        void setRows(List<Map.Entry<String, BigDecimal>> rows) {
             this.rows = List.copyOf(rows);
             fireTableDataChanged();
         }
@@ -225,17 +259,54 @@ public final class ReportsPanel extends JPanel implements Refreshable {
 
         @Override
         public Object getValueAt(int rowIndex, int columnIndex) {
-            java.util.Map.Entry<String, BigDecimal> row = rows.get(rowIndex);
+            Map.Entry<String, BigDecimal> row = rows.get(rowIndex);
             return columnIndex == 0 ? row.getKey() : row.getValue();
+        }
+    }
+
+    private static final class SourceTableModel extends AbstractTableModel {
+
+        private static final String[] COLUMNS = {"Source", "Revenue"};
+        private List<Map.Entry<String, BigDecimal>> rows = List.of();
+
+        void setRows(List<Map.Entry<String, BigDecimal>> rows) {
+            this.rows = List.copyOf(rows);
+            fireTableDataChanged();
+        }
+
+        @Override
+        public int getRowCount() {
+            return rows.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return COLUMNS.length;
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return COLUMNS[column];
+        }
+
+        @Override
+        public Class<?> getColumnClass(int columnIndex) {
+            return columnIndex == 1 ? BigDecimal.class : String.class;
+        }
+
+        @Override
+        public Object getValueAt(int rowIndex, int columnIndex) {
+            Map.Entry<String, BigDecimal> row = rows.get(rowIndex);
+            return columnIndex == 0 ? row.getKey().replace('_', ' ') : row.getValue();
         }
     }
 
     private static final class StatusTableModel extends AbstractTableModel {
 
         private static final String[] COLUMNS = {"Status", "Reservations"};
-        private List<java.util.Map.Entry<ReservationStatus, Integer>> rows = List.of();
+        private List<Map.Entry<ReservationStatus, Integer>> rows = List.of();
 
-        void setRows(List<java.util.Map.Entry<ReservationStatus, Integer>> rows) {
+        void setRows(List<Map.Entry<ReservationStatus, Integer>> rows) {
             this.rows = List.copyOf(rows);
             fireTableDataChanged();
         }
@@ -262,8 +333,45 @@ public final class ReportsPanel extends JPanel implements Refreshable {
 
         @Override
         public Object getValueAt(int rowIndex, int columnIndex) {
-            java.util.Map.Entry<ReservationStatus, Integer> row = rows.get(rowIndex);
+            Map.Entry<ReservationStatus, Integer> row = rows.get(rowIndex);
             return columnIndex == 0 ? row.getKey().name() : row.getValue();
+        }
+    }
+
+    private static final class ChargesTableModel extends AbstractTableModel {
+
+        private static final String[] COLUMNS = {"Line", "Amount"};
+        private List<ChargeRow> rows = List.of();
+
+        void setRows(List<ChargeRow> rows) {
+            this.rows = List.copyOf(rows);
+            fireTableDataChanged();
+        }
+
+        @Override
+        public int getRowCount() {
+            return rows.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return COLUMNS.length;
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return COLUMNS[column];
+        }
+
+        @Override
+        public Class<?> getColumnClass(int columnIndex) {
+            return columnIndex == 1 ? BigDecimal.class : String.class;
+        }
+
+        @Override
+        public Object getValueAt(int rowIndex, int columnIndex) {
+            ChargeRow row = rows.get(rowIndex);
+            return columnIndex == 0 ? row.label() : row.amount();
         }
     }
 }

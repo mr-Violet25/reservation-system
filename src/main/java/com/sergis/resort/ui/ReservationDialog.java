@@ -72,6 +72,8 @@ public final class ReservationDialog extends JDialog {
     private final JLabel nightsValue = new JLabel("-");
     private final JLabel subtotalValue = new JLabel("-");
     private final JLabel discountValue = new JLabel("-");
+    private final JLabel serviceChargeValue = new JLabel("-");
+    private final JLabel taxValue = new JLabel("-");
     private final JLabel totalValue = new JLabel("-");
     private final JLabel summaryMessage = new JLabel(" ");
     private final JButton saveButton = new JButton("Save");
@@ -208,6 +210,8 @@ public final class ReservationDialog extends JDialog {
         summary.add(summaryRow("Nights", nightsValue));
         summary.add(summaryRow("Subtotal", subtotalValue));
         summary.add(summaryRow("Discount", discountValue));
+        summary.add(summaryRow("Service charge", serviceChargeValue));
+        summary.add(summaryRow("Tax", taxValue));
         JLabel totalLabel = new JLabel("Total");
         totalLabel.setFont(totalLabel.getFont().deriveFont(Font.BOLD));
         totalValue.setFont(totalValue.getFont().deriveFont(Font.BOLD));
@@ -486,7 +490,11 @@ public final class ReservationDialog extends JDialog {
     private void renderQuote(ReservationQuote quote) {
         nightsValue.setText(Long.toString(quote.nights()));
         subtotalValue.setText(Ui.money(quote.subtotal()));
-        discountValue.setText(Ui.money(quote.subtotal().subtract(quote.total())));
+        discountValue.setText(quote.discountAmount().signum() == 0
+                ? Ui.money(BigDecimal.ZERO)
+                : "-" + Ui.money(quote.discountAmount()));
+        serviceChargeValue.setText(Ui.money(quote.serviceCharge()));
+        taxValue.setText(Ui.money(quote.taxAmount()));
         totalValue.setText(Ui.money(quote.total()));
         summaryMessage.setText(" ");
     }
@@ -495,6 +503,8 @@ public final class ReservationDialog extends JDialog {
         nightsValue.setText("-");
         subtotalValue.setText("-");
         discountValue.setText("-");
+        serviceChargeValue.setText("-");
+        taxValue.setText("-");
         totalValue.setText("-");
     }
 

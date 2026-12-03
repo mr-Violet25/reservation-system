@@ -19,11 +19,15 @@ public record ReservationListItem(
         LocalDate checkIn,
         LocalDate checkOut,
         int numGuests,
+        BigDecimal subtotal,
+        BigDecimal serviceCharge,
+        BigDecimal taxAmount,
         BigDecimal total,
         BigDecimal paid,
         ReservationStatus status,
         String bookingSource,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        String bookingReference) {
 
     public long nights() {
         return ChronoUnit.DAYS.between(checkIn, checkOut);
@@ -35,5 +39,11 @@ public record ReservationListItem(
 
     public PaymentStatus paymentStatus() {
         return PaymentStatus.of(total, paid);
+    }
+
+    /** Room total after the discount, before service charge and tax. */
+    public BigDecimal roomTotal() {
+        return total.subtract(serviceCharge == null ? BigDecimal.ZERO : serviceCharge)
+                .subtract(taxAmount == null ? BigDecimal.ZERO : taxAmount);
     }
 }

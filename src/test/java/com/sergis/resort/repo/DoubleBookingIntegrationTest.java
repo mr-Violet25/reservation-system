@@ -77,8 +77,9 @@ class DoubleBookingIntegrationTest {
         AuditService audit = new AuditService(new JdbcAuditRepository(database));
 
         service = new ReservationService(new JdbcRoomRepository(database), guests, reservations,
-                payments, new JdbcSettingsRepository(database), audit,
-                new JdbcTransactionRunner(database), Clock.systemDefaultZone());
+                payments, new JdbcSettingsRepository(database),
+                new JdbcRoomBlockRepository(database), new JdbcRateRuleRepository(database),
+                audit, new JdbcTransactionRunner(database), Clock.systemDefaultZone());
 
         actor = users.findById(users.insert(TEST_USER, "Integration Test", "unused-hash", Role.ADMIN))
                 .orElseThrow();

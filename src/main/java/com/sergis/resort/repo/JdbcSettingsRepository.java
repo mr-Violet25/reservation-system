@@ -2,6 +2,7 @@ package com.sergis.resort.repo;
 
 import com.sergis.resort.service.SettingsRepository;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.Objects;
@@ -13,6 +14,8 @@ public final class JdbcSettingsRepository implements SettingsRepository {
 
     private static final Logger LOG = Logger.getLogger(JdbcSettingsRepository.class.getName());
     private static final int DEFAULT_FRONT_DESK_DISCOUNT = 10;
+    private static final int DEFAULT_IDLE_MINUTES = 10;
+    private static final int DEFAULT_ONLINE_CANCEL_HOURS = 24;
 
     private final Database database;
 
@@ -22,24 +25,85 @@ public final class JdbcSettingsRepository implements SettingsRepository {
 
     @Override
     public int frontDeskMaxDiscountPercent() {
-        String value = database.withConnection(connection -> {
+        return integer("front_desk_max_discount_percent", DEFAULT_FRONT_DESK_DISCOUNT);
+    }
+
+    @Override
+    public BigDecimal taxPercent() {
+        return decimal("tax_percent");
+    }
+
+    @Override
+    public BigDecimal serviceChargePercent() {
+        return decimal("service_charge_percent");
+    }
+
+    @Override
+    public int desktopIdleMinutes() {
+        return integer("desktop_idle_minutes", DEFAULT_IDLE_MINUTES);
+    }
+
+    @Override
+    public int onlineCancelHours() {
+        return integer("online_cancel_hours", DEFAULT_ONLINE_CANCEL_HOURS);
+    }
+
+    @Override
+    public String icalToken() {
+        String value = read("ical_token");
+        return value == null ? "" : value.trim();
+    }
+
+    @Override
+    public void update(String key, String value) {
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) "
+                            + "ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)")) {
+                statement.setString(1, key);
+                statement.setString(2, value);
+                statement.executeUpdate();
+                return null;
+            }
+        });
+    }
+
+    private int integer(String key, int fallback) {
+        String value = read(key);
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            LOG.log(Level.WARNING, "Ignoring invalid setting ''{0}'' value ''{1}''", new Object[] {key, value});
+            return fallback;
+        }
+    }
+
+    private BigDecimal decimal(String key) {
+        String value = read(key);
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        try {
+            BigDecimal parsed = new BigDecimal(value.trim());
+            return parsed.signum() < 0 ? BigDecimal.ZERO : parsed;
+        } catch (NumberFormatException e) {
+            LOG.log(Level.WARNING, "Ignoring invalid setting ''{0}'' value ''{1}''", new Object[] {key, value});
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private String read(String key) {
+        return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT setting_value FROM settings WHERE setting_key = ?")) {
-                statement.setString(1, "front_desk_max_discount_percent");
+                statement.setString(1, key);
                 try (ResultSet rs = statement.executeQuery()) {
                     return rs.next() ? rs.getString(1) : null;
                 }
             }
         });
-
-        if (value == null) {
-            return DEFAULT_FRONT_DESK_DISCOUNT;
-        }
-        try {
-            return Integer.parseInt(value.trim());
-        } catch (NumberFormatException e) {
-            LOG.log(Level.WARNING, "Ignoring invalid front-desk discount setting ''{0}''", value);
-            return DEFAULT_FRONT_DESK_DISCOUNT;
-        }
     }
 }

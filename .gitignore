@@ -12,6 +12,10 @@ portal/node_modules/
 # Runtime logs
 logs/
 
+# Database dumps and the unattended backup credentials
+backups/
+scripts/backup.env
+
 # Local toolchain downloaded for this machine
 .tools/
 

@@ -109,9 +109,10 @@ class TwoInstanceBookingIntegrationTest {
             assertEquals(1, countBookings(), "only one row may be stored");
 
             // Both pools must still work afterwards: a rolled-back conflict must return its
-            // connection and must not poison the loser's pool.
-            assertEquals(1, serviceA.search(actor, "", null, null, null).size());
-            assertEquals(1, serviceB.search(actor, "", null, null, null).size());
+            // connection and must not poison the loser's pool. Search for this test's guest,
+            // not every reservation, so real data in the developer database does not matter.
+            assertEquals(1, serviceA.search(actor, TEST_GUEST, null, null, null).size());
+            assertEquals(1, serviceB.search(actor, TEST_GUEST, null, null, null).size());
         } finally {
             pool.shutdownNow();
         }

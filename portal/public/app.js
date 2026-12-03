@@ -259,6 +259,7 @@ const reviews = [
 
 let selectedRoomId = null;
 let selectedRoomRate = null;   // API rate_per_night (source of truth for pricing)
+let selectedRoomPricing = null; // API priced total for the stay (rules, charges)
 let selectedRoomName = null;   // API room name (source of truth for booking)
 let checkInDate = '';
 let checkOutDate = '';
@@ -771,23 +772,41 @@ function initScrollEffects() {
   const sections = ['home', 'about', 'rooms', 'gallery', 'day-tour', 'dining', 'amenities', 'contact'];
   const navLinks = document.querySelectorAll('.nav-list a');
 
-  const observerOptions = { threshold: 0.18, rootMargin: '-10% 0% -60% 0%' };
+  const setActive = () => {
+    const marker = window.innerHeight * 0.35;
+    let activeId = null;
 
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        const id = entry.target.getAttribute('id');
-        navLinks.forEach(link => {
-          link.classList.toggle('active', link.getAttribute('href') === `#${id}`);
-        });
+    for (const id of sections) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.top <= marker && rect.bottom > marker) {
+        activeId = id;
+        break;
       }
-    });
-  }, observerOptions);
+    }
 
-  sections.forEach(id => {
-    const el = document.getElementById(id);
-    if (el) observer.observe(el);
-  });
+    navLinks.forEach(link => {
+      const isActive = link.getAttribute('href') === `#${activeId}`;
+      link.classList.toggle('active', isActive);
+      if (isActive) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  };
+
+  let ticking = false;
+  const requestUpdate = () => {
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(() => {
+      ticking = false;
+      setActive();
+    });
+  };
+
+  setActive();
+  window.addEventListener('scroll', requestUpdate, { passive: true });
+  window.addEventListener('resize', requestUpdate);
 }
 
 /* ── Scroll progress & reveal-on-scroll ─────────────────────────── */
@@ -1492,12 +1511,17 @@ function renderChatRoomChoices() {
     return;
   }
   const nights = chatNights();
-  const options = chatFlow.rooms.map(room => ({
-    action: 'room',
-    roomId: room.id,
-    label: room.name,
-    meta: `${chatMoney(room.rate_per_night)}/night · ${nights} night${nights === 1 ? '' : 's'} · ${chatMoney(Number(room.rate_per_night) * nights)} total · sleeps ${room.capacity}`
-  }));
+  const options = chatFlow.rooms.map(room => {
+    const pricing = room.pricing;
+    const nightly = pricing ? pricing.effectiveNightly : room.rate_per_night;
+    const total = pricing ? pricing.total : Number(room.rate_per_night) * nights;
+    return {
+      action: 'room',
+      roomId: room.id,
+      label: room.name,
+      meta: `${chatMoney(nightly)}/night · ${nights} night${nights === 1 ? '' : 's'} · ${chatMoney(total)} total · sleeps ${room.capacity}`
+    };
+  });
   options.push({ label: 'Cancel booking', action: 'cancel' });
   renderChatOptions(options);
 }
@@ -1510,7 +1534,9 @@ function chooseChatRoom(roomId) {
   chatFlow.room = room;
   chatFlow.step = 'guest';
   const nights = chatNights();
-  const total = Math.round(Number(room.rate_per_night) * nights * 100) / 100;
+  const total = room.pricing
+    ? Number(room.pricing.total)
+    : Math.round(Number(room.rate_per_night) * nights * 100) / 100;
 
   chatGuestSaid(room.name);
   appendAiMessage(`${room.name} for ${nights} night${nights === 1 ? '' : 's'} — ${chatMoney(total)} total, payable at the front desk. Who should I put the reservation under?`);
@@ -1534,6 +1560,10 @@ function appendChatGuestCard() {
       <label class="chat-card__field">Email <span>(optional)</span>
         <input type="email" name="email" autocomplete="email" placeholder="you@example.com" />
       </label>
+      <label class="chat-card__consent">
+        <input type="checkbox" name="consent" required />
+        <span>I agree to the privacy notice and to these details being stored for my booking.</span>
+      </label>
       <p class="chat-card__error" hidden></p>
       <button type="submit" class="chat-card__submit">Confirm reservation</button>
     </form>
@@ -1548,6 +1578,10 @@ function appendChatGuestCard() {
     const phone = form.elements.phone.value.trim();
     const email = form.elements.email.value.trim();
 
+    if (!form.elements.consent.checked) {
+      setChatCardError(form, 'Please agree to the privacy notice before booking.');
+      return;
+    }
     if (!fullName) {
       setChatCardError(form, 'Please enter the guest name.');
       return;
@@ -1585,7 +1619,8 @@ function appendChatGuestCard() {
           checkIn: booking.checkIn,
           checkOut: booking.checkOut,
           numGuests: booking.guests,
-          notes: 'Booked through website chat'
+          notes: 'Booked through website chat',
+          consent: true
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -1599,12 +1634,14 @@ function appendChatGuestCard() {
       }
 
       const reservation = data.reservation || {};
+      const reference = reservation.booking_reference || '';
       wrap.remove();
-      appendAiMessage(`You are booked! Confirmation #${reservation.id} — ${booking.roomName}, `
-        + `${chatPrettyDate(booking.checkIn)} to ${chatPrettyDate(booking.checkOut)}, `
+      appendAiMessage(`You are booked!${reference ? ' Your reference is ' + reference + '.' : ''} `
+        + `${booking.roomName}, ${chatPrettyDate(booking.checkIn)} to ${chatPrettyDate(booking.checkOut)}, `
         + `${booking.guests} guest${booking.guests === 1 ? '' : 's'}. `
         + `Total ${chatMoney(reservation.total)}, payable at the front desk. `
-        + `The front desk will contact you at ${phone} to confirm.`);
+        + (email ? `A confirmation was emailed to ${email}. ` : '')
+        + `Keep the reference to view or cancel online.`);
       chatFlow = null;
       renderChatOptions([
         { label: 'Book another room', action: 'book' },
@@ -1959,7 +1996,7 @@ function initBooking() {
         // If a room was preselected and still available, select it using API data
         if (selectedRoomId && availableRooms.some(r => r.id === selectedRoomId)) {
           const apiRoom = availableRooms.find(r => r.id === selectedRoomId);
-          selectRoom(apiRoom.id, apiRoom.name, Number(apiRoom.rate_per_night));
+          selectRoom(apiRoom.id, apiRoom.name, Number(apiRoom.rate_per_night), apiRoom.pricing);
         } else if (selectedRoomId) {
           // The room picked from its card is taken for these dates — ask for another.
           selectedRoomId = null;
@@ -1984,9 +2021,12 @@ function initBooking() {
     container.innerHTML = '';
 
     available.forEach(room => {
-      const nightly = Number(room.rate_per_night);
-      const computedNights = (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
-      const total = Math.round(nightly * computedNights * 100) / 100;
+      const pricing = room.pricing || null;
+      const nightly = pricing ? Number(pricing.effectiveNightly) : Number(room.rate_per_night);
+      const computedNights = pricing
+        ? pricing.nights
+        : (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
+      const total = pricing ? Number(pricing.total) : Math.round(nightly * computedNights * 100) / 100;
       const isSelected = selectedRoomId === room.id;
 
       const localRoom = rooms.find(r => r.id === room.id);
@@ -2014,20 +2054,23 @@ function initBooking() {
         </div>
         ${displayBeds ? `<div style="margin-top:0.4rem; font-size:0.82rem; color:var(--body-text);"><strong>Bed config:</strong> ${escapeHtml(displayBeds)}</div>` : ''}
       `;
-      el.addEventListener('click', () => selectRoom(room.id, room.name, nightly));
+      el.addEventListener('click', () => selectRoom(room.id, room.name, nightly, pricing));
       container.appendChild(el);
     });
   }
 
   // Select a room — uses API data (source of truth) for pricing and booking
-  function selectRoom(roomId, roomName, ratePerNight) {
+  function selectRoom(roomId, roomName, ratePerNight, pricing = null) {
     selectedRoomId = roomId;
     selectedRoomRate = ratePerNight;
+    selectedRoomPricing = pricing;
     selectedRoomName = roomName;
     showRoomBanner(roomId);
 
-    nights = (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
-    estimatedTotal = Math.round(selectedRoomRate * nights * 100) / 100;
+    nights = pricing ? pricing.nights
+      : (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
+    estimatedTotal = pricing ? Number(pricing.total)
+      : Math.round(selectedRoomRate * nights * 100) / 100;
 
     // Highlight the selected room option in the list
     document.querySelectorAll('.room-option').forEach(el => {
@@ -2068,9 +2111,14 @@ function initBooking() {
     const guestEmail = document.getElementById('guest-email').value.trim();
     const guestPhone = document.getElementById('guest-phone').value.trim();
     const notes = document.getElementById('booking-notes').value.trim() || null;
+    const consent = document.getElementById('guest-consent');
 
     let hasError = false;
 
+    if (consent && !consent.checked) {
+      showMsg(msg, 'Please agree to the privacy notice so we can store your booking details.', 'error');
+      hasError = true;
+    }
     if (!guestName) { setFieldError('guest-name', 'Full name is required.'); hasError = true; }
     if (!guestEmail) { setFieldError('guest-email', 'Email address is required.'); hasError = true; }
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail)) { setFieldError('guest-email', 'Please enter a valid email address.'); hasError = true; }
@@ -2089,7 +2137,8 @@ function initBooking() {
       checkIn: checkInDate,
       checkOut: checkOutDate,
       numGuests: parseInt(numGuests, 10),
-      notes
+      notes,
+      consent: true
     };
 
     bookingSubmitting = true;
@@ -2110,11 +2159,13 @@ function initBooking() {
         throw new Error(data.error || 'Booking request failed. Please try again.');
       }
 
-      // Success — use the real reservation id from the API; never fabricate a confirmation number
+      // Success — the reference comes from the API; never fabricate a confirmation number.
+      const reference = (data.reservation && data.reservation.booking_reference) || '';
       form.reset();
       form.style.display = 'none';
       els.bookingSuccess.style.display = 'block';
-      showToast('Booking request submitted successfully. The front desk will confirm your reservation.', 'success');
+      showBookingSuccess(reference, guestEmail);
+      showToast(`Booking confirmed${reference ? ' — ' + reference : ''}. Check your email.`, 'success');
 
       setTimeout(() => {
         closeBookingModal();
@@ -2124,7 +2175,7 @@ function initBooking() {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Submit booking request';
         resetBookingState();
-      }, 3000);
+      }, 12000);
     } catch (err) {
       showMsg(msg, err.message, 'error');
     } finally {
@@ -2135,9 +2186,35 @@ function initBooking() {
   });
 }
 
+/**
+ * Falls back to the lookup page without a prefilled code when the API response
+ * is missing a reference, rather than showing a blank confirmation.
+ */
+function showBookingSuccess(reference, email) {
+  const refEl = document.querySelector('[data-booking-reference]');
+  const noteEl = document.querySelector('[data-booking-email-note]');
+  const manageLink = document.querySelector('[data-booking-manage]');
+  const printLink = document.querySelector('[data-booking-print]');
+
+  if (refEl) {
+    refEl.textContent = reference || 'Sent by email';
+  }
+  if (noteEl) {
+    noteEl.textContent = email
+      ? `A confirmation was emailed to ${email}. Not there? Check spam or use the reference above with your email.`
+      : 'Give this reference to the front desk when you arrive.';
+  }
+  const target = reference
+    ? `booking.html?ref=${encodeURIComponent(reference)}${email ? '&email=' + encodeURIComponent(email) : ''}`
+    : 'booking.html';
+  if (manageLink) manageLink.href = target;
+  if (printLink) printLink.href = target + (target.includes('?') ? '&' : '?') + 'print=1';
+}
+
 function resetBookingState() {
   selectedRoomId = null;
   selectedRoomRate = null;
+  selectedRoomPricing = null;
   selectedRoomName = null;
   checkInDate = '';
   checkOutDate = '';
@@ -2164,8 +2241,12 @@ function updateSteps(activeIndex) {
 }
 
 function updateSummary() {
-  const computedNights = (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
-  estimatedTotal = Math.round(selectedRoomRate * computedNights * 100) / 100;
+  const computedNights = selectedRoomPricing
+    ? selectedRoomPricing.nights
+    : (new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24);
+  estimatedTotal = selectedRoomPricing
+    ? Number(selectedRoomPricing.total)
+    : Math.round(selectedRoomRate * computedNights * 100) / 100;
 
   const formatDate = (d) => new Date(d).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 

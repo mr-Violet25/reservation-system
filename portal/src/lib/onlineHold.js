@@ -1,5 +1,7 @@
 'use strict';
 
+const { enqueueEmail, expiryEmail } = require('./notifications');
+
 const SETTING_KEY = 'online_hold_hours';
 const DEFAULT_SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 const MAX_HOLD_HOURS = 24 * 365;
@@ -64,8 +66,12 @@ async function expireUnpaidOnlineBookings(pool, hours, now = new Date()) {
     await connection.beginTransaction();
 
     const [rows] = await connection.query(
-      `SELECT r.id, DATE_FORMAT(r.check_in, '%Y-%m-%d') AS check_in
+      `SELECT r.id, r.booking_reference, DATE_FORMAT(r.check_in, '%Y-%m-%d') AS check_in,
+              g.full_name AS guest_name, g.email AS guest_email,
+              rm.name AS room_name
          FROM reservations r
+         JOIN guests g ON g.id = r.guest_id
+         JOIN rooms rm ON rm.id = r.room_id
         WHERE r.booking_source = 'ONLINE'
           AND r.status = 'CONFIRMED'
           AND r.created_at < ?
@@ -92,6 +98,17 @@ async function expireUnpaidOnlineBookings(pool, hours, now = new Date()) {
          VALUES (NULL, 'ONLINE', 'RESERVATION_CANCELLED', 'RESERVATION', ?, ?)`,
         [row.id, `Hold expired: unpaid online booking, check-in ${row.check_in}, hold ${hours}h`]
       );
+
+      // Tell the guest their room was released. Queued in this transaction so a
+      // mail failure can never leave a vanished booking with no record of why.
+      const notice = expiryEmail({
+        reference: row.booking_reference,
+        guestName: row.guest_name,
+        roomName: row.room_name,
+        checkIn: row.check_in
+      });
+      await enqueueEmail(connection, row.guest_email, notice.subject, notice.body,
+        'RESERVATION', row.id);
     }
 
     await connection.commit();

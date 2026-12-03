@@ -28,6 +28,8 @@ public final class RoomsPanel extends JPanel implements Refreshable {
     private final JButton addButton = Ui.primary("Add room");
     private final JButton editButton = new JButton("Edit room");
     private final JButton toggleButton = new JButton("Deactivate");
+    private final JButton blockButton = new JButton("Block dates…");
+    private final JButton ratesButton = new JButton("Seasonal rates…");
     private final JLabel countLabel = Ui.pageSubtitle("Loading rooms…");
 
     public RoomsPanel(Services services, User actor) {
@@ -52,14 +54,20 @@ public final class RoomsPanel extends JPanel implements Refreshable {
         addButton.setVisible(canManage);
         editButton.setVisible(canManage);
         toggleButton.setVisible(canManage);
+        blockButton.setVisible(canManage);
+        ratesButton.setVisible(canManage);
         addButton.addActionListener(e -> addRoom());
         editButton.addActionListener(e -> editRoom());
         toggleButton.addActionListener(e -> toggleActive());
+        blockButton.addActionListener(e -> RoomBlocksDialog.show(this, services, actor, this::refresh));
+        ratesButton.addActionListener(e -> RateRulesDialog.show(this, services, actor));
         JButton refreshButton = new JButton("Refresh");
         refreshButton.addActionListener(e -> refresh());
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
+        actions.add(ratesButton);
+        actions.add(blockButton);
         actions.add(toggleButton);
         actions.add(editButton);
         actions.add(refreshButton);

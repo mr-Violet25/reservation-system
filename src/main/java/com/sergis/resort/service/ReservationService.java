@@ -2,6 +2,7 @@ package com.sergis.resort.service;
 
 import com.sergis.resort.model.Guest;
 import com.sergis.resort.model.Permission;
+import com.sergis.resort.model.RateRule;
 import com.sergis.resort.model.Reservation;
 import com.sergis.resort.model.ReservationStatus;
 import com.sergis.resort.model.Role;
@@ -13,8 +14,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,7 +24,8 @@ import java.util.Optional;
  * atomic booking transaction.
  *
  * <p>A stay is half-open {@code [check_in, check_out)}, so a room can be re-let on the day
- * one guest leaves. Only CONFIRMED and CHECKED_IN reservations block a room.
+ * one guest leaves. Only CONFIRMED and CHECKED_IN reservations block a room, and a
+ * maintenance block blocks the dates it covers.
  */
 public final class ReservationService {
 
@@ -42,19 +43,24 @@ public final class ReservationService {
     private final ReservationRepository reservations;
     private final PaymentRepository payments;
     private final SettingsRepository settings;
+    private final RoomBlockRepository blocks;
+    private final RateRuleRepository rateRules;
     private final AuditService audit;
     private final TransactionRunner transactions;
     private final Clock clock;
 
     public ReservationService(RoomRepository rooms, GuestRepository guests,
                               ReservationRepository reservations, PaymentRepository payments,
-                              SettingsRepository settings, AuditService audit,
+                              SettingsRepository settings, RoomBlockRepository blocks,
+                              RateRuleRepository rateRules, AuditService audit,
                               TransactionRunner transactions, Clock clock) {
         this.rooms = Objects.requireNonNull(rooms, "rooms");
         this.guests = Objects.requireNonNull(guests, "guests");
         this.reservations = Objects.requireNonNull(reservations, "reservations");
         this.payments = Objects.requireNonNull(payments, "payments");
         this.settings = Objects.requireNonNull(settings, "settings");
+        this.blocks = Objects.requireNonNull(blocks, "blocks");
+        this.rateRules = Objects.requireNonNull(rateRules, "rateRules");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -64,7 +70,8 @@ public final class ReservationService {
      * Books a room, optionally taking a deposit in the same transaction.
      *
      * @param deposit optional; must be positive and have a method
-     * @throws BookingException        bad dates, capacity, inactive room or an overlap
+     * @throws BookingException        bad dates, capacity, inactive room, a maintenance
+     *                                 block or an overlap
      * @throws AccessDeniedException   missing permission, or a discount above the actor's limit
      */
     public Reservation create(User actor, int guestId, int roomId, LocalDate checkIn,
@@ -78,15 +85,16 @@ public final class ReservationService {
         validateGuests(numGuests, room);
         requireValidDeposit(deposit);
         BigDecimal discount = resolveDiscount(actor, discountPercent);
+        requireNotBlocked(room, checkIn, checkOut);
 
         if (reservations.overlaps(roomId, checkIn, checkOut, null)) {
             throw conflict(room);
         }
 
-        BigDecimal subtotal = price(room, checkIn, checkOut);
-        BigDecimal total = applyDiscount(subtotal, discount);
+        Charges charges = price(room, checkIn, checkOut, discount);
         ReservationDraft draft = new ReservationDraft(guestId, roomId, checkIn, checkOut, numGuests,
-                subtotal, discount, total, validateNotes(notes), actor.id());
+                charges.subtotal(), discount, charges.serviceCharge(), charges.tax(),
+                charges.total(), validateNotes(notes), actor.id());
 
         return transactions.run(() -> {
             // Locking the room row here is what makes the re-check safe: a second booking of
@@ -97,6 +105,7 @@ public final class ReservationService {
             if (!locked.active()) {
                 throw new BookingException(locked.name() + " is not available for booking.");
             }
+            requireNotBlocked(locked, checkIn, checkOut);
             if (reservations.overlapsLocking(roomId, checkIn, checkOut, null)) {
                 throw conflict(locked);
             }
@@ -134,22 +143,24 @@ public final class ReservationService {
         validateDates(checkIn, checkOut);
         validateGuests(numGuests, room);
         BigDecimal discount = resolveDiscount(actor, discountPercent);
+        requireNotBlocked(room, checkIn, checkOut);
 
         if (reservations.overlaps(roomId, checkIn, checkOut, reservationId)) {
             throw conflict(room);
         }
 
-        BigDecimal subtotal = price(room, checkIn, checkOut);
+        Charges charges = price(room, checkIn, checkOut, discount);
         Reservation updated = new Reservation(existing.id(), existing.guestId(), roomId, checkIn,
-                checkOut, numGuests, subtotal, discount, applyDiscount(subtotal, discount),
-                ReservationStatus.CONFIRMED, validateNotes(notes), existing.createdBy(),
-                existing.createdAt());
+                checkOut, numGuests, charges.subtotal(), discount, charges.serviceCharge(),
+                charges.tax(), charges.total(), ReservationStatus.CONFIRMED,
+                validateNotes(notes), existing.createdBy(), existing.createdAt());
 
         transactions.run(() -> {
             rooms.lock(roomId);
             if (!rooms.findById(roomId).map(Room::active).orElse(false)) {
                 throw new BookingException(room.name() + " is not available for booking.");
             }
+            requireNotBlocked(room, checkIn, checkOut);
             if (reservations.overlapsLocking(roomId, checkIn, checkOut, reservationId)) {
                 throw conflict(room);
             }
@@ -282,6 +293,7 @@ public final class ReservationService {
         LocalDate tomorrow = today.plusDays(1);
         int availableTonight = (int) rooms.findActive().stream()
                 .filter(room -> !reservations.overlaps(room.id(), today, tomorrow, null))
+                .filter(room -> !blocks.overlaps(room.id(), today, tomorrow))
                 .count();
         return new TodaySnapshot(today,
                 reservations.arrivalsOn(today),
@@ -299,7 +311,7 @@ public final class ReservationService {
 
     /**
      * Active rooms that are free for the half-open range, excluding the reservation being
-     * edited so it does not rule out its own room.
+     * edited so it does not rule out its own room. Rooms blocked for maintenance are left out.
      */
     public List<Room> availableRooms(User actor, LocalDate checkIn, LocalDate checkOut,
                                      Integer excludeReservationId)
@@ -309,12 +321,13 @@ public final class ReservationService {
         return rooms.findActive().stream()
                 .filter(room -> !reservations.overlaps(room.id(), checkIn, checkOut,
                         excludeReservationId))
+                .filter(room -> !blocks.overlaps(room.id(), checkIn, checkOut))
                 .toList();
     }
 
     /**
      * Prices a prospective stay so the dialog can show the summary while the user types.
-     * Applies the same discount rules as saving, so an over-limit discount fails here too.
+     * Applies the same rate rules, charges and discount rules as saving.
      */
     public ReservationQuote quote(User actor, int roomId, LocalDate checkIn, LocalDate checkOut,
                                   BigDecimal discountPercent)
@@ -323,9 +336,12 @@ public final class ReservationService {
         Room room = requireBookableRoom(roomId);
         validateDates(checkIn, checkOut);
         BigDecimal discount = resolveDiscount(actor, discountPercent);
-        BigDecimal subtotal = price(room, checkIn, checkOut);
-        return new ReservationQuote(ChronoUnit.DAYS.between(checkIn, checkOut), subtotal, discount,
-                applyDiscount(subtotal, discount));
+        Charges charges = price(room, checkIn, checkOut, discount);
+        long nights = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
+        BigDecimal discounted = applyDiscount(charges.subtotal(), discount);
+        return new ReservationQuote(nights, charges.subtotal(), discount,
+                charges.subtotal().subtract(discounted), charges.serviceCharge(),
+                charges.tax(), charges.total());
     }
 
     private Reservation shortenStay(User actor, Reservation existing, int roomId,
@@ -350,20 +366,23 @@ public final class ReservationService {
         }
 
         long oldNights = existing.nights();
-        long newNights = ChronoUnit.DAYS.between(checkIn, checkOut);
+        long newNights = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
         if (newNights >= oldNights) {
             throw new BookingException("An in-house stay can only be shortened.");
         }
 
+        // Keep the nightly rate the guest was booked at, then re-apply the charges.
         BigDecimal nightlyRate = existing.subtotal()
                 .divide(BigDecimal.valueOf(oldNights), 2, RoundingMode.HALF_UP);
         BigDecimal subtotal = nightlyRate.multiply(BigDecimal.valueOf(newNights))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal total = applyDiscount(subtotal, existing.discountPercent());
+        Charges charges = chargesFor(subtotal, existing.discountPercent());
 
         Reservation shortened = new Reservation(existing.id(), existing.guestId(), existing.roomId(),
-                checkIn, checkOut, existing.numGuests(), subtotal, existing.discountPercent(), total,
-                ReservationStatus.CHECKED_IN, existing.notes(), existing.createdBy(), existing.createdAt());
+                checkIn, checkOut, existing.numGuests(), subtotal, existing.discountPercent(),
+                charges.serviceCharge(), charges.tax(), charges.total(),
+                ReservationStatus.CHECKED_IN, existing.notes(), existing.createdBy(),
+                existing.createdAt());
 
         transactions.run(() -> {
             reservations.update(shortened);
@@ -407,6 +426,14 @@ public final class ReservationService {
     private Reservation requireReservation(int id) throws BookingException {
         return reservations.findById(id)
                 .orElseThrow(() -> new BookingException("That reservation no longer exists."));
+    }
+
+    private void requireNotBlocked(Room room, LocalDate checkIn, LocalDate checkOut)
+            throws BookingException {
+        if (blocks.overlaps(room.id(), checkIn, checkOut)) {
+            throw new BookingException(room.name()
+                    + " is out of service for maintenance on some of those dates.");
+        }
     }
 
     private void validateDates(LocalDate checkIn, LocalDate checkOut) throws BookingException {
@@ -462,10 +489,51 @@ public final class ReservationService {
         return discount;
     }
 
-    private static BigDecimal price(Room room, LocalDate checkIn, LocalDate checkOut) {
-        long nights = ChronoUnit.DAYS.between(checkIn, checkOut);
-        return room.ratePerNight().multiply(BigDecimal.valueOf(nights))
+    /**
+     * Prices every night separately so a seasonal rule can cover only part of a stay,
+     * then applies the discount, the service charge and the tax in that order.
+     */
+    private Charges price(Room room, LocalDate checkIn, LocalDate checkOut, BigDecimal discount) {
+        List<RateRule> rules = rateRules.activeForRange(room.id(), checkIn, checkOut);
+        BigDecimal subtotal = BigDecimal.ZERO;
+        for (LocalDate night = checkIn; night.isBefore(checkOut); night = night.plusDays(1)) {
+            RateRule rule = bestRule(rules, night, room.id());
+            BigDecimal rate = room.ratePerNight();
+            if (rule != null) {
+                rate = rate.multiply(HUNDRED.add(rule.adjustmentPercent()))
+                        .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+            }
+            subtotal = subtotal.add(rate);
+        }
+        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        return chargesFor(subtotal, discount);
+    }
+
+    private Charges chargesFor(BigDecimal subtotal, BigDecimal discount) {
+        BigDecimal discounted = applyDiscount(subtotal, discount);
+        BigDecimal serviceCharge = discounted.multiply(settings.serviceChargePercent())
+                .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        BigDecimal tax = discounted.add(serviceCharge).multiply(settings.taxPercent())
+                .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        BigDecimal total = discounted.add(serviceCharge).add(tax)
                 .setScale(2, RoundingMode.HALF_UP);
+        return new Charges(subtotal, serviceCharge, tax, total);
+    }
+
+    /**
+     * The most specific rule covering a night: the room's own rule beats an all-rooms rule,
+     * then the latest start date, then the newest row. Sorting here rather than trusting the
+     * repository keeps the price the same however the rows came back.
+     */
+    private static RateRule bestRule(List<RateRule> rules, LocalDate night, int roomId) {
+        return rules.stream()
+                .filter(rule -> rule.appliesTo(roomId))
+                .filter(rule -> !night.isBefore(rule.startDate()) && night.isBefore(rule.endDate()))
+                .min(Comparator
+                        .comparing((RateRule rule) -> rule.roomId() == null ? 1 : 0)
+                        .thenComparing(RateRule::startDate, Comparator.reverseOrder())
+                        .thenComparing(rule -> -rule.id()))
+                .orElse(null);
     }
 
     private static BigDecimal applyDiscount(BigDecimal subtotal, BigDecimal discountPercent) {
@@ -502,5 +570,10 @@ public final class ReservationService {
             throw new BookingException("Notes must be at most 500 characters.");
         }
         return clean;
+    }
+
+    /** Priced values for one stay. {@code total} includes service charge and tax. */
+    private record Charges(BigDecimal subtotal, BigDecimal serviceCharge, BigDecimal tax,
+                           BigDecimal total) {
     }
 }
