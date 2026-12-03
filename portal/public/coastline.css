@@ -1706,6 +1706,10 @@ p.testimonial-source {
   color: inherit;
 }
 
+.hero__stat--rating dd span {
+  font-size: inherit;
+}
+
 #summary-total,
 .price-value,
 .rating-value {

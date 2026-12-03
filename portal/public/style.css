@@ -4198,3 +4198,7 @@ img.footer__wordmark {
   font-size: inherit;
   color: inherit;
 }
+
+.hero__stat--rating dd span {
+  font-size: inherit;
+}
