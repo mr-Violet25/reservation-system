@@ -909,10 +909,12 @@ h1, h2, h3, h4, h5 {
 }
 
 .room-price__amount {
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 1.9rem;
   line-height: 1;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .room-price__unit {
@@ -1094,8 +1096,11 @@ h1, h2, h3, h4, h5 {
 }
 
 .day-rate {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 2.35rem;
   color: #F0E9D9;
+  font-variant-numeric: tabular-nums;
 }
 
 .day-rate--free {
@@ -1113,7 +1118,10 @@ h1, h2, h3, h4, h5 {
 }
 
 .fee-table .rate-cell {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   color: var(--clay-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .fee-table caption,
@@ -1156,10 +1164,13 @@ h1, h2, h3, h4, h5 {
 }
 
 .package__rate {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   margin-top: 0.4rem;
   padding-top: 0;
   font-size: 1.3rem;
   color: var(--clay);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Amenities & FAQ ─────────────────────────────────────────────────────── */
@@ -1248,9 +1259,11 @@ h1, h2, h3, h4, h5 {
 }
 
 .testimonial-score {
-  font-family: var(--font-sans);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 0.7rem;
   letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
 }
 
 .testimonial-location {
@@ -1675,4 +1688,19 @@ p.testimonial-source {
     transform: scaleY(1);
     opacity: 1;
   }
+}
+
+/* ── Pricing & rating typography (Inter) ──────────────────────────────── */
+.hero__stat--rating dd {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#summary-total,
+.price-value,
+.rating-value {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }

@@ -1245,9 +1245,11 @@ input, select, textarea {
 }
 
 .room-price__amount {
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 1.25rem;
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .room-price__unit {
@@ -1627,11 +1629,13 @@ input, select, textarea {
 }
 
 .day-rate {
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 1.6rem;
   line-height: 1.2;
   color: var(--sand);
   margin: 0.35rem 0 0.6rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .day-rate span {
@@ -1702,10 +1706,12 @@ input, select, textarea {
 }
 
 .fee-table .rate-cell {
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 0.95rem;
   color: var(--sand);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .fee-table .rate-free {
@@ -1843,11 +1849,13 @@ input, select, textarea {
 }
 
 .package__rate {
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 1.05rem;
   color: var(--clay);
   margin-top: auto;
   padding-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Amenities & FAQ ─────────────────────────────────────────────────────── */
@@ -2107,9 +2115,11 @@ input, select, textarea {
 }
 
 .testimonial-score {
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 0.9rem;
   color: var(--sand);
+  font-variant-numeric: tabular-nums;
 }
 
 .testimonial-body {
@@ -3230,8 +3240,10 @@ img.footer__wordmark {
 }
 
 .room-banner__rate #room-banner-rate {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 600;
   color: inherit;
+  font-variant-numeric: tabular-nums;
 }
 
 .room-banner__unit {
@@ -3525,9 +3537,11 @@ img.footer__wordmark {
 .opt-rate {
   flex-shrink: 0;
   margin-left: auto;
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 0.9rem;
   color: var(--clay);
+  font-variant-numeric: tabular-nums;
 }
 
 .room-option p {
@@ -4159,4 +4173,20 @@ img.footer__wordmark {
     opacity: 1;
     transform: none;
   }
+}
+
+/* ── Pricing & rating typography (Inter) ──────────────────────────────── */
+#summary-total,
+.price-value,
+.rating-value {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero__stat--rating dd,
+.hero__stat--rating .rating-value {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
