@@ -1610,7 +1610,7 @@ input, select, textarea {
 }
 
 .day-card__index {
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-style: italic;
   font-size: 0.72rem;
   letter-spacing: 0.05em;
@@ -1619,7 +1619,7 @@ input, select, textarea {
 }
 
 .day-card h3 {
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-size: 1.15rem;
   font-weight: 400;
   letter-spacing: -0.01em;
