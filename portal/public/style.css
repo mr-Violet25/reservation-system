@@ -4194,4 +4194,5 @@ img.footer__wordmark {
 
 .hero__stat--rating dd .rating-value {
   font-size: inherit;
+  color: inherit;
 }
