@@ -384,14 +384,16 @@ h1, h2, h3, h4, h5 {
 }
 
 .hero__stat dd {
-  font-family: 'Outfit', var(--font-sans);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: clamp(1.9rem, 3vw, 2.4rem);
   line-height: 1;
   color: var(--sand);
 }
 
 .hero__stat dd span {
-  font-family: var(--font-sans);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
   font-size: 0.56rem;
   letter-spacing: 0.14em;
   color: rgba(240, 231, 214, 0.6);
