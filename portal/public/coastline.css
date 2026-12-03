@@ -1691,7 +1691,9 @@ p.testimonial-source {
 }
 
 /* ── Pricing & rating typography (Inter) ──────────────────────────────── */
-.hero__stat--rating dd {
+.hero__stat--rating dd,
+.hero__stat--rating dd span,
+.hero__stat--rating dd .rating-value {
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
