@@ -443,9 +443,9 @@ public final class MainFrame extends JFrame {
         JPanel bar = new JPanel(new BorderLayout(16, 0)) {
             @Override
             protected void paintComponent(Graphics graphics) {
-                graphics.setColor(Theme.SURFACE);
+                graphics.setColor(Theme.SIDEBAR_BG);
                 graphics.fillRect(0, 0, getWidth(), getHeight());
-                graphics.setColor(Theme.BORDER_SOFT);
+                graphics.setColor(Theme.SIDEBAR_LINE);
                 graphics.fillRect(0, getHeight() - 1, getWidth(), 1);
             }
         };
@@ -460,14 +460,14 @@ public final class MainFrame extends JFrame {
         dot.setForeground(Theme.ACCENT);
         JLabel console = new JLabel("SERGI'S CONSOLE");
         console.setFont(Theme.font(Font.BOLD, 9));
-        console.setForeground(Theme.MUTED);
+        console.setForeground(Theme.SIDEBAR_MUTED);
         console.setBorder(BorderFactory.createEmptyBorder(0, 9, 0, 11));
         JLabel slash = new JLabel("/");
         slash.setFont(Theme.font(Font.PLAIN, 12));
-        slash.setForeground(Theme.FAINT);
+        slash.setForeground(Theme.SIDEBAR_MUTED);
         slash.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 11));
         crumbLabel.setFont(Theme.display(Font.PLAIN, 17));
-        crumbLabel.setForeground(Theme.TEXT);
+        crumbLabel.setForeground(Theme.SIDEBAR_TEXT);
         left.add(dot);
         left.add(console);
         left.add(slash);
@@ -476,22 +476,22 @@ public final class MainFrame extends JFrame {
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         right.setOpaque(false);
         dateLabel.setFont(Theme.font(Font.BOLD, 9));
-        dateLabel.setForeground(Theme.MUTED);
+        dateLabel.setForeground(Theme.SIDEBAR_MUTED);
         dateLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 14));
         JPanel divider = new JPanel() {
             @Override
             protected void paintComponent(Graphics graphics) {
-                graphics.setColor(Theme.BORDER);
+                graphics.setColor(Theme.SIDEBAR_LINE);
                 graphics.fillRect(0, 0, 1, getHeight());
             }
         };
         divider.setOpaque(false);
         divider.setPreferredSize(new Dimension(15, 14));
         clockLabel.setFont(Theme.mono(Font.BOLD, 13));
-        clockLabel.setForeground(Theme.TEXT);
+        clockLabel.setForeground(Theme.SIDEBAR_TEXT);
         JLabel zone = new JLabel("PHT");
         zone.setFont(Theme.font(Font.BOLD, 8));
-        zone.setForeground(Theme.FAINT);
+        zone.setForeground(Theme.SIDEBAR_MUTED);
         zone.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
         right.add(dateLabel);
         right.add(divider);
