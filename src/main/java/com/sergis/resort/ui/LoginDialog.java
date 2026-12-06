@@ -7,8 +7,8 @@ import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.Icon;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -17,27 +17,34 @@ import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.event.ActionEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Cursor;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Window;
 import java.awt.event.KeyEvent;
+import java.awt.geom.Path2D;
 
 /** Sign-in window: an ink brand panel beside a quiet paper form. Closes with null on cancel. */
 public final class LoginDialog extends JDialog {
 
+    /** Credential inputs keep one calm blue frame, focused or not. */
+    private static final Color FIELD_BORDER = new Color(0x2F, 0x6F, 0xB7);
+
     private final AuthService auth;
     private final JTextField usernameField = new JTextField(18);
-    private final JPasswordField passwordField = new JPasswordField(18);
+    private final EyePasswordField passwordField = new EyePasswordField(18);
     private final JButton signInButton = new JButton("Sign in");
-    private final JCheckBox showPassword = new JCheckBox("Show password");
     private User result;
 
     LoginDialog(Window owner, AuthService auth) {
@@ -94,6 +101,8 @@ public final class LoginDialog extends JDialog {
         usernameField.setFont(Theme.font(Font.PLAIN, 13));
         passwordField.setFont(Theme.font(Font.PLAIN, 13));
         passwordField.setEchoChar('•');
+        blueBorder(usernameField);
+        blueBorder(passwordField);
 
         JPanel fields = new JPanel();
         fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
@@ -101,14 +110,6 @@ public final class LoginDialog extends JDialog {
         fields.setAlignmentX(Component.LEFT_ALIGNMENT);
         addField(fields, "USERNAME", usernameField);
         addField(fields, "PASSWORD", passwordField);
-
-        showPassword.setFont(Theme.font(Font.PLAIN, 11));
-        showPassword.setForeground(Theme.MUTED);
-        showPassword.setOpaque(false);
-        showPassword.setFocusPainted(false);
-        showPassword.setAlignmentX(Component.LEFT_ALIGNMENT);
-        showPassword.addActionListener(e -> passwordField.setEchoChar(
-                showPassword.isSelected() ? (char) 0 : '•'));
 
         JButton cancel = new JButton("Cancel");
         cancel.addActionListener(e -> dispose());
@@ -136,8 +137,6 @@ public final class LoginDialog extends JDialog {
         form.add(caption);
         form.add(Box.createVerticalStrut(30));
         form.add(fields);
-        form.add(Box.createVerticalStrut(10));
-        form.add(showPassword);
         form.add(Box.createVerticalStrut(26));
         form.add(buttons);
         form.add(Box.createVerticalStrut(20));
@@ -155,6 +154,13 @@ public final class LoginDialog extends JDialog {
                 to.requestFocusInWindow();
             }
         });
+    }
+
+    /** Keeps the stock field frame, but pins its edge to {@link #FIELD_BORDER} in every state. */
+    private static void blueBorder(JTextField field) {
+        String hex = String.format("%06X", FIELD_BORDER.getRGB() & 0xFFFFFF);
+        field.putClientProperty("FlatLaf.style", "borderColor: #" + hex
+                + "; focusedBorderColor: #" + hex);
     }
 
     private static void addField(JPanel form, String label, JTextField field) {
@@ -184,6 +190,97 @@ public final class LoginDialog extends JDialog {
             result = user;
             dispose();
         });
+    }
+
+    /**
+     * Password input that keeps the username input's native field frame (same border, radius and
+     * padding) and shows the clickable eye through FlatLaf's trailing icon slot.
+     */
+    private static final class EyePasswordField extends JPasswordField {
+
+        private static final String TRAILING_ICON = "JTextField.trailingIcon";
+        private static final int EYE_WIDTH = 44;
+        private final Icon maskedEye = new EyeIcon(false);
+        private final Icon openEye = new EyeIcon(true);
+        private boolean revealed;
+
+        EyePasswordField(int columns) {
+            super(columns);
+            putClientProperty(TRAILING_ICON, maskedEye);
+            setToolTipText("Show password");
+            Cursor hand = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
+            Cursor text = Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR);
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (overEye(e.getX())) {
+                        toggle();
+                    }
+                }
+            });
+            addMouseMotionListener(new MouseMotionAdapter() {
+                @Override
+                public void mouseMoved(MouseEvent e) {
+                    setCursor(overEye(e.getX()) ? hand : text);
+                }
+            });
+        }
+
+        private boolean overEye(int x) {
+            return x >= getWidth() - EYE_WIDTH;
+        }
+
+        private void toggle() {
+            revealed = !revealed;
+            setEchoChar(revealed ? (char) 0 : '•');
+            putClientProperty(TRAILING_ICON, revealed ? openEye : maskedEye);
+            setToolTipText(revealed ? "Hide password" : "Show password");
+        }
+    }
+
+    /** Eye toggle: open when the password is revealed, struck through when it is masked. */
+    private static final class EyeIcon implements Icon {
+
+        private final boolean open;
+
+        EyeIcon(boolean open) {
+            this.open = open;
+        }
+
+        @Override
+        public void paintIcon(Component c, Graphics graphics, int x, int y) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+                g.translate(x, y);
+                g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND,
+                        BasicStroke.JOIN_ROUND));
+                g.setColor(Theme.MUTED);
+                Path2D almond = new Path2D.Double();
+                almond.moveTo(1.5, 9);
+                almond.quadTo(9, 2.5, 16.5, 9);
+                almond.quadTo(9, 15.5, 1.5, 9);
+                almond.closePath();
+                g.draw(almond);
+                g.fillOval(6, 6, 6, 6);
+                if (!open) {
+                    g.drawLine(3, 15, 15, 3);
+                }
+            } finally {
+                g.dispose();
+            }
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 18;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 18;
+        }
     }
 
     /** Ink brand panel with a tide-line motif behind the wordmark. */
