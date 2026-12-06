@@ -9,14 +9,12 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
-import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import java.awt.BorderLayout;
@@ -26,9 +24,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Real-time chat panel: shows conversations waiting for a staff reply. Selecting a
- * conversation opens a modal dialog with its message history and reply box, keeping
- * messages separate from the conversation list.
+ * Real-time chat panel: shows conversations waiting for a staff reply, lets staff read the
+ * message history and send a reply. Replies are written to the same MySQL database the
+ * online portal uses, so the guest sees them instantly.
  */
 public final class ChatPanel extends JPanel implements Refreshable {
 
@@ -38,10 +36,16 @@ public final class ChatPanel extends JPanel implements Refreshable {
     private final ConversationTableModel conversationModel = new ConversationTableModel();
     private final JTable conversationTable = new JTable(conversationModel);
 
+    private final JPanel messageListPanel = new JPanel();
+    private final JScrollPane messageScroll = new JScrollPane(messageListPanel);
+
+    private final JButton refreshButton = new JButton("Refresh");
+    private final JButton replyButton = new JButton("Send reply");
+    private final JTextField replyField = new JTextField();
     private final JLabel waitingLabel = Ui.pageSubtitle("0 conversations waiting");
     private final JLabel resultLabel = Ui.pageSubtitle("Loading…");
 
-    private final JButton refreshButton = new JButton("Refresh");
+    private Integer selectedConversationId;
 
     public ChatPanel(Services services, User actor) {
         this.services = services;
@@ -73,6 +77,13 @@ public final class ChatPanel extends JPanel implements Refreshable {
             }
         });
 
+        messageListPanel.setLayout(new BoxLayout(messageListPanel, BoxLayout.Y_AXIS));
+        messageListPanel.setOpaque(false);
+        messageListPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        messageScroll.setBorder(BorderFactory.createEmptyBorder());
+        messageScroll.getViewport().setBackground(Theme.SURFACE);
+        messageScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+
         JPanel top = new JPanel(new BorderLayout(16, 0));
         top.setOpaque(false);
         JPanel text = new JPanel();
@@ -91,25 +102,55 @@ public final class ChatPanel extends JPanel implements Refreshable {
         top.add(actions, BorderLayout.EAST);
 
         add(top, BorderLayout.NORTH);
-        add(Ui.tableScroll(conversationTable), BorderLayout.CENTER);
 
+        javax.swing.JSplitPane split = new javax.swing.JSplitPane(
+                javax.swing.JSplitPane.HORIZONTAL_SPLIT,
+                leftPane(), rightPane());
+        split.setResizeWeight(0.45);
+        split.setDividerLocation(420);
+        split.setBorder(BorderFactory.createEmptyBorder());
+        split.setOpaque(false);
+        add(split, BorderLayout.CENTER);
+
+        replyField.putClientProperty("JTextField.placeholderText",
+                "Type your reply and press Send…");
+        replyField.addActionListener(e -> sendReply());
+        replyButton.addActionListener(e -> sendReply());
         refreshButton.addActionListener(e -> refresh());
 
         conversationTable.getSelectionModel().addListSelectionListener(e -> {
             if (e.getValueIsAdjusting()) {
                 return;
             }
-            Integer conversationId = selectedConversationId();
-            if (conversationId == null) {
-                return;
-            }
-            openMessagesDialog(conversationId);
-            // Clear selection so the same conversation can be reopened later.
-            SwingUtilities.invokeLater(() -> conversationTable.clearSelection());
+            selectedConversationId = selectedConversationId();
+            loadMessages(selectedConversationId);
         });
 
         setPreferredSize(new Dimension(1000, 560));
         refresh();
+    }
+
+    private JPanel leftPane() {
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.setOpaque(false);
+        panel.add(Ui.sectionLabel("Conversations  ·  waiting first"), BorderLayout.NORTH);
+        panel.add(Ui.tableScroll(conversationTable), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel rightPane() {
+        JPanel panel = new JPanel(new BorderLayout(0, 8));
+        panel.setOpaque(false);
+        panel.add(Ui.sectionLabel("Messages"), BorderLayout.NORTH);
+        panel.add(messageScroll, BorderLayout.CENTER);
+
+        JPanel input = new JPanel(new BorderLayout(8, 0));
+        input.setOpaque(false);
+        input.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+        input.add(replyField, BorderLayout.CENTER);
+        input.add(replyButton, BorderLayout.EAST);
+        panel.add(input, BorderLayout.SOUTH);
+        return panel;
     }
 
     @Override
@@ -133,93 +174,67 @@ public final class ChatPanel extends JPanel implements Refreshable {
             resultLabel.setText(waiting.isEmpty()
                     ? "No conversations waiting for a reply."
                     : "Select a conversation to read and reply.");
+            if (selectedConversationId != null && !waiting.isEmpty()) {
+                boolean stillThere = waiting.stream()
+                        .anyMatch(c -> c.id() == selectedConversationId);
+                if (!stillThere) {
+                    selectedConversationId = null;
+                    clearMessages();
+                } else {
+                    // Keep the message pane in sync when new customer messages arrive.
+                    loadMessages(selectedConversationId);
+                }
+            }
         });
     }
 
-    private void openMessagesDialog(int conversationId) {
-        java.awt.Window parent = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = new JDialog(parent, "Messages", JDialog.ModalityType.APPLICATION_MODAL);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        Ui.installEscape(dialog);
-
-        JPanel messageListPanel = new JPanel();
-        messageListPanel.setLayout(new BoxLayout(messageListPanel, BoxLayout.Y_AXIS));
-        messageListPanel.setOpaque(false);
-        messageListPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-
-        JScrollPane messageScroll = new JScrollPane(messageListPanel);
-        messageScroll.setBorder(BorderFactory.createEmptyBorder());
-        messageScroll.getViewport().setBackground(Theme.SURFACE);
-        messageScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-
-        JTextField replyField = new JTextField();
-        replyField.putClientProperty("JTextField.placeholderText", "Type your reply and press Send…");
-        JButton replyButton = new JButton("Send reply");
-        Ui.primary(replyButton);
-
-        JPanel input = new JPanel(new BorderLayout(8, 0));
-        input.setOpaque(false);
-        input.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-        input.add(replyField, BorderLayout.CENTER);
-        input.add(replyButton, BorderLayout.EAST);
-
-        JPanel content = new JPanel(new BorderLayout(0, 8));
-        content.setOpaque(false);
-        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        content.add(Ui.sectionLabel("Messages"), BorderLayout.NORTH);
-        content.add(messageScroll, BorderLayout.CENTER);
-        content.add(input, BorderLayout.SOUTH);
-
-        dialog.getContentPane().add(content);
-        dialog.setSize(520, 600);
-        dialog.setLocationRelativeTo(this);
-
-        Runnable loadMessages = () -> Async.run(dialog, () -> services.chat().conversationMessages(actor, conversationId),
-                messages -> {
-                    messageListPanel.removeAll();
-                    int maxBubble = maxBubbleWidth(messageScroll);
-                    for (ChatMessage m : messages) {
-                        boolean self = "staff".equals(m.senderType());
-                        String sender = switch (m.senderType()) {
-                            case "guest" -> m.senderName();
-                            case "ai" -> m.senderName() + " (AI)";
-                            default -> m.senderName();
-                        };
-                        messageListPanel.add(MessageBubble.create(
-                                m.message(), self, self ? null : sender, Ui.dateTime(m.createdAt()), maxBubble));
-                    }
-                    messageListPanel.add(Box.createVerticalGlue());
-                    messageListPanel.revalidate();
-                    messageListPanel.repaint();
-                    SwingUtilities.invokeLater(() -> {
-                        javax.swing.JScrollBar bar = messageScroll.getVerticalScrollBar();
-                        bar.setValue(bar.getMaximum());
-                    });
-                });
-
-        replyButton.addActionListener(e -> {
-            String message = replyField.getText();
-            String senderName = actor.fullName();
-            Async.run(dialog, () -> {
-                services.chat().staffReply(actor, conversationId, senderName, message);
-                return null;
-            }, ignored -> {
-                replyField.setText("");
-                loadMessages.run();
-            });
-        });
-        replyField.addActionListener(e -> replyButton.doClick());
-
-        loadMessages.run();
-        dialog.setVisible(true);
+    private void loadMessages(Integer conversationId) {
+        if (conversationId == null) {
+            clearMessages();
+            return;
+        }
+        Async.run(this, () -> services.chat().conversationMessages(actor, conversationId),
+                messages -> renderMessages(messages));
     }
 
-    private int maxBubbleWidth(JScrollPane scroll) {
-        int viewportWidth = scroll.getViewport().getWidth();
+    private void renderMessages(List<ChatMessage> messages) {
+        messageListPanel.removeAll();
+        int maxBubble = maxBubbleWidth();
+        for (ChatMessage m : messages) {
+            boolean self = "staff".equals(m.senderType());
+            String sender = switch (m.senderType()) {
+                case "guest" -> m.senderName();
+                case "ai" -> m.senderName() + " (AI)";
+                default -> m.senderName();
+            };
+            messageListPanel.add(MessageBubble.create(
+                    m.message(), self, self ? null : sender, Ui.dateTime(m.createdAt()), maxBubble));
+        }
+        messageListPanel.add(Box.createVerticalGlue());
+        messageListPanel.revalidate();
+        messageListPanel.repaint();
+        scrollToBottom();
+    }
+
+    private void clearMessages() {
+        messageListPanel.removeAll();
+        messageListPanel.revalidate();
+        messageListPanel.repaint();
+    }
+
+    private int maxBubbleWidth() {
+        int viewportWidth = messageScroll.getViewport().getWidth();
         if (viewportWidth <= 0) {
             viewportWidth = 420;
         }
         return Math.max(220, Math.min(460, viewportWidth * 2 / 3));
+    }
+
+    private void scrollToBottom() {
+        SwingUtilities.invokeLater(() -> {
+            javax.swing.JScrollBar bar = messageScroll.getVerticalScrollBar();
+            bar.setValue(bar.getMaximum());
+        });
     }
 
     private Integer selectedConversationId() {
@@ -230,6 +245,24 @@ public final class ChatPanel extends JPanel implements Refreshable {
         int modelRow = conversationTable.convertRowIndexToModel(viewRow);
         Object value = conversationTable.getModel().getValueAt(modelRow, 0);
         return value instanceof Integer id ? id : null;
+    }
+
+    private void sendReply() {
+        if (selectedConversationId == null) {
+            Ui.info(this, "Select a conversation first.");
+            return;
+        }
+        String message = replyField.getText();
+        String senderName = actor.fullName();
+        int conversationId = selectedConversationId;
+        Async.run(this, () -> {
+            services.chat().staffReply(actor, conversationId, senderName, message);
+            return null;
+        }, ignored -> {
+            replyField.setText("");
+            refresh();
+            loadMessages(conversationId);
+        });
     }
 
     /* ---------------------------------------------------------------- */
