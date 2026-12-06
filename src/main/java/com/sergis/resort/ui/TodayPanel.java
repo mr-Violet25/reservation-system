@@ -95,7 +95,7 @@ public final class TodayPanel extends JPanel implements Refreshable {
         overline.setAlignmentX(Component.LEFT_ALIGNMENT);
         heading.add(overline);
         heading.add(Box.createVerticalStrut(7));
-        JLabel title = Ui.pageTitle("Today");
+        JLabel title = Ui.pageTitle("Front Desk Overview");
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
         heading.add(title);
         heading.add(Box.createVerticalStrut(7));

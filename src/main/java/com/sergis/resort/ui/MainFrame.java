@@ -66,10 +66,8 @@ public final class MainFrame extends JFrame {
     private final JPanel content = new JPanel(cardLayout);
     private final Map<String, JComponent> cards = new LinkedHashMap<>();
     private final Map<String, NavItem> navItems = new LinkedHashMap<>();
-    private final Map<String, String> navLabels = new LinkedHashMap<>();
     private final Map<String, String> navGroups = new LinkedHashMap<>();
 
-    private final JLabel crumbLabel = new JLabel("Today");
     private final JLabel dateLabel = new JLabel();
     private final JLabel clockLabel = new JLabel();
     private final Timer clockTimer;
@@ -253,7 +251,6 @@ public final class MainFrame extends JFrame {
         }
         cards.put(key, component);
         content.add(component, key);
-        navLabels.put(key, label);
         navGroups.put(key, group);
         navItems.put(key, new NavItem(label));
     }
@@ -462,16 +459,8 @@ public final class MainFrame extends JFrame {
         console.setFont(Theme.font(Font.BOLD, 9));
         console.setForeground(Theme.SIDEBAR_MUTED);
         console.setBorder(BorderFactory.createEmptyBorder(0, 9, 0, 11));
-        JLabel slash = new JLabel("/");
-        slash.setFont(Theme.font(Font.PLAIN, 12));
-        slash.setForeground(Theme.SIDEBAR_MUTED);
-        slash.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 11));
-        crumbLabel.setFont(Theme.display(Font.PLAIN, 17));
-        crumbLabel.setForeground(Theme.SIDEBAR_TEXT);
         left.add(dot);
         left.add(console);
-        left.add(slash);
-        left.add(crumbLabel);
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         right.setOpaque(false);
@@ -547,7 +536,6 @@ public final class MainFrame extends JFrame {
             item.setActive(true);
             item.setUnread(false);
         }
-        crumbLabel.setText(navLabels.getOrDefault(key, key));
         cardLayout.show(content, key);
 
         JComponent component = cards.get(key);
