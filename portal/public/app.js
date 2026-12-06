@@ -21,6 +21,9 @@ let siteContent = {};
 let siteGallery = [];
 let siteLoaded = false;
 
+/** The gallery grid shows at most nine photos (three rows of three). */
+const GALLERY_LIMIT = 9;
+
 /** Fetch the editable page copy and gallery from the shared DB. */
 async function fetchSite() {
   try {
@@ -889,7 +892,8 @@ function initGallery() {
   function renderGallery() {
     currentSet = siteGallery
       .filter(item => currentFilter === 'all' || item.category === currentFilter)
-      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.id - b.id);
+      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || a.id - b.id)
+      .slice(0, GALLERY_LIMIT);
 
     if (!currentSet.length) {
       grid.innerHTML = `<p class="gallery-empty">${siteLoaded
