@@ -72,11 +72,20 @@ router.get('/', async (req, res, next) => {
         return res.json({ rooms, checkIn: null, checkOut: null });
       } catch (err) {
         if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
-        const rooms = await query(
-          // Older schemas have no room_housekeeping table, so this fallback cannot use it.
-          `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE ORDER BY r.name`
-        );
-        return res.json({ rooms, checkIn: null, checkOut: null });
+        try {
+          // Site content may be missing while housekeeping still exists, so keep the filter.
+          const rooms = await query(
+            `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE${NOT_OUT_OF_ORDER} ORDER BY r.name`
+          );
+          return res.json({ rooms, checkIn: null, checkOut: null });
+        } catch (legacyErr) {
+          if (legacyErr.code !== 'ER_NO_SUCH_TABLE') throw legacyErr;
+          // Older than housekeeping itself: show active rooms only.
+          const rooms = await query(
+            `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE ORDER BY r.name`
+          );
+          return res.json({ rooms, checkIn: null, checkOut: null });
+        }
       }
     } catch (err) {
       return next(err);
@@ -156,21 +165,39 @@ router.get('/', async (req, res, next) => {
       });
     } catch (err) {
       if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
-      const rooms = await query(
-        // The fallback is for schemas without housekeeping, so it must not reference it.
-        `SELECT ${BASE_FIELDS}
-           FROM rooms r
-          WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}
-          ORDER BY r.name`,
-        params
-      );
-      return res.json({
-        rooms: withPricing(rooms),
-        checkIn: inStr,
-        checkOut: outStr,
-        guests: partySize,
-        charges
-      });
+      try {
+        // Missing site content must not cost the housekeeping filter.
+        const rooms = await query(
+          `SELECT ${BASE_FIELDS}
+             FROM rooms r
+            WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}${NOT_SELLABLE}
+            ORDER BY r.name`,
+          params
+        );
+        return res.json({
+          rooms: withPricing(rooms),
+          checkIn: inStr,
+          checkOut: outStr,
+          guests: partySize,
+          charges
+        });
+      } catch (legacyErr) {
+        if (legacyErr.code !== 'ER_NO_SUCH_TABLE') throw legacyErr;
+        const rooms = await query(
+          `SELECT ${BASE_FIELDS}
+             FROM rooms r
+            WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}
+            ORDER BY r.name`,
+          params
+        );
+        return res.json({
+          rooms: withPricing(rooms),
+          checkIn: inStr,
+          checkOut: outStr,
+          guests: partySize,
+          charges
+        });
+      }
     }
   } catch (err) {
     next(err);

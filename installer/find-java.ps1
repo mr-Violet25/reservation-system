@@ -1,5 +1,8 @@
 # Prints the path to a javaw.exe from Java 17 or newer, or exits 1.
-# Shared by install.ps1 and launcher.bat so both agree on what counts as "Java installed".
+# Shared by install.ps1, launcher.bat and run.bat so all agree on "Java installed".
+# With -JdkHome, prints the JDK folder instead (run.bat needs JAVA_HOME for Maven).
+
+param([switch]$JdkHome)
 
 $ErrorActionPreference = 'Continue'
 
@@ -37,7 +40,11 @@ foreach ($candidate in $candidates) {
 
     if ($versionText -match 'version "(?<major>\d+)') {
         if ([int]$Matches['major'] -ge 17) {
-            Write-Output $candidate
+            if ($JdkHome) {
+                Write-Output (Split-Path (Split-Path $candidate -Parent) -Parent)
+            } else {
+                Write-Output $candidate
+            }
             exit 0
         }
     }

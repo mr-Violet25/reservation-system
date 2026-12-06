@@ -156,8 +156,8 @@ If PowerShell says `The term 'java' is not recognized` or Maven reports
 `The JAVA_HOME environment variable is not defined correctly`, Maven and the JDK are not
 on PATH. Two ways to start the app anyway:
 
-- Double-click **`run.bat`** (or run `run.bat` in a terminal). It locates a JDK 17 under
-  `C:\Program Files\Eclipse Adoptium`, `\Java` or `\Microsoft`, rebuilds
+- Double-click **`run.bat`** (or run `run.bat` in a terminal). It locates Java 17 or newer under
+  `C:\Program Files\Eclipse Adoptium`, `\Java`, `\Microsoft`, a PATH install or `JAVA_HOME`, rebuilds
   `target\sergis-resort.jar` when `src\main` or `pom.xml` changed since the last build, then
   launches it. The automatic rebuild skips tests; run `mvnw.cmd package` to run them.
 - Or point the current terminal at your JDK for this session:

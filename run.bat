@@ -3,7 +3,7 @@ setlocal EnableExtensions
 rem Launches Sergi's Beach Resort from target\sergis-resort.jar.
 rem If src\main or pom.xml changed after the last build it rebuilds first, so the app
 rem never runs code older than what is on disk.
-rem Finds a JDK 17 even when JAVA_HOME and PATH are not configured.
+rem Finds Java 17 or newer even when JAVA_HOME and PATH are not configured.
 
 set "ROOT=%~dp0"
 set "JAR=%ROOT%target\sergis-resort.jar"
@@ -11,14 +11,12 @@ set "CONFIG=%ROOT%src\main\resources\db.properties"
 
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" goto check
 
+rem Reuse the installer's finder so Java 21+ installs and PATH-only setups work too.
 set "JAVA_HOME="
-for /d %%D in ("C:\Program Files\Eclipse Adoptium\jdk-17*") do set "JAVA_HOME=%%~fD"
-if not defined JAVA_HOME for /d %%D in ("C:\Program Files\Java\jdk-17*") do set "JAVA_HOME=%%~fD"
-if not defined JAVA_HOME for /d %%D in ("C:\Program Files\Microsoft\jdk-17*") do set "JAVA_HOME=%%~fD"
-if not defined JAVA_HOME for /d %%D in ("%USERPROFILE%\tools\jdk-17*") do set "JAVA_HOME=%%~fD"
+for /f "usebackq delims=" %%J in (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\find-java.ps1" -JdkHome 2^>nul`) do if not defined JAVA_HOME set "JAVA_HOME=%%J"
 
 if not defined JAVA_HOME (
-  echo No JDK 17 found.
+  echo No Java 17 or newer found.
   echo Install one from https://adoptium.net, then run this file again.
   pause
   exit /b 1
