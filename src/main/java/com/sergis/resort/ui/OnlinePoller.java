@@ -6,6 +6,7 @@ import com.sergis.resort.service.ReservationListItem;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.IntConsumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.Timer;
@@ -24,7 +25,7 @@ public final class OnlinePoller {
 
     private final Services services;
     private final User actor;
-    private final Runnable onNewOnlineReservation;
+    private final IntConsumer onNewOnlineReservations;
     private final Runnable onNewChatMessage;
 
     private LocalDateTime lastOnlineCheck;
@@ -33,11 +34,11 @@ public final class OnlinePoller {
     private boolean chatInitialized;
 
     public OnlinePoller(Services services, User actor,
-                        Runnable onNewOnlineReservation,
+                        IntConsumer onNewOnlineReservations,
                         Runnable onNewChatMessage) {
         this.services = services;
         this.actor = actor;
-        this.onNewOnlineReservation = onNewOnlineReservation;
+        this.onNewOnlineReservations = onNewOnlineReservations;
         this.onNewChatMessage = onNewChatMessage;
     }
 
@@ -60,7 +61,7 @@ public final class OnlinePoller {
     }
 
     private void poll() {
-        if (onNewOnlineReservation != null) {
+        if (onNewOnlineReservations != null) {
             checkOnlineReservations();
         }
         if (onNewChatMessage != null) {
@@ -73,18 +74,18 @@ public final class OnlinePoller {
             boolean firstCheck = lastOnlineCheck == null;
             List<ReservationListItem> found = services.reservations().onlineSince(actor, lastOnlineCheck);
             if (!firstCheck) {
-                return !found.isEmpty();
+                return found.size();
             }
             // The first check returns every online booking ever made. Only the very recent
             // ones are unread, so signing in shortly after a portal booking still flags it
             // instead of staying silent until the next poll.
             LocalDateTime cutoff = LocalDateTime.now().minusMinutes(RECENT_MINUTES);
-            return found.stream().anyMatch(row -> row.createdAt() != null
-                    && row.createdAt().isAfter(cutoff));
-        }, newActivity -> {
+            return (int) found.stream().filter(row -> row.createdAt() != null
+                    && row.createdAt().isAfter(cutoff)).count();
+        }, newCount -> {
             lastOnlineCheck = LocalDateTime.now();
-            if (newActivity) {
-                onNewOnlineReservation.run();
+            if (newCount > 0) {
+                onNewOnlineReservations.accept(newCount);
             }
         }, error -> LOG.log(Level.WARNING, "Online reservation poll failed", error));
     }

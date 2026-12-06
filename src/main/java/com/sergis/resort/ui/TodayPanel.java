@@ -28,7 +28,6 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 
 /**
  * The front-desk dashboard: today's four numbers, then arrivals, departures and in-house
@@ -39,7 +38,6 @@ public final class TodayPanel extends JPanel implements Refreshable {
     private final Services services;
     private final User actor;
 
-    private final JLabel dateLabel = Ui.pageSubtitle("Today");
     private final JLabel arrivalsValue = new JLabel("—");
     private final JLabel departuresValue = new JLabel("—");
     private final JLabel inHouseValue = new JLabel("—");
@@ -98,9 +96,6 @@ public final class TodayPanel extends JPanel implements Refreshable {
         JLabel title = Ui.pageTitle("Front Desk Overview");
         title.setAlignmentX(Component.LEFT_ALIGNMENT);
         heading.add(title);
-        heading.add(Box.createVerticalStrut(7));
-        dateLabel.setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 0));
-        heading.add(dateLabel);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);
@@ -189,8 +184,6 @@ public final class TodayPanel extends JPanel implements Refreshable {
     }
 
     private void render(TodaySnapshot snapshot) {
-        dateLabel.setText(snapshot.date().format(
-                DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy")));
         arrivalsTable.clearSelection();
         departuresTable.clearSelection();
         inHouseTable.clearSelection();

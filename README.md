@@ -68,6 +68,17 @@ maintenance blocks, housekeeping state, seasonal rate rules and deposit claims. 
 bookings get a reference derived from their id. Take a backup first; the file is additive
 but is meant to run once.
 
+Databases created before the internal staff chat existed also need
+`sql/V4__staff_chat.sql` once, again as a MySQL administrator:
+
+```bash
+mysql -u root -p < sql/V4__staff_chat.sql
+```
+
+V4 creates the `staff_chat_messages` table behind the console's Staff chat tab. Without it
+that panel fails on every refresh and the whole console is interrupted by an error dialog
+every 30 seconds. The file uses `IF NOT EXISTS`, so it is safe to re-run.
+
 ## 2. Point the application at the database
 
 ```bash
@@ -200,7 +211,9 @@ the site at the next page load.
   Wrapping a word in `*asterisks*` italicises it in headings.
 - **Photo gallery** — add, edit, hide or delete gallery tiles. Categories match the site's
   filters (beachfront, accommodations, cottages, dining, events, facilities, activities).
-  Tiles without a photo render as placeholders.
+  Tiles without a photo render as placeholders. The public gallery shows the first nine
+  tiles by position, as equal 4:3 frames in three columns (two on phones), so order the
+  tiles to decide which nine appear.
 - **Rooms** — each room's website listing (display tag, beds, highlights, amenities, photo,
   position) is edited in the existing Rooms tab.
 
@@ -433,8 +446,8 @@ src/main/java/com/sergis/resort/
 ├── service/      all business rules; the UI can only call these
 ├── security/     password hashing, permissions, password policy
 └── ui/           Swing screens and dialogs
-sql/              schema (V1__schema.sql), migration (V2__online_bookings.sql),
-                  commented demo data
+sql/              schema (V1__schema.sql), migrations (V2__online_bookings.sql,
+                  V3__trust_and_operations.sql, V4__staff_chat.sql), demo data
 portal/           public website (Express API + static site)
 portal/public/uploads/  website photos uploaded from the desktop app
 scripts/          backup scripts
@@ -455,3 +468,4 @@ start, this file names the cause (usually a missing or wrong `db.properties`).
 | Login says "invalid username or password" | Deliberately generic. After 5 failed attempts the username is locked for 5 minutes. |
 | The last Admin cannot be deactivated/demoted | Intentional: create or promote another active Admin first. |
 | Reports export shows `???` in Excel | Open the CSV with UTF-8, or use Excel's "Data → From Text" — the file already contains a BOM. |
+| An "Unexpected error" dialog keeps appearing, or Staff chat says messages could not be loaded | The database predates the staff chat table. Run `sql/V4__staff_chat.sql` as a MySQL administrator, then press Refresh. |

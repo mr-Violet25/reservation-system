@@ -25,7 +25,6 @@ final class NavItem extends JButton {
     private final String label;
     private String index = "";
     private boolean active;
-    private boolean unread;
     private int badge;
     private boolean hovered;
 
@@ -73,14 +72,10 @@ final class NavItem extends JButton {
         }
     }
 
-    void setUnread(boolean unread) {
-        if (this.unread != unread) {
-            this.unread = unread;
-            repaint();
-        }
-    }
-
-    /** A count that needs action, such as deposits waiting to be verified. */
+    /**
+     * A number that needs attention — unread messages or pending work. A zero hides the badge;
+     * counts above 99 are shortened to "99+" so the rail never has to grow a wider slot.
+     */
     void setBadge(int badge) {
         int next = Math.max(0, badge);
         if (this.badge != next) {
@@ -131,19 +126,16 @@ final class NavItem extends JButton {
                 String text = badge > 99 ? "99+" : String.valueOf(badge);
                 Font badgeFont = Theme.font(Font.BOLD, 10);
                 FontMetrics badgeMetrics = g.getFontMetrics(badgeFont);
-                int pillWidth = Math.max(18, badgeMetrics.stringWidth(text) + 10);
-                int pillHeight = 17;
+                int diameter = 18;
+                int pillWidth = Math.max(diameter, badgeMetrics.stringWidth(text) + 10);
                 int x = width - pillWidth - 14;
-                int y = (height - pillHeight) / 2;
+                int y = (height - diameter) / 2;
                 g.setFont(badgeFont);
-                g.setColor(Theme.ACCENT);
-                g.fillRoundRect(x, y, pillWidth, pillHeight, pillHeight, pillHeight);
+                g.setColor(Theme.NOTIFICATION);
+                g.fillRoundRect(x, y, pillWidth, diameter, diameter, diameter);
                 g.setColor(Color.WHITE);
                 g.drawString(text, x + (pillWidth - badgeMetrics.stringWidth(text)) / 2,
-                        y + (pillHeight - badgeMetrics.getHeight()) / 2 + badgeMetrics.getAscent());
-            } else if (unread) {
-                g.setColor(Theme.ACCENT);
-                g.fillOval(width - 22, height / 2 - 3, 6, 6);
+                        y + (diameter - badgeMetrics.getHeight()) / 2 + badgeMetrics.getAscent());
             }
 
             if (hasFocus() && !active) {

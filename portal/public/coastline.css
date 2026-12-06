@@ -552,9 +552,11 @@ h1, h2, h3, h4, h5 {
 .strip__num {
   min-width: 2.2rem;
   padding-top: 0.2rem;
-  font-family: var(--font-display);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-style: normal;
+  font-weight: 600;
   font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--clay);
 }
@@ -600,7 +602,11 @@ h1, h2, h3, h4, h5 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .strip__item {
+  .strip__item,
+  .strip__item:nth-child(2n),
+  .strip__item:nth-child(2n + 1),
+  .strip__item:nth-child(3),
+  .strip__item:nth-child(4) {
     padding: 2.2rem 2rem;
     border-bottom: none;
     border-left: 1px solid var(--rule-soft);
@@ -1009,25 +1015,19 @@ h1, h2, h3, h4, h5 {
 }
 
 @media (min-width: 900px) {
+  /* Uniform three-across gallery: every tile the same size. */
   .gallery-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-rows: 200px;
-    grid-auto-flow: dense;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
   }
 
   .gallery-item {
+    aspect-ratio: 4 / 3;
+  }
+
+  .gallery-item .media {
+    width: 100%;
     height: 100%;
-    aspect-ratio: auto;
-  }
-
-  .gallery-item:nth-child(8n + 1) {
-    grid-column: span 2;
-    grid-row: span 2;
-  }
-
-  .gallery-item:nth-child(8n + 6) {
-    grid-column: span 2;
   }
 }
 

@@ -26,9 +26,8 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Graphics;
+import java.awt.FontMetrics;
 import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -44,13 +43,17 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Main window: an ink navigation rail, a quiet console strip with the date and clock, and a
- * paper workspace. Cards the signed-in role cannot see are never created.
+ * Main window: an ink navigation rail, a paper workspace with the date and clock set quietly in
+ * its upper-right corner, and no header bar between them. Cards the signed-in role cannot see
+ * are never created.
  */
 public final class MainFrame extends JFrame {
 
     private static final List<String> GROUP_ORDER =
             List.of("FRONT DESK", "GUEST MESSAGES", "MANAGEMENT");
+
+    /** Dark teal ink for the date and clock, so they read against the paper canvas. */
+    private static final Color CLOCK_INK = new Color(0x09, 0x2D, 0x27);
 
     private final Services services;
     private final User user;
@@ -71,7 +74,11 @@ public final class MainFrame extends JFrame {
     private final JLabel dateLabel = new JLabel();
     private final JLabel clockLabel = new JLabel();
     private final Timer clockTimer;
-    private Timer depositTimer;
+    private Timer badgeTimer;
+    /** Online bookings that arrived while the desk was looking at another screen. */
+    private int unreadOnlineReservations;
+    /** Staff chat messages newer than sign-in or the last time that screen was opened. */
+    private LocalDateTime staffChatSeen = LocalDateTime.now();
     private final Timer idleTimer;
     private final AWTEventListener activityListener;
     private long lastActivity = System.currentTimeMillis();
@@ -133,7 +140,7 @@ public final class MainFrame extends JFrame {
 
         JPanel mainArea = new JPanel(new BorderLayout());
         mainArea.setBackground(Theme.CANVAS);
-        mainArea.add(buildConsoleBar(), BorderLayout.NORTH);
+        mainArea.add(buildClockLine(), BorderLayout.NORTH);
         mainArea.add(content, BorderLayout.CENTER);
 
         JPanel shell = new JPanel(new BorderLayout());
@@ -155,25 +162,28 @@ public final class MainFrame extends JFrame {
         // Background poller.
         if (reservationsPanel != null || chatPanel != null) {
             poller = new OnlinePoller(services, user,
-                    reservationsPanel != null ? () -> SwingUtilities.invokeLater(() -> {
+                    reservationsPanel != null ? count -> SwingUtilities.invokeLater(() -> {
                         reservationsPanel.refresh();
-                        markUnread("Reservations");
+                        if (!"Reservations".equals(currentKey)) {
+                            unreadOnlineReservations += count;
+                        }
+                        refreshReservationBadge();
                     }) : null,
                     chatPanel != null ? () -> SwingUtilities.invokeLater(() -> {
                         chatPanel.refresh();
-                        markUnread("Chat");
+                        refreshChatBadge();
                     }) : null);
             poller.start();
         } else {
             poller = null;
         }
 
-        // An unverified deposit is easy to forget; the rail keeps count until it is reviewed.
-        if (navItems.containsKey("Reservations")) {
-            depositTimer = new Timer(60_000, e -> refreshDepositBadge());
-            depositTimer.setInitialDelay(2_000);
-            depositTimer.start();
-            refreshDepositBadge();
+        // The rail keeps a live count of unread messages and pending work until it is handled.
+        if (!navItems.isEmpty()) {
+            badgeTimer = new Timer(30_000, e -> refreshBadges());
+            badgeTimer.setInitialDelay(1_500);
+            badgeTimer.start();
+            refreshBadges();
         }
 
         clockTimer = new Timer(15_000, e -> updateClock());
@@ -200,8 +210,8 @@ public final class MainFrame extends JFrame {
             @Override
             public void windowClosed(WindowEvent e) {
                 clockTimer.stop();
-                if (depositTimer != null) {
-                    depositTimer.stop();
+                if (badgeTimer != null) {
+                    badgeTimer.stop();
                 }
                 if (idleTimer != null) {
                     idleTimer.stop();
@@ -213,15 +223,64 @@ public final class MainFrame extends JFrame {
         });
     }
 
-    private void refreshDepositBadge() {
-        NavItem reservations = navItems.get("Reservations");
-        if (reservations == null || !user.role().has(Permission.RECORD_PAYMENT)) {
+    private void refreshBadges() {
+        refreshReservationBadge();
+        refreshChatBadge();
+        refreshStaffChatBadge();
+    }
+
+    /**
+     * Unverified deposits plus online bookings that arrived since this screen was last seen.
+     * A background count must never interrupt the desk; failures wait for the next tick.
+     */
+    private void refreshReservationBadge() {
+        NavItem item = navItems.get("Reservations");
+        if (item == null) {
+            return;
+        }
+        if (!user.role().has(Permission.RECORD_PAYMENT)) {
+            item.setBadge(unreadOnlineReservations);
             return;
         }
         Async.runQuietly(() -> services.depositClaims().pending(user).size(),
-                reservations::setBadge, error -> {
-                    // A background count must never interrupt the desk; try again next minute.
+                pending -> item.setBadge(pending + unreadOnlineReservations),
+                error -> {
                 });
+    }
+
+    /** Conversations still waiting for a staff reply, counted server-side. */
+    private void refreshChatBadge() {
+        NavItem item = navItems.get("Chat");
+        if (item == null) {
+            return;
+        }
+        Async.runQuietly(() -> services.chat().waitingCount(user), item::setBadge, error -> {
+        });
+    }
+
+    /** Teammate messages that arrived after this screen was last opened. */
+    private void refreshStaffChatBadge() {
+        NavItem item = navItems.get("Staff chat");
+        if (item == null) {
+            return;
+        }
+        // The messages are on screen, so nothing on this screen is unread.
+        if ("Staff chat".equals(currentKey)) {
+            staffChatSeen = LocalDateTime.now();
+            item.setBadge(0);
+            return;
+        }
+        LocalDateTime seen = staffChatSeen;
+        Async.runQuietly(() -> services.staffChat().messages(user), messages -> {
+            int unread = (int) messages.stream()
+                    .filter(message -> message.senderId() == null
+                            || message.senderId() != user.id())
+                    .filter(message -> seen == null || (message.createdAt() != null
+                            && message.createdAt().isAfter(seen)))
+                    .count();
+            item.setBadge(unread);
+        }, error -> {
+        });
     }
 
     /** Returns to the sign-in screen after the configured idle period. */
@@ -436,60 +495,50 @@ public final class MainFrame extends JFrame {
         return button;
     }
 
-    private JComponent buildConsoleBar() {
-        JPanel bar = new JPanel(new BorderLayout(16, 0)) {
-            @Override
-            protected void paintComponent(Graphics graphics) {
-                graphics.setColor(Theme.SIDEBAR_BG);
-                graphics.fillRect(0, 0, getWidth(), getHeight());
-                graphics.setColor(Theme.SIDEBAR_LINE);
-                graphics.fillRect(0, getHeight() - 1, getWidth(), 1);
-            }
-        };
-        bar.setOpaque(false);
-        bar.setBorder(BorderFactory.createEmptyBorder(0, 26, 0, 26));
-        bar.setPreferredSize(new Dimension(0, 54));
+    /**
+     * A single quiet clock line: no bar, no background, just the date and time sitting in the
+     * upper-right of the workspace and aligned with the cards below it. Date, time and zone all
+     * share one size and weight, and are pinned to a shared text baseline so the line reads as
+     * one unit instead of a stack of mismatched labels.
+     */
+    private JComponent buildClockLine() {
+        JPanel line = new JPanel();
+        line.setLayout(new BoxLayout(line, BoxLayout.X_AXIS));
+        line.setOpaque(false);
+        line.setBorder(BorderFactory.createEmptyBorder(18, 26, 4, 26));
 
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        left.setOpaque(false);
-        JLabel dot = new JLabel("●");
-        dot.setFont(Theme.font(Font.PLAIN, 9));
-        dot.setForeground(Theme.ACCENT);
-        JLabel console = new JLabel("SERGI'S CONSOLE");
-        console.setFont(Theme.font(Font.BOLD, 9));
-        console.setForeground(Theme.SIDEBAR_MUTED);
-        console.setBorder(BorderFactory.createEmptyBorder(0, 9, 0, 11));
-        left.add(dot);
-        left.add(console);
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        right.setOpaque(false);
-        dateLabel.setFont(Theme.font(Font.BOLD, 9));
-        dateLabel.setForeground(Theme.SIDEBAR_MUTED);
-        dateLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 14));
-        JPanel divider = new JPanel() {
-            @Override
-            protected void paintComponent(Graphics graphics) {
-                graphics.setColor(Theme.SIDEBAR_LINE);
-                graphics.fillRect(0, 0, 1, getHeight());
-            }
-        };
-        divider.setOpaque(false);
-        divider.setPreferredSize(new Dimension(15, 14));
-        clockLabel.setFont(Theme.mono(Font.BOLD, 13));
-        clockLabel.setForeground(Theme.SIDEBAR_TEXT);
+        dateLabel.setFont(Theme.font(Font.PLAIN, 12));
+        dateLabel.setForeground(CLOCK_INK);
+        clockLabel.setFont(Theme.mono(Font.BOLD, 12));
+        clockLabel.setForeground(CLOCK_INK);
         JLabel zone = new JLabel("PHT");
-        zone.setFont(Theme.font(Font.BOLD, 8));
-        zone.setForeground(Theme.SIDEBAR_MUTED);
-        zone.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
-        right.add(dateLabel);
-        right.add(divider);
-        right.add(clockLabel);
-        right.add(zone);
+        zone.setFont(Theme.font(Font.PLAIN, 12));
+        zone.setForeground(CLOCK_INK);
+        zone.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 0));
 
-        bar.add(left, BorderLayout.WEST);
-        bar.add(right, BorderLayout.EAST);
-        return bar;
+        line.add(Box.createHorizontalGlue());
+        line.add(dateLabel);
+        line.add(Box.createHorizontalStrut(12));
+        line.add(clockLabel);
+        line.add(zone);
+
+        alignOnBaseline(dateLabel);
+        alignOnBaseline(clockLabel);
+        alignOnBaseline(zone);
+        return line;
+    }
+
+    /**
+     * Anchors a label in a horizontal box on its text baseline, so labels set in different font
+     * sizes line up exactly instead of being centred on mismatched heights.
+     */
+    private static void alignOnBaseline(JLabel label) {
+        FontMetrics metrics = label.getFontMetrics(label.getFont());
+        int height = label.getPreferredSize().height;
+        if (height <= 0) {
+            return;
+        }
+        label.setAlignmentY((label.getInsets().top + metrics.getAscent()) / (float) height);
     }
 
     private void updateClock() {
@@ -534,23 +583,22 @@ public final class MainFrame extends JFrame {
         NavItem item = navItems.get(key);
         if (item != null) {
             item.setActive(true);
-            item.setUnread(false);
         }
         cardLayout.show(content, key);
+
+        // Opening a screen clears the notifications that screen represents.
+        if ("Reservations".equals(key) && unreadOnlineReservations > 0) {
+            unreadOnlineReservations = 0;
+            refreshReservationBadge();
+        }
+        if ("Staff chat".equals(key)) {
+            staffChatSeen = LocalDateTime.now();
+            refreshStaffChatBadge();
+        }
 
         JComponent component = cards.get(key);
         if (component instanceof Refreshable refreshable) {
             refreshable.onShown();
-        }
-    }
-
-    private void markUnread(String key) {
-        if (key.equals(currentKey)) {
-            return;
-        }
-        NavItem item = navItems.get(key);
-        if (item != null) {
-            item.setUnread(true);
         }
     }
 

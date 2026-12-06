@@ -3,6 +3,7 @@ package com.sergis.resort.ui;
 import com.sergis.resort.model.User;
 import com.sergis.resort.service.AuthService;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -11,9 +12,11 @@ import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import java.awt.event.ActionEvent;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -47,6 +50,7 @@ public final class LoginDialog extends JDialog {
         setLayout(new BorderLayout());
         add(new BrandPanel(), BorderLayout.WEST);
         add(buildForm(), BorderLayout.CENTER);
+        moveFocusOnEnter(usernameField, passwordField);
 
         getRootPane().setDefaultButton(signInButton);
         getRootPane().registerKeyboardAction(e -> dispose(),
@@ -139,6 +143,18 @@ public final class LoginDialog extends JDialog {
         form.add(Box.createVerticalStrut(20));
         form.add(hint);
         return form;
+    }
+
+    /** Enter in {@code from} hands focus to {@code to} instead of triggering the default button. */
+    private static void moveFocusOnEnter(JTextField from, JTextField to) {
+        KeyStroke enter = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0);
+        from.getInputMap().put(enter, "move-focus-on-enter");
+        from.getActionMap().put("move-focus-on-enter", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                to.requestFocusInWindow();
+            }
+        });
     }
 
     private static void addField(JPanel form, String label, JTextField field) {

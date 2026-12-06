@@ -18,9 +18,13 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /** Internal staff chat: Front Desk and Manager message each other. */
 public final class StaffChatPanel extends JPanel implements Refreshable {
+
+    private static final Logger LOG = Logger.getLogger(StaffChatPanel.class.getName());
 
     private final Services services;
     private final User actor;
@@ -95,12 +99,17 @@ public final class StaffChatPanel extends JPanel implements Refreshable {
     }
 
     public void refresh() {
-        Async.run(this, () -> services.staffChat().messages(actor), rows -> {
+        // Runs every 30 seconds, often while another screen is open, so a failure is
+        // reported in the status line instead of a modal dialog over the whole console.
+        Async.runQuietly(() -> services.staffChat().messages(actor), rows -> {
             renderMessages(rows);
             statusLabel.setText(rows.isEmpty()
                     ? "No messages yet. Start the conversation."
                     : rows.size() + " message" + (rows.size() == 1 ? "" : "s"));
             scrollToBottom();
+        }, error -> {
+            LOG.log(Level.WARNING, "Staff chat refresh failed", error);
+            statusLabel.setText("Messages could not be loaded. Check the database and press Refresh.");
         });
     }
 

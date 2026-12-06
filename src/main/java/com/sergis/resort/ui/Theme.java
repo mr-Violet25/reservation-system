@@ -51,6 +51,8 @@ public final class Theme {
     public static final Color FAINT = new Color(0x8C, 0x9A, 0x92);
 
     public static final Color DANGER = new Color(0xA9, 0x43, 0x2C);
+    /** Unread-count badge on the navigation rail: a clear red against the dark ink. */
+    public static final Color NOTIFICATION = new Color(0xCE, 0x2F, 0x24);
     public static final Color SUCCESS = SEA;
     public static final Color AMBER = new Color(0xB4, 0x76, 0x2A);
     public static final Color WEEKEND = new Color(0xFB, 0xF8, 0xF1);
