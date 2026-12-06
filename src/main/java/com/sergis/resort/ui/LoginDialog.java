@@ -38,6 +38,9 @@ import java.awt.geom.Path2D;
 /** Sign-in window: an ink brand panel beside a quiet paper form. Closes with null on cancel. */
 public final class LoginDialog extends JDialog {
 
+    /** Credential inputs keep one calm blue frame, focused or not. */
+    private static final Color FIELD_BORDER = new Color(0x2F, 0x6F, 0xB7);
+
     private final AuthService auth;
     private final JTextField usernameField = new JTextField(18);
     private final EyePasswordField passwordField = new EyePasswordField(18);
@@ -98,6 +101,8 @@ public final class LoginDialog extends JDialog {
         usernameField.setFont(Theme.font(Font.PLAIN, 13));
         passwordField.setFont(Theme.font(Font.PLAIN, 13));
         passwordField.setEchoChar('•');
+        blueBorder(usernameField);
+        blueBorder(passwordField);
 
         JPanel fields = new JPanel();
         fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
@@ -151,6 +156,13 @@ public final class LoginDialog extends JDialog {
         });
     }
 
+    /** Keeps the stock field frame, but pins its edge to {@link #FIELD_BORDER} in every state. */
+    private static void blueBorder(JTextField field) {
+        String hex = String.format("%06X", FIELD_BORDER.getRGB() & 0xFFFFFF);
+        field.putClientProperty("FlatLaf.style", "borderColor: #" + hex
+                + "; focusedBorderColor: #" + hex);
+    }
+
     private static void addField(JPanel form, String label, JTextField field) {
         JLabel caption = new JLabel(label);
         caption.setFont(Theme.font(Font.BOLD, 9));
@@ -194,10 +206,6 @@ public final class LoginDialog extends JDialog {
 
         EyePasswordField(int columns) {
             super(columns);
-            // The frame is the stock FlatLaf border, pinned to the beige border colour so
-            // focusing this field never tints the edge.
-            putClientProperty("FlatLaf.style", "focusedBorderColor: #"
-                    + String.format("%06X", Theme.BORDER.getRGB() & 0xFFFFFF));
             putClientProperty(TRAILING_ICON, maskedEye);
             setToolTipText("Show password");
             Cursor hand = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR);
