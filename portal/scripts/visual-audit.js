@@ -51,10 +51,25 @@ async function layoutChecks(page, label) {
     const doc = document.documentElement;
     const vw = window.innerWidth;
     const offenders = [];
+    // Cards in a horizontal carousel and decorative layers deliberately sit outside
+    // the viewport; only unexpected overflow should count as a finding.
+    const inCarousel = (node) => {
+      for (let parent = node.parentElement; parent && parent !== document.body;
+        parent = parent.parentElement) {
+        const overflowX = getComputedStyle(parent).overflowX;
+        if (overflowX === 'auto' || overflowX === 'scroll') {
+          return true;
+        }
+      }
+      return false;
+    };
     for (const el of document.querySelectorAll('body *')) {
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden' || rect.width === 0) {
+        continue;
+      }
+      if (el.closest('[aria-hidden="true"]') || inCarousel(el)) {
         continue;
       }
       if (rect.right > vw + 1 || rect.left < -1) {
@@ -225,6 +240,9 @@ async function bookingChecks(browser, viewport, label) {
   await page.fill('#check-out', iso(outDate));
   await page.click('#btn-check-availability');
   await page.waitForTimeout(1800);
+  const roomOptions = await page.locator('#room-options .room-option').count();
+  note(roomOptions > 0 ? 'OK' : 'ERROR', `${label} booking search`,
+    roomOptions > 0 ? `${roomOptions} rooms offered` : 'no rooms returned');
   await shot(page, `booking-rooms-${label}`);
 
   const modal = await page.evaluate(() => {

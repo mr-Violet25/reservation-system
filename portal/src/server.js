@@ -9,7 +9,6 @@ const { Server } = require('socket.io');
 const pool = require('./db');
 const reservationRoutes = require('./routes/reservations');
 const roomRoutes = require('./routes/rooms');
-const guestRoutes = require('./routes/guests');
 const siteRoutes = require('./routes/site');
 const calendarRoutes = require('./routes/calendar');
 const chatSocket = require('./socket/chat');
@@ -36,7 +35,6 @@ fs.mkdirSync(path.join(__dirname, '..', 'public', 'uploads'), { recursive: true 
 
 app.use('/api/reservations', reservationRoutes);
 app.use('/api/rooms', roomRoutes);
-app.use('/api/guests', guestRoutes);
 app.use('/api/site', siteRoutes);
 app.use('/api', calendarRoutes);
 

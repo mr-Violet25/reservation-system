@@ -41,28 +41,28 @@ function aiReply(message) {
 
   if (/(wifi|internet|pool|beach|amenit|facilit|parking|restaurant|food)/.test(text)) {
     return {
-      reply: 'We offer free Wi-Fi, a swimming pool, beachfront cottages, parking, and an on-site restaurant. Is there a specific amenity you\'d like to know about?',
+      reply: 'We offer free Wi-Fi, beachfront access, free parking, an on-site restaurant, air-conditioned rooms with flat-screen TVs, and a 24-hour front desk. We do not have a swimming pool — the beach is the swimming area. Is there a specific amenity you\'d like to know about?',
       handled: true
     };
   }
 
   if (/(payment|pay|cash|gcash|maya|bank transfer|card|credit|deposit)/.test(text)) {
     return {
-      reply: 'We accept cash, GCash, Maya, bank transfer, and credit/debit cards. A deposit is taken when you book online; the balance can be settled at the front desk when you arrive.',
+      reply: 'We accept cash, GCash, Maya, bank transfer, and credit/debit cards. No prepayment is required to book online — the balance is settled at the front desk. If you have already sent a deposit, choose the deposit option when you book and enter the reference so we can verify it.',
       handled: true
     };
   }
 
   if (/(cancel|cancellation|refund)/.test(text)) {
     return {
-      reply: 'Confirmed reservations can be cancelled. If you\'ve already paid a deposit, our front desk can help with a refund. Would you like to cancel, or can I help with something else?',
+      reply: 'Confirmed reservations can be cancelled online until the cutoff shown on your booking page (24 hours before check-in by default). If you have paid a deposit, the front desk will help with the refund. Would you like to cancel, or can I help with something else?',
       handled: true
     };
   }
 
   if (/(pet|dog|cat|animal)/.test(text)) {
     return {
-      reply: 'Pets are welcome in our beachfront cottages by prior arrangement. There may be a small cleaning fee — please ask the front desk when you book.',
+      reply: 'Pet policies vary depending on the booking platform. Please message the front desk directly before arrival if you plan to bring a pet, so we can confirm what is allowed for your booking.',
       handled: true
     };
   }
@@ -76,7 +76,7 @@ function aiReply(message) {
 
   if (/(airport|transfer|pick.?up|shuttle|taxi|transport)/.test(text)) {
     return {
-      reply: 'We can arrange airport transfers and tricycle pick-up from the port. Please let us know your arrival time and flight or ferry details so we can have a driver ready.',
+      reply: 'The resort does not operate airport transfers. The front desk can help you arrange a tricycle or van from Palompon town or the port — please ask before you arrive with your ferry or flight details.',
       handled: true
     };
   }
@@ -90,7 +90,7 @@ function aiReply(message) {
 
   if (/(contact|phone|call|reach|number|address|where|locat|find)/.test(text)) {
     return {
-      reply: 'You can reach the front desk at the resort during check-in hours. Our team is happy to help with anything you need before or during your stay.',
+      reply: 'Call or message the front desk at +63 905 618 3919, or email sergisresortandhotel@gmail.com. We are in Sitio Buaya, Barangay Sabang, Palompon, Leyte — about five minutes from the town proper.',
       handled: true
     };
   }

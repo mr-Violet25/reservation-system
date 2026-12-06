@@ -77,6 +77,24 @@ async function loadRateRules(pool, roomId, checkIn, checkOut) {
 }
 
 /**
+ * Every rule that overlaps the stay, for callers that price several rooms at
+ * once. `ruleForNight` already ignores rules belonging to another room, so the
+ * availability list sees exactly the same price per room as the booking API.
+ */
+async function loadAllRateRules(pool, checkIn, checkOut) {
+  const [rows] = await pool.query(
+    `SELECT id, name, room_id, start_date, end_date, adjustment_percent
+       FROM rate_rules
+      WHERE active = TRUE
+        AND start_date < ?
+        AND end_date > ?
+      ORDER BY room_id IS NULL, start_date DESC, id DESC`,
+    [isoDate(checkOut), isoDate(checkIn)]
+  );
+  return rows;
+}
+
+/**
  * The rule that prices one night, or null for the room's base rate.
  *
  * Precedence is decided here rather than by the caller's ordering: a rule for
@@ -158,6 +176,7 @@ module.exports = {
   nightsBetween,
   loadCharges,
   loadRateRules,
+  loadAllRateRules,
   ruleForNight,
   priceStay,
   quoteStay

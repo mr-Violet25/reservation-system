@@ -242,6 +242,7 @@ module.exports = function chatSocket(io, connectionPool = pool) {
 
         let aiReplyText = null;
         let aiAction = null;
+        let aiMessage = null;
 
         if (!guided) {
           // Run the assistant first. Guided messages come from the booking flow, which
@@ -249,13 +250,16 @@ module.exports = function chatSocket(io, connectionPool = pool) {
           const ai = aiReply(text);
           if (ai.handled) {
             aiAction = ai.action || null;
-            await connection.query(
+            const [aiInsert] = await connection.query(
               `INSERT INTO chat_messages
                  (conversation_id, sender_type, sender_name, message, ai_handled)
                VALUES (?, 'ai', 'Sergi AI', ?, TRUE)`,
               [conversationId, ai.reply]
             );
             aiReplyText = ai.reply;
+            // The browser needs the stored id so a reconnect does not draw the
+            // same reply a second time from the history poll.
+            aiMessage = { id: aiInsert.insertId, message: ai.reply };
           } else {
             // The assistant could not answer — flag the conversation for a human.
             await connection.query(
@@ -277,6 +281,7 @@ module.exports = function chatSocket(io, connectionPool = pool) {
           senderName,
           message: text,
           aiReply: aiReplyText,
+          aiMessage,
           action: aiAction,
           guided,
           needsHuman: senderType === 'guest' && !guided && !aiReplyText

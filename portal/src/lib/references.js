@@ -9,25 +9,31 @@
  * booking is impractical even before the email/phone check.
  */
 
+const crypto = require('crypto');
+
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const CODE_LENGTH = 8;
 const PREFIX = 'SBR-';
+// Code length used by the V3 backfill for reservations created before references
+// existed (SBR- + six digits). Those bookings must still be able to self-serve.
+const LEGACY_CODE_LENGTH = 6;
 
 function randomCode() {
   let code = '';
   for (let i = 0; i < CODE_LENGTH; i += 1) {
-    code += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+    code += ALPHABET[crypto.randomInt(ALPHABET.length)];
   }
   return PREFIX + code;
 }
 
-/** Accepts what a guest types: lowercase, spaces, missing dashes. */
+/** Accepts what a guest types: lowercase, spaces, missing dashes, and old codes. */
 function normalizeReference(value) {
   const clean = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (clean.length !== PREFIX.length - 1 + CODE_LENGTH) {
-    return null;
+  const body = clean.slice(PREFIX.length - 1);
+  if (body.length === CODE_LENGTH || body.length === LEGACY_CODE_LENGTH) {
+    return PREFIX + body;
   }
-  return PREFIX + clean.slice(3);
+  return null;
 }
 
 /**
