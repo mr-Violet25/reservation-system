@@ -552,8 +552,9 @@ h1, h2, h3, h4, h5 {
 .strip__num {
   min-width: 2.2rem;
   padding-top: 0.2rem;
-  font-family: var(--font-display);
+  font-family: 'Cormorant', 'Cormorant Garamond', 'Times New Roman', serif;
   font-style: normal;
+  font-weight: 500;
   font-size: 1.6rem;
   line-height: 1;
   color: var(--clay);
@@ -600,7 +601,11 @@ h1, h2, h3, h4, h5 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .strip__item {
+  .strip__item,
+  .strip__item:nth-child(2n),
+  .strip__item:nth-child(2n + 1),
+  .strip__item:nth-child(3),
+  .strip__item:nth-child(4) {
     padding: 2.2rem 2rem;
     border-bottom: none;
     border-left: 1px solid var(--rule-soft);
