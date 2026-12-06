@@ -14,8 +14,6 @@ import java.util.Objects;
 /** JDBC implementation of {@link StaffChatRepository}. */
 public final class JdbcStaffChatRepository implements StaffChatRepository {
 
-    private static final int LIMIT = 500;
-
     private final Database database;
 
     public JdbcStaffChatRepository(Database database) {
@@ -27,8 +25,7 @@ public final class JdbcStaffChatRepository implements StaffChatRepository {
         return database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT id, sender_id, sender_name, sender_role, message, created_at "
-                            + "FROM staff_chat_messages ORDER BY created_at ASC, id ASC LIMIT ?")) {
-                statement.setInt(1, LIMIT);
+                            + "FROM staff_chat_messages ORDER BY created_at ASC, id ASC")) {
                 try (ResultSet rs = statement.executeQuery()) {
                     List<StaffChatMessage> result = new ArrayList<>();
                     while (rs.next()) {

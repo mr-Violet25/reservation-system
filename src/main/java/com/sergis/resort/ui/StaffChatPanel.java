@@ -5,20 +5,18 @@ import com.sergis.resort.model.StaffChatMessage;
 import com.sergis.resort.model.User;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import javax.swing.table.AbstractTableModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.util.ArrayList;
 import java.util.List;
 
 /** Internal staff chat: Front Desk and Manager message each other. */
@@ -27,8 +25,8 @@ public final class StaffChatPanel extends JPanel implements Refreshable {
     private final Services services;
     private final User actor;
 
-    private final MessageTableModel messageModel = new MessageTableModel();
-    private final JTable messageTable = new JTable(messageModel);
+    private final JPanel messageListPanel = new JPanel();
+    private final JScrollPane messageScroll = new JScrollPane(messageListPanel);
 
     private final JTextField inputField = new JTextField();
     private final JButton sendButton = new JButton("Send");
@@ -44,21 +42,22 @@ public final class StaffChatPanel extends JPanel implements Refreshable {
         setLayout(new BorderLayout(0, 12));
         setBorder(BorderFactory.createEmptyBorder(20, 22, 20, 22));
 
-        Ui.styleTable(messageTable);
-        messageTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        messageTable.getColumnModel().getColumn(0).setPreferredWidth(140);
-        messageTable.getColumnModel().getColumn(1).setPreferredWidth(120);
-        messageTable.getColumnModel().getColumn(2).setPreferredWidth(400);
+        messageListPanel.setLayout(new BoxLayout(messageListPanel, BoxLayout.Y_AXIS));
+        messageListPanel.setOpaque(false);
+        messageListPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        messageScroll.setBorder(BorderFactory.createEmptyBorder());
+        messageScroll.getViewport().setBackground(Theme.SURFACE);
+        messageScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
         JPanel top = new JPanel(new BorderLayout(16, 0));
         top.setOpaque(false);
         JPanel text = new JPanel();
-        text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
+        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
         text.setOpaque(false);
         text.add(Ui.pageTitle("Staff chat"));
-        text.add(javax.swing.Box.createVerticalStrut(3));
+        text.add(Box.createVerticalStrut(3));
         text.add(Ui.pageSubtitle("Front desk and manager messages"));
-        text.add(javax.swing.Box.createVerticalStrut(3));
+        text.add(Box.createVerticalStrut(3));
         text.add(statusLabel);
         top.add(text, BorderLayout.WEST);
 
@@ -68,7 +67,7 @@ public final class StaffChatPanel extends JPanel implements Refreshable {
         top.add(actions, BorderLayout.EAST);
 
         add(top, BorderLayout.NORTH);
-        add(Ui.tableScroll(messageTable), BorderLayout.CENTER);
+        add(messageScroll, BorderLayout.CENTER);
 
         JPanel input = new JPanel(new BorderLayout(8, 0));
         input.setOpaque(false);
@@ -97,7 +96,7 @@ public final class StaffChatPanel extends JPanel implements Refreshable {
 
     public void refresh() {
         Async.run(this, () -> services.staffChat().messages(actor), rows -> {
-            messageModel.setRows(rows);
+            renderMessages(rows);
             statusLabel.setText(rows.isEmpty()
                     ? "No messages yet. Start the conversation."
                     : rows.size() + " message" + (rows.size() == 1 ? "" : "s"));
@@ -116,64 +115,42 @@ public final class StaffChatPanel extends JPanel implements Refreshable {
         });
     }
 
-    private void scrollToBottom() {
-        SwingUtilities.invokeLater(() -> {
-            int last = messageTable.getRowCount() - 1;
-            if (last >= 0) {
-                messageTable.scrollRectToVisible(messageTable.getCellRect(last, 0, true));
-            }
-        });
+    private void renderMessages(List<StaffChatMessage> messages) {
+        messageListPanel.removeAll();
+        int maxBubble = maxBubbleWidth();
+        for (StaffChatMessage m : messages) {
+            boolean self = isSelf(m);
+            String sender = self ? null : m.senderName();
+            messageListPanel.add(MessageBubble.create(
+                    m.message(), self, null, sender, Ui.dateTime(m.createdAt()), maxBubble));
+        }
+        messageListPanel.add(Box.createVerticalGlue());
+        messageListPanel.revalidate();
+        messageListPanel.repaint();
     }
 
-    /* ---------------------------------------------------------------- */
-    private static final class MessageTableModel extends AbstractTableModel {
-        private static final String[] COLUMNS = {"When", "From", "Message"};
-        private List<StaffChatMessage> rows = new ArrayList<>();
-
-        void setRows(List<StaffChatMessage> rows) {
-            this.rows = new ArrayList<>(rows);
-            fireTableDataChanged();
+    private boolean isSelf(StaffChatMessage m) {
+        if (actor == null) {
+            return false;
         }
-
-        @Override
-        public int getRowCount() {
-            return rows.size();
+        if (m.senderId() != null) {
+            return m.senderId().equals(actor.id());
         }
+        return m.senderName() != null && m.senderName().equals(actor.fullName());
+    }
 
-        @Override
-        public int getColumnCount() {
-            return COLUMNS.length;
+    private int maxBubbleWidth() {
+        int viewportWidth = messageScroll.getViewport().getWidth();
+        if (viewportWidth <= 0) {
+            viewportWidth = 420;
         }
+        return Math.max(220, Math.min(460, viewportWidth * 2 / 3));
+    }
 
-        @Override
-        public String getColumnName(int column) {
-            return COLUMNS[column];
-        }
-
-        @Override
-        public Class<?> getColumnClass(int columnIndex) {
-            return String.class;
-        }
-
-        @Override
-        public Object getValueAt(int rowIndex, int columnIndex) {
-            StaffChatMessage row = rows.get(rowIndex);
-            String who = row.senderName() + " (" + roleLabel(row.senderRole()) + ")";
-            return switch (columnIndex) {
-                case 0 -> Ui.dateTime(row.createdAt());
-                case 1 -> who;
-                case 2 -> row.message();
-                default -> "";
-            };
-        }
-
-        private static String roleLabel(String role) {
-            if (role == null) return "";
-            return switch (role) {
-                case "FRONT_DESK" -> "Front desk";
-                case "MANAGER" -> "Manager";
-                default -> role;
-            };
-        }
+    private void scrollToBottom() {
+        SwingUtilities.invokeLater(() -> {
+            javax.swing.JScrollBar bar = messageScroll.getVerticalScrollBar();
+            bar.setValue(bar.getMaximum());
+        });
     }
 }

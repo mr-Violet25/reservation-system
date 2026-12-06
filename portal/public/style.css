@@ -2547,6 +2547,7 @@ img.footer__wordmark {
   gap: 1rem;
   padding: 1.2rem;
   overflow-y: auto;
+  overflow-x: hidden;
   background: var(--shell);
 }
 
@@ -2555,6 +2556,7 @@ img.footer__wordmark {
   flex-direction: column;
   gap: 0.3rem;
   max-width: 88%;
+  min-width: 0;
 }
 
 .message.ai {
@@ -2584,6 +2586,10 @@ img.footer__wordmark {
   padding: 0.65rem 0.85rem;
   font-size: 0.84rem;
   line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
 }
 
 .message.ai .message-bubble {

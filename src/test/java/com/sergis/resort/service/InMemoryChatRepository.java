@@ -34,6 +34,14 @@ final class InMemoryChatRepository implements ChatRepository {
         int id = nextMessageId++;
         conversationMessages.add(new ChatMessage(id, conversationId, senderType, senderName,
                 message, aiHandled, createdAt));
+        ChatConversation conversation = conversations.get(conversationId);
+        if (conversation != null) {
+            conversations.put(conversationId, new ChatConversation(
+                    conversation.id(), conversation.guestName(), conversation.guestEmail(),
+                    conversation.guestPhone(), conversation.status(), conversation.needsHuman(),
+                    conversation.reservationId(), conversation.createdAt(), conversation.updatedAt(),
+                    message, createdAt));
+        }
     }
 
     @Override
@@ -55,7 +63,24 @@ final class InMemoryChatRepository implements ChatRepository {
     @Override
     public List<ChatMessage> messagesFor(int conversationId) {
         List<ChatMessage> conversationMessages = messages.get(conversationId);
-        return conversationMessages == null ? List.of() : new ArrayList<>(conversationMessages);
+        if (conversationMessages == null) {
+            return List.of();
+        }
+        List<ChatMessage> copy = new ArrayList<>(conversationMessages);
+        copy.sort((a, b) -> {
+            if (a.createdAt() != null && b.createdAt() != null) {
+                int cmp = a.createdAt().compareTo(b.createdAt());
+                if (cmp != 0) {
+                    return cmp;
+                }
+            } else if (a.createdAt() != null) {
+                return -1;
+            } else if (b.createdAt() != null) {
+                return 1;
+            }
+            return Integer.compare(a.id(), b.id());
+        });
+        return copy;
     }
 
     @Override
@@ -63,15 +88,15 @@ final class InMemoryChatRepository implements ChatRepository {
         List<ChatMessage> conversationMessages = messages.computeIfAbsent(conversationId,
                 ignored -> new ArrayList<>());
         int id = nextMessageId++;
+        LocalDateTime now = LocalDateTime.now();
         conversationMessages.add(new ChatMessage(id, conversationId, "staff", senderName,
-                message, false, LocalDateTime.now()));
+                message, false, now));
         ChatConversation conversation = conversations.get(conversationId);
         if (conversation != null) {
             conversations.put(conversationId, new ChatConversation(
                     conversation.id(), conversation.guestName(), conversation.guestEmail(),
                     conversation.guestPhone(), "RESOLVED", false, conversation.reservationId(),
-                    conversation.createdAt(), LocalDateTime.now(), conversation.lastMessage(),
-                    conversation.lastMessageAt()));
+                    conversation.createdAt(), now, message, now));
         }
     }
 

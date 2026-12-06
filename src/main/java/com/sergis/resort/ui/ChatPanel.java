@@ -15,6 +15,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -34,8 +35,9 @@ public final class ChatPanel extends JPanel implements Refreshable {
 
     private final ConversationTableModel conversationModel = new ConversationTableModel();
     private final JTable conversationTable = new JTable(conversationModel);
-    private final MessageTableModel messageModel = new MessageTableModel();
-    private final JTable messageTable = new JTable(messageModel);
+
+    private final JPanel messageListPanel = new JPanel();
+    private final JScrollPane messageScroll = new JScrollPane(messageListPanel);
 
     private final JButton refreshButton = new JButton("Refresh");
     private final JButton replyButton = new JButton("Send reply");
@@ -59,11 +61,28 @@ public final class ChatPanel extends JPanel implements Refreshable {
         conversationTable.getColumnModel().getColumn(2).setPreferredWidth(200);
         conversationTable.getColumnModel().getColumn(3).setPreferredWidth(90);
         conversationTable.getColumnModel().getColumn(4).setPreferredWidth(120);
+        // Compress long last-message previews like a messenger chat list (ellipsis + tooltip).
+        conversationTable.getColumnModel().getColumn(2).setCellRenderer(new javax.swing.table.DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(JTable table, Object value,
+                                                                   boolean isSelected, boolean hasFocus,
+                                                                   int row, int column) {
+                java.awt.Component c = super.getTableCellRendererComponent(table, value, isSelected,
+                        hasFocus, row, column);
+                String text = value == null ? "" : value.toString().replaceAll("\\s+", " ").trim();
+                String preview = text.length() > 48 ? text.substring(0, 48).trim() + "…" : text;
+                setText(preview);
+                setToolTipText(text.isEmpty() ? null : text);
+                return c;
+            }
+        });
 
-        Ui.styleTable(messageTable);
-        messageTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        messageTable.getColumnModel().getColumn(0).setPreferredWidth(100);
-        messageTable.getColumnModel().getColumn(1).setPreferredWidth(160);
+        messageListPanel.setLayout(new BoxLayout(messageListPanel, BoxLayout.Y_AXIS));
+        messageListPanel.setOpaque(false);
+        messageListPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        messageScroll.setBorder(BorderFactory.createEmptyBorder());
+        messageScroll.getViewport().setBackground(Theme.SURFACE);
+        messageScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
         JPanel top = new JPanel(new BorderLayout(16, 0));
         top.setOpaque(false);
@@ -123,7 +142,7 @@ public final class ChatPanel extends JPanel implements Refreshable {
         JPanel panel = new JPanel(new BorderLayout(0, 8));
         panel.setOpaque(false);
         panel.add(Ui.sectionLabel("Messages"), BorderLayout.NORTH);
-        panel.add(Ui.tableScroll(messageTable), BorderLayout.CENTER);
+        panel.add(messageScroll, BorderLayout.CENTER);
 
         JPanel input = new JPanel(new BorderLayout(8, 0));
         input.setOpaque(false);
@@ -160,7 +179,10 @@ public final class ChatPanel extends JPanel implements Refreshable {
                         .anyMatch(c -> c.id() == selectedConversationId);
                 if (!stillThere) {
                     selectedConversationId = null;
-                    messageModel.clear();
+                    clearMessages();
+                } else {
+                    // Keep the message pane in sync when new customer messages arrive.
+                    loadMessages(selectedConversationId);
                 }
             }
         });
@@ -168,11 +190,51 @@ public final class ChatPanel extends JPanel implements Refreshable {
 
     private void loadMessages(Integer conversationId) {
         if (conversationId == null) {
-            messageModel.clear();
+            clearMessages();
             return;
         }
         Async.run(this, () -> services.chat().conversationMessages(actor, conversationId),
-                messageModel::setRows);
+                messages -> renderMessages(messages));
+    }
+
+    private void renderMessages(List<ChatMessage> messages) {
+        messageListPanel.removeAll();
+        int maxBubble = maxBubbleWidth();
+        for (ChatMessage m : messages) {
+            boolean self = "staff".equals(m.senderType());
+            String sender = switch (m.senderType()) {
+                case "guest" -> m.senderName();
+                case "ai" -> m.senderName() + " (AI)";
+                default -> m.senderName();
+            };
+            messageListPanel.add(MessageBubble.create(
+                    m.message(), self, self ? null : sender, Ui.dateTime(m.createdAt()), maxBubble));
+        }
+        messageListPanel.add(Box.createVerticalGlue());
+        messageListPanel.revalidate();
+        messageListPanel.repaint();
+        scrollToBottom();
+    }
+
+    private void clearMessages() {
+        messageListPanel.removeAll();
+        messageListPanel.revalidate();
+        messageListPanel.repaint();
+    }
+
+    private int maxBubbleWidth() {
+        int viewportWidth = messageScroll.getViewport().getWidth();
+        if (viewportWidth <= 0) {
+            viewportWidth = 420;
+        }
+        return Math.max(220, Math.min(460, viewportWidth * 2 / 3));
+    }
+
+    private void scrollToBottom() {
+        SwingUtilities.invokeLater(() -> {
+            javax.swing.JScrollBar bar = messageScroll.getVerticalScrollBar();
+            bar.setValue(bar.getMaximum());
+        });
     }
 
     private Integer selectedConversationId() {
@@ -180,7 +242,8 @@ public final class ChatPanel extends JPanel implements Refreshable {
         if (viewRow < 0) {
             return null;
         }
-        Object value = conversationTable.getModel().getValueAt(viewRow, 0);
+        int modelRow = conversationTable.convertRowIndexToModel(viewRow);
+        Object value = conversationTable.getModel().getValueAt(modelRow, 0);
         return value instanceof Integer id ? id : null;
     }
 
@@ -253,58 +316,6 @@ public final class ChatPanel extends JPanel implements Refreshable {
                     : row.status().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
             return status.isEmpty() ? ""
                     : Character.toUpperCase(status.charAt(0)) + status.substring(1);
-        }
-    }
-
-    private static final class MessageTableModel extends AbstractTableModel {
-        private static final String[] COLUMNS = {"When", "From", "Message"};
-        private List<ChatMessage> rows = new ArrayList<>();
-
-        void setRows(List<ChatMessage> rows) {
-            this.rows = new ArrayList<>(rows);
-            fireTableDataChanged();
-        }
-
-        void clear() {
-            this.rows = new ArrayList<>();
-            fireTableDataChanged();
-        }
-
-        @Override
-        public int getRowCount() {
-            return rows.size();
-        }
-
-        @Override
-        public int getColumnCount() {
-            return COLUMNS.length;
-        }
-
-        @Override
-        public String getColumnName(int column) {
-            return COLUMNS[column];
-        }
-
-        @Override
-        public Class<?> getColumnClass(int columnIndex) {
-            return String.class;
-        }
-
-        @Override
-        public Object getValueAt(int rowIndex, int columnIndex) {
-            ChatMessage row = rows.get(rowIndex);
-            String who = switch (row.senderType()) {
-                case "guest" -> row.senderName();
-                case "staff" -> row.senderName() + " (staff)";
-                case "ai" -> row.senderName() + " (AI)";
-                default -> row.senderName();
-            };
-            return switch (columnIndex) {
-                case 0 -> Ui.dateTime(row.createdAt());
-                case 1 -> who;
-                case 2 -> row.message();
-                default -> "";
-            };
         }
     }
 }
