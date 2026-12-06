@@ -11,7 +11,7 @@ Both clients (Java desktop app and Node online portal) share one MySQL database 
 | Desktop app | Java 17 + Swing + Maven | JDBC via `Database` / `Jdbc*Repository` | `TransactionRunner` (thread-local; nested calls join) |
 | Online portal | Node 18 + Express + Socket.io | `mysql2` pool (`portal/src/server.js`) | `pool.getConnection()` + `beginTransaction`/`commit`/`rollback` |
 
-Repositories (Java): `JdbcAuditRepository`, `JdbcChatRepository`, `JdbcDepositClaimRepository`, `JdbcGuestRepository`, `JdbcHousekeepingRepository`, `JdbcPaymentRepository`, `JdbcRateRuleRepository`, `JdbcReservationRepository`, `JdbcRoomBlockRepository`, `JdbcRoomRepository`, `JdbcSettingsRepository`, `JdbcStaffChatRepository`, `JdbcUserRepository`, `JdbcWebsiteRepository`. Portal accesses tables directly via SQL in routes/libs.
+Repositories (Java): `JdbcAuditRepository`, `JdbcChatRepository`, `JdbcDepositClaimRepository`, `JdbcGuestRepository`, `JdbcHousekeepingRepository`, `JdbcPaymentRepository`, `JdbcRateRuleRepository`, `JdbcReservationRepository`, `JdbcRoomBlockRepository`, `JdbcRoomRepository`, `JdbcSettingsRepository`, `JdbcStaffChatRepository`, `JdbcTermsRepository`, `JdbcUserRepository`, `JdbcWebsiteRepository`. Portal accesses tables directly via SQL in routes/libs.
 
 ---
 
@@ -19,6 +19,7 @@ Repositories (Java): `JdbcAuditRepository`, `JdbcChatRepository`, `JdbcDepositCl
 
 - `settings` (key/value) is read by both clients and written by the desktop Settings panel. Keys: `front_desk_max_discount_percent`, `check_in_time`, `check_out_time`, `online_hold_hours`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `desktop_idle_minutes`, `ical_token`.
 - `audit_log` is append-only from both sides (Java `AuditService`; portal inserts on booking/cancel/expiry). Fields: user_id (nullable), username, action, entity, entity_id, details.
+- `user_terms_acceptance` (user_id, terms_version, accepted_at) is written only by the desktop: the first-run wizard records the Admin, and every account accepts `AppInfo.TERMS_VERSION` at sign-in. Each acceptance also writes `TERMS_ACCEPTED` to `audit_log`.
 
 ---
 

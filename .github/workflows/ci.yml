@@ -6,7 +6,7 @@ on:
 
 jobs:
   java:
-    name: Java tests (with MySQL)
+    name: Java tests and packaging (with MySQL)
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -34,11 +34,12 @@ jobs:
 
       # The unit tests use in-memory fakes, but the double-booking and two-instance
       # tests only mean something against a real server, so CI provides one.
-      - name: Load the schema
+      - name: Load every released migration
         run: |
-          mysql -h 127.0.0.1 -uroot -proot < sql/V1__schema.sql
-          mysql -h 127.0.0.1 -uroot -proot < sql/V3__trust_and_operations.sql
-          mysql -h 127.0.0.1 -uroot -proot < sql/V6__terms_acceptance.sql
+          for file in V1__schema.sql V3__trust_and_operations.sql V4__staff_chat.sql \
+                      V5__site_content.sql V6__terms_acceptance.sql; do
+            mysql -h 127.0.0.1 -uroot -proot < "sql/$file"
+          done
 
       - name: Point the tests at the CI database
         run: |
@@ -52,17 +53,40 @@ jobs:
           db.pool.connectionTimeoutMs=10000
           EOF
 
-      - name: Run unit and database tests
+      - name: Run tests and package the shaded JAR
         run: |
           chmod +x mvnw
-          ./mvnw -B test -Dintegration=true
+          ./mvnw -B -ntp verify -Dintegration=true
+
+      - name: Check the JAR carries no credentials
+        run: |
+          if unzip -l target/sergis-resort.jar | grep -E ' db\.properties$'; then
+            echo "db.properties must not be embedded in the distribution" >&2
+            exit 1
+          fi
 
   portal:
-    name: Portal tests
+    name: Portal tests and smoke
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: portal
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: sergis_resort
+          MYSQL_USER: sergis_app
+          MYSQL_PASSWORD: app
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,5 +94,35 @@ jobs:
           node-version: '20'
           cache: npm
           cache-dependency-path: portal/package-lock.json
+
+      - name: Load every released migration
+        working-directory: .
+        run: |
+          for file in V1__schema.sql V3__trust_and_operations.sql V4__staff_chat.sql \
+                      V5__site_content.sql V6__terms_acceptance.sql; do
+            mysql -h 127.0.0.1 -uroot -proot < "sql/$file"
+          done
+
       - run: npm ci
       - run: npm test
+
+      - name: Smoke the API and Socket.IO against MySQL
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_USER: sergis_app
+          DB_PASSWORD: app
+          DB_NAME: sergis_resort
+        run: |
+          npm start > server.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          if ! curl -fsS http://127.0.0.1:3000/api/health >/dev/null; then
+            cat server.log
+            exit 1
+          fi
+          node scripts/smoke.js

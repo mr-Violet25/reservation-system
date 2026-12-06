@@ -29,6 +29,7 @@ public final class AboutDialog extends JDialog {
     private final Services services;
     private final User user;
     private final JLabel databaseLabel = valueLabel("Checking the database…");
+    private final JLabel termsLabel = valueLabel("Version " + AppInfo.TERMS_VERSION);
 
     private AboutDialog(Window owner, Services services, User user) {
         super(owner, "About " + AppInfo.PRODUCT, ModalityType.APPLICATION_MODAL);
@@ -47,6 +48,7 @@ public final class AboutDialog extends JDialog {
         pack();
         setLocationRelativeTo(owner);
         loadDatabase();
+        loadTerms();
         SwingUtilities.invokeLater(() -> {
             JButton close = getRootPane().getDefaultButton();
             if (close != null) {
@@ -104,7 +106,7 @@ public final class AboutDialog extends JDialog {
         rows.add(row("DATABASE", databaseLabel));
         rows.add(row("SIGNED IN", valueLabel(user.fullName() + "  ·  "
                 + UserDialog.roleLabel(user.role()))));
-        rows.add(row("TERMS OF USE", valueLabel("Version " + AppInfo.TERMS_VERSION)));
+        rows.add(row("TERMS OF USE", termsLabel));
         rows.add(row("LOGS", valueLabel(AppInfo.logFolder().toString())));
         rows.add(row("PUBLISHER", valueLabel("<html>" + AppInfo.PUBLISHER + "<br>"
                 + AppInfo.ADDRESS + "</html>")));
@@ -179,6 +181,15 @@ public final class AboutDialog extends JDialog {
                     databaseLabel.setForeground(Theme.DANGER);
                     databaseLabel.setText("Unavailable — check that MySQL is running");
                 });
+    }
+
+    private void loadTerms() {
+        Async.runQuietly(() -> services.terms().acceptedAt(user, AppInfo.TERMS_VERSION),
+                accepted -> termsLabel.setText("Version " + AppInfo.TERMS_VERSION
+                        + accepted.map(at -> "  ·  accepted " + Ui.dateTime(at))
+                                .orElse("  ·  not accepted yet")),
+                error -> termsLabel.setText("Version " + AppInfo.TERMS_VERSION
+                        + "  ·  acceptance could not be read"));
     }
 
     private void copyDiagnostics() {

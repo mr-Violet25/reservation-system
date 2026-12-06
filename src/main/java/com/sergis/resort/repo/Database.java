@@ -5,6 +5,8 @@ import com.zaxxer.hikari.HikariDataSource;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Properties;
@@ -14,9 +16,10 @@ import java.util.logging.Logger;
  * Owns the application's connection pool. The only class that knows how to reach
  * MySQL; everything else asks it for a {@link Connection}.
  *
- * <p>Settings come from {@code db.properties} on the classpath, which is git-ignored.
- * When it is missing, construction fails with a message pointing at
- * {@code db.properties.example} instead of a bare {@link NullPointerException}.
+ * <p>Settings are read from, in order, the file named by {@code -Dresort.config}, a
+ * {@code db.properties} in the working directory (the install folder for the packaged app),
+ * or the classpath. The packaged JAR carries no credentials, so an operator can point it at
+ * another database without rebuilding.
  */
 public final class Database implements AutoCloseable {
 
@@ -114,18 +117,49 @@ public final class Database implements AutoCloseable {
 
     private static Properties loadProperties() {
         Properties properties = new Properties();
+
+        String override = System.getProperty("resort.config");
+        if (override != null && !override.isBlank()) {
+            Path path = Path.of(override.trim());
+            if (!Files.isRegularFile(path)) {
+                throw new IllegalStateException(
+                        "resort.config points at " + path.toAbsolutePath()
+                                + ", but no such file exists.");
+            }
+            load(properties, path);
+            return properties;
+        }
+
+        // Installed copies keep the configuration next to the JAR; the launcher starts the
+        // process in that folder, so an operator can change the database without rebuilding.
+        Path local = Path.of(CONFIG_RESOURCE);
+        if (Files.isRegularFile(local)) {
+            load(properties, local);
+            return properties;
+        }
+
         try (InputStream in = Database.class.getClassLoader().getResourceAsStream(CONFIG_RESOURCE)) {
             if (in == null) {
                 throw new IllegalStateException(
-                        CONFIG_RESOURCE + " not found on the classpath. Copy "
+                        CONFIG_RESOURCE + " not found. Put " + CONFIG_RESOURCE
+                                + " next to the application, pass -Dresort.config=<path>, or copy "
                                 + CONFIG_RESOURCE + ".example to src/main/resources/" + CONFIG_RESOURCE
-                                + " and fill in your database credentials.");
+                                + " for a development build.");
             }
             properties.load(in);
         } catch (IOException e) {
             throw new IllegalStateException("Could not read " + CONFIG_RESOURCE, e);
         }
         return properties;
+    }
+
+    private static void load(Properties properties, Path path) {
+        try (InputStream in = Files.newInputStream(path)) {
+            properties.load(in);
+            LOG.info("Database settings loaded from " + path.toAbsolutePath());
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not read " + path.toAbsolutePath(), e);
+        }
     }
 
     private static String require(Properties properties, String key) {

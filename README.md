@@ -103,6 +103,16 @@ V6 creates `user_terms_acceptance`, where each account's accepted terms version 
 recorded. Without it the console still asks at sign-in but cannot save the acceptance. The
 file uses `IF NOT EXISTS`, so it is safe to re-run.
 
+### Changing the terms
+
+1. Edit `AppInfo.TERMS_TEXT` and `AppInfo.PRIVACY_TEXT` in
+   `src/main/java/com/sergis/resort/ui/AppInfo.java`.
+2. Raise `AppInfo.TERMS_VERSION` (for example `1.0` → `1.1`), bump the release version,
+   and rebuild the installer.
+3. No migration is needed: the next sign-in asks every account, the gate cannot be skipped,
+   and each acceptance is written to `user_terms_acceptance` and `audit_log`. The About box
+   and Settings → Application show the accepted version and time.
+
 ## 2. Point the application at the database
 
 ```bash
@@ -120,6 +130,11 @@ db.password=choose-a-strong-password
 `src/main/resources/db.properties` is git-ignored. Never commit real credentials, and
 never use the `root` MySQL account for the application.
 
+The packaged JAR does not embed `db.properties`. The installed app reads the file next to
+the JAR first (or the path passed in `-Dresort.config`), so an operator can point it at
+another database without rebuilding. A development JAR started from this checkout needs
+`-Dresort.config=src/main/resources/db.properties`.
+
 ## 3. Build and run
 
 ```bash
@@ -128,11 +143,12 @@ never use the `root` MySQL account for the application.
 
 # or build the runnable JAR (runs the tests first)
 ./mvnw package
-java -jar target/sergis-resort.jar
+java -Dresort.config=src/main/resources/db.properties -jar target/sergis-resort.jar
 ```
 
-Windows: `mvnw.cmd exec:java`, `mvnw.cmd package`. The JAR embeds `db.properties` at
-build time, so rebuild after changing it.
+Windows: `mvnw.cmd exec:java`, `mvnw.cmd package`. The packaged JAR contains no
+credentials: start it with `-Dresort.config=src\main\resources\db.properties`, or put a
+`db.properties` beside the JAR. Installed copies read that file from the install folder.
 
 #### Windows: no `java` on PATH?
 
@@ -149,7 +165,7 @@ on PATH. Two ways to start the app anyway:
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-java -jar target/sergis-resort.jar
+java -Dresort.config=src/main/resources/db.properties -jar target/sergis-resort.jar
 ```
 
 To make it permanent, set `JAVA_HOME` as a user environment variable and add
@@ -182,8 +198,18 @@ missing), and puts everything in `%LOCALAPPDATA%\Programs\Sergi Resort`:
 - `logs\` beside the application, so the rotating log travels with the install
 
 Run it again to update in place; `installer\install.bat -InstallDir "D:\Apps\Sergi Resort"`
-installs elsewhere. The installer never touches MySQL: start it and apply the schema and
-migrations before the first launch.
+installs elsewhere. It asks for the database host, port, name, user and password and writes
+`db.properties` beside the JAR; an existing file is kept unless `-ConfigureDatabase` is
+passed. The schema and every migration are copied to `<install>\sql`, so a new machine does
+not need this checkout. Applying them is still a MySQL administrator's job:
+
+```bash
+mysql -u root -p < "C:\Users\<you>\AppData\Local\Programs\Sergi Resort\sql\V1__schema.sql"
+mysql -u root -p < "...\sql\V3__trust_and_operations.sql"   # and V4, V5, V6 once each
+```
+
+Unattended installs use `-NoDatabasePrompt -DbPassword "..."`; `-NoDatabaseCheck` skips
+the port probe. The installer never touches MySQL itself.
 
 ### Online portal setup (Node.js)
 
@@ -466,8 +492,10 @@ every section, the booking dialog, the gallery lightbox, the FAQ and the chat wi
 dialog that does not fit the window.
 
 CI runs the Java unit tests **and** the database integration tests against a MySQL service,
-plus the portal unit tests, on every push and pull request (`.github/workflows/ci.yml`).
-The smoke and visual checks still run locally, since they need a running portal.
+packages the shaded JAR (and checks it carries no `db.properties`), runs the portal unit
+tests and the API/Socket.IO smoke test against a second MySQL service, on every push and
+pull request (`.github/workflows/ci.yml`). The visual audit still runs locally, since it
+needs a browser.
 
 The integration tests use the same `db.properties`, skip themselves when the database is
 unreachable, and clean up the rows they create. `TwoInstanceBookingIntegrationTest` opens
@@ -501,8 +529,9 @@ src/main/java/com/sergis/resort/
 ├── service/      all business rules; the UI can only call these
 ├── security/     password hashing, permissions, password policy
 └── ui/           Swing screens and dialogs
-sql/              schema (V1__schema.sql), migrations (V2__online_bookings.sql,
-                  V3__trust_and_operations.sql, V4__staff_chat.sql), demo data
+sql/              schema (V1__schema.sql) and migrations (V2__online_bookings.sql,
+                  V3__trust_and_operations.sql, V4__staff_chat.sql,
+                  V5__site_content.sql, V6__terms_acceptance.sql), demo data
 portal/           public website (Express API + static site)
 portal/public/uploads/  website photos uploaded from the desktop app
 installer/        per-user Windows installer and uninstaller
@@ -517,7 +546,7 @@ start, this file names the cause (usually a missing or wrong `db.properties`).
 
 | Symptom | Cause and fix |
 |---|---|
-| "db.properties not found on the classpath" | Copy `db.properties.example` to `src/main/resources/db.properties`, then rebuild the JAR. |
+| "db.properties not found" | Put `db.properties` beside the JAR (installed) or pass `-Dresort.config=<path>`; for a development build, copy `db.properties.example` to `src/main/resources/db.properties`. |
 | "Communications link failure" | MySQL is not running, or the host/port in `db.url` is wrong. With XAMPP, start MySQL in the control panel. |
 | "Access denied for user" | Wrong password in `db.properties`, or the grant in step 1 was not applied. |
 | Dates or accents look wrong | Keep `?characterEncoding=UTF-8` in `db.url` and load the schema without changing the client charset. |

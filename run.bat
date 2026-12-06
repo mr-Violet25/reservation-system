@@ -7,6 +7,7 @@ rem Finds a JDK 17 even when JAVA_HOME and PATH are not configured.
 
 set "ROOT=%~dp0"
 set "JAR=%ROOT%target\sergis-resort.jar"
+set "CONFIG=%ROOT%src\main\resources\db.properties"
 
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" goto check
 
@@ -30,8 +31,14 @@ call :build
 if errorlevel 1 exit /b 1
 
 :launch
+if not exist "%CONFIG%" (
+  echo Missing src\main\resources\db.properties.
+  echo Copy db.properties.example to that path and fill in the database password.
+  pause
+  exit /b 1
+)
 echo Starting with %JAVA_HOME%
-start "" "%JAVA_HOME%\bin\javaw.exe" -jar "%JAR%"
+start "" "%JAVA_HOME%\bin\javaw.exe" "-Dresort.config=%CONFIG%" -jar "%JAR%"
 exit /b 0
 
 rem --- Staleness check -------------------------------------------------------

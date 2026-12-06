@@ -1,6 +1,6 @@
 # Sergi's Beach Resort — Entity Relationship Diagram (ERD)
 
-Database: `sergis_resort` (MySQL 8, utf8mb4). Schema source: `sql/V1__schema.sql`, `sql/V2__online_bookings.sql`, `sql/V3__trust_and_operations.sql`, `sql/V4__staff_chat.sql`, `sql/V5__site_content.sql`. Both the Java desktop app and the Node portal read/write these same tables.
+Database: `sergis_resort` (MySQL 8, utf8mb4). Schema source: `sql/V1__schema.sql`, `sql/V2__online_bookings.sql`, `sql/V3__trust_and_operations.sql`, `sql/V4__staff_chat.sql`, `sql/V5__site_content.sql`, `sql/V6__terms_acceptance.sql`. Both the Java desktop app and the Node portal read/write these same tables.
 
 A room is sellable only while its `room_housekeeping.status` is `CLEAN` or `INSPECTED`; `DIRTY` and `OUT_OF_ORDER` rooms are excluded from availability and refused at booking time in both clients.
 
@@ -23,6 +23,21 @@ A room is sellable only while its `room_housekeeping.status` is `CLEAN` or `INSP
 | active | BOOLEAN | NOT NULL, DEFAULT TRUE |
 | created_at | TIMESTAMP | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | last_login | TIMESTAMP | NULL |
+
+---
+
+## Entity: `user_terms_acceptance` (terms accepted per staff account)
+
+| Column | Type | Constraints |
+|---|---|---|
+| user_id | INT | PK, FK → `users.id` ON DELETE CASCADE |
+| terms_version | VARCHAR(20) | PK |
+| accepted_at | DATETIME | NOT NULL |
+
+One row per account and version. The console asks for `AppInfo.TERMS_VERSION` at sign-in,
+records acceptance here and in `audit_log` (`TERMS_ACCEPTED`), and shows the time in the
+About box and Settings → Application. Raising the version asks every account again without
+a migration.
 
 ---
 

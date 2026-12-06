@@ -1,15 +1,26 @@
 # Installs Sergi's Beach Resort for the current Windows user. No administrator rights needed.
 #
 #   installer\install.bat
+#   installer\install.bat -InstallDir "D:\Apps\Sergi Resort"
+#   installer\install.bat -NoDatabasePrompt -DbPassword "..." -NoDatabaseCheck
 #
-# Everything goes into %LOCALAPPDATA%\Programs\Sergi Resort. Running it again updates in place.
-# The database is not touched: apply sql\V1 (and the later migrations) first.
+# Everything goes into %LOCALAPPDATA%\Programs\Sergi Resort. Running it again updates in
+# place and keeps the existing db.properties. The installer never touches MySQL: the schema
+# is copied to <install>\sql for a MySQL administrator to apply.
 
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Sergi Resort'),
     [switch]$NoShortcuts,
-    [switch]$NoRegistry
+    [switch]$NoRegistry,
+    [string]$DbHost = '127.0.0.1',
+    [int]$DbPort = 3306,
+    [string]$DbName = 'sergis_resort',
+    [string]$DbUser = 'sergis_app',
+    [string]$DbPassword,
+    [switch]$NoDatabasePrompt,
+    [switch]$NoDatabaseCheck,
+    [switch]$ConfigureDatabase
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,48 +36,38 @@ function Stop-Install([string]$Message) {
     exit 1
 }
 
+# Java Properties files are ISO-8859-1 with backslash escapes, so anything outside plain
+# ASCII is written as a \uXXXX escape and backslashes are doubled.
+function Format-PropertyValue([string]$Value) {
+    $builder = New-Object System.Text.StringBuilder
+    foreach ($character in $Value.ToCharArray()) {
+        $code = [int]$character
+        if ($character -eq '\') {
+            [void]$builder.Append('\\')
+        } elseif ($code -lt 32 -or $code -gt 126) {
+            [void]$builder.AppendFormat('\u{0:x4}', $code)
+        } else {
+            [void]$builder.Append($character)
+        }
+    }
+    return $builder.ToString()
+}
+
 Write-Host ''
 Write-Host "Installing $appName" -ForegroundColor Cyan
 Write-Host "  folder: $InstallDir"
 
 # --- Java 17 or newer -------------------------------------------------------
-$candidates = @()
-if ($env:JAVA_HOME) { $candidates += (Join-Path $env:JAVA_HOME 'bin\javaw.exe') }
-foreach ($base in @(
-        (Join-Path $env:ProgramFiles 'Eclipse Adoptium'),
-        (Join-Path $env:ProgramFiles 'Java'),
-        (Join-Path $env:ProgramFiles 'Microsoft'),
-        (Join-Path $env:LOCALAPPDATA 'Programs\Eclipse Adoptium'))) {
-    if (Test-Path -LiteralPath $base) {
-        $jdk = Get-ChildItem -LiteralPath $base -Directory -Filter 'jdk-17*' -ErrorAction SilentlyContinue |
-            Sort-Object Name -Descending | Select-Object -First 1
-        if ($jdk) { $candidates += (Join-Path $jdk.FullName 'bin\javaw.exe') }
-    }
+$findJava = Join-Path $PSScriptRoot 'find-java.ps1'
+if (-not (Test-Path -LiteralPath $findJava)) {
+    Stop-Install 'installer\find-java.ps1 is missing. Run the installer from a full copy of the project.'
 }
-$onPath = Get-Command java.exe -ErrorAction SilentlyContinue
-if ($onPath) { $candidates += ($onPath.Source -replace 'java\.exe$', 'javaw.exe') }
-
-$javaw = $null
-foreach ($candidate in $candidates) {
-    if (-not (Test-Path -LiteralPath $candidate)) { continue }
-    $javaExe = $candidate -replace 'javaw\.exe$', 'java.exe'
-    # Windows PowerShell turns a native program's stderr banner into an error record, and
-    # with ErrorActionPreference = Stop that would abort a perfectly good installer.
-    $previousPreference = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    $versionText = (& $javaExe -version 2>&1 | Out-String)
-    $ErrorActionPreference = $previousPreference
-    if ($versionText -match 'version "(?<major>\d+)') {
-        if ([int]$Matches['major'] -ge 17) {
-            $javaw = $candidate
-            Write-Host "  Java:   $candidate"
-            break
-        }
-    }
-}
+$javaw = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $findJava 2>$null |
+    Select-Object -First 1)
 if (-not $javaw) {
     Stop-Install 'Java 17 or newer was not found. Install Temurin 17 from https://adoptium.net, then run install.bat again.'
 }
+Write-Host "  Java:   $javaw"
 
 # --- Application jar --------------------------------------------------------
 if (-not (Test-Path -LiteralPath $jarSource)) {
@@ -103,13 +104,94 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 $jarDest = Join-Path $InstallDir 'sergis-resort.jar'
 Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force
 Copy-Item -LiteralPath $iconSource -Destination (Join-Path $InstallDir 'resort.ico') -Force
-foreach ($file in @('launcher.bat', 'launcher.vbs')) {
+foreach ($file in @('launcher.bat', 'launcher.vbs', 'find-java.ps1', 'uninstall.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $InstallDir $file) -Force
 }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall.ps1') -Destination (Join-Path $InstallDir 'uninstall.ps1') -Force
+foreach ($file in @('db.properties.example', 'README.md')) {
+    $source = Join-Path $repoRoot $file
+    if (Test-Path -LiteralPath $source) {
+        Copy-Item -LiteralPath $source -Destination (Join-Path $InstallDir $file) -Force
+    }
+}
+$sqlSource = Join-Path $repoRoot 'sql'
+if (Test-Path -LiteralPath $sqlSource) {
+    $sqlDest = Join-Path $InstallDir 'sql'
+    New-Item -ItemType Directory -Force -Path $sqlDest | Out-Null
+    Copy-Item -Path (Join-Path $sqlSource '*') -Destination $sqlDest -Recurse -Force
+}
 Set-Content -LiteralPath (Join-Path $InstallDir 'version.txt') -Value "$appName $version" -Encoding UTF8
 New-Item -ItemType Directory -Force -Path (Join-Path $InstallDir 'logs') | Out-Null
 Write-Host "  files:  application $version installed"
+
+# --- Database configuration -------------------------------------------------
+$configPath = Join-Path $InstallDir 'db.properties'
+$writeConfig = $true
+if ((Test-Path -LiteralPath $configPath) -and -not $ConfigureDatabase) {
+    $writeConfig = $false
+    Write-Host '  config: existing db.properties kept'
+}
+
+if ($writeConfig) {
+    if (-not $NoDatabasePrompt) {
+        Write-Host ''
+        Write-Host 'Database connection (stored beside the application)'
+        $answer = Read-Host "  host [$DbHost]"
+        if (-not [string]::IsNullOrWhiteSpace($answer)) { $DbHost = $answer.Trim() }
+        $answer = Read-Host "  port [$DbPort]"
+        if (-not [string]::IsNullOrWhiteSpace($answer)) { $DbPort = [int]$answer }
+        $answer = Read-Host "  database [$DbName]"
+        if (-not [string]::IsNullOrWhiteSpace($answer)) { $DbName = $answer.Trim() }
+        $answer = Read-Host "  user [$DbUser]"
+        if (-not [string]::IsNullOrWhiteSpace($answer)) { $DbUser = $answer.Trim() }
+        while (-not $DbPassword) {
+            $secure = Read-Host "  password for $DbUser" -AsSecureString
+            $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            try {
+                $DbPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            } finally {
+                [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+            }
+            if (-not $DbPassword) {
+                Write-Host '  a password is required for the application account' -ForegroundColor Yellow
+            }
+        }
+    } elseif ([string]::IsNullOrWhiteSpace($DbPassword)) {
+        Stop-Install 'No db.properties exists yet, so -DbPassword is required with -NoDatabasePrompt.'
+    }
+
+    if ($DbPort -lt 1 -or $DbPort -gt 65535) {
+        Stop-Install 'The database port must be between 1 and 65535.'
+    }
+
+    $url = "jdbc:mysql://${DbHost}:${DbPort}/${DbName}" +
+        '?useUnicode=true&characterEncoding=UTF-8&allowPublicKeyRetrieval=true' +
+        '&useSSL=false&serverTimezone=Asia/Manila'
+    $urlValue = Format-PropertyValue $url
+    $userValue = Format-PropertyValue $DbUser
+    $passwordValue = Format-PropertyValue $DbPassword
+    $configText = "# Written by the installer. Do not commit this file.`r`n" +
+        "db.url=$urlValue`r`ndb.username=$userValue`r`ndb.password=$passwordValue"
+    Set-Content -LiteralPath $configPath -Value $configText -Encoding ASCII
+    Write-Host "  config: $configPath"
+
+    if (-not $NoDatabaseCheck) {
+        try {
+            $reachable = Test-NetConnection -ComputerName $DbHost -Port $DbPort `
+                -InformationLevel Quiet -WarningAction SilentlyContinue
+        } catch {
+            $reachable = $true
+        }
+        if ($reachable) {
+            Write-Host "  mysql:  ${DbHost}:$DbPort reachable"
+        } else {
+            Write-Host "  warn:   nothing is listening on ${DbHost}:$DbPort" -ForegroundColor Yellow
+        }
+    }
+}
+
+if (Test-Path -LiteralPath $sqlSource) {
+    Write-Host '  sql:    schema and migrations copied for the MySQL administrator'
+}
 
 # --- Shortcuts --------------------------------------------------------------
 $icon = Join-Path $InstallDir 'resort.ico'
@@ -158,6 +240,8 @@ if (-not $NoRegistry) {
 }
 
 Write-Host ''
-Write-Host "Installed. Open the console from the Start Menu shortcut." -ForegroundColor Green
-Write-Host 'MySQL must be running, and the database must already have the schema'
-Write-Host '(sql\V1, then the later migrations including sql\V6).'
+Write-Host 'Installed. Open the console from the Start Menu shortcut.' -ForegroundColor Green
+Write-Host "Database settings: $configPath"
+Write-Host 'For a new database, a MySQL administrator applies the schema once:'
+Write-Host "  mysql -u root -p < `"$InstallDir\sql\V1__schema.sql`""
+Write-Host '  (then V3, V4, V5 and V6 once each, in order)'

@@ -73,7 +73,8 @@ router.get('/', async (req, res, next) => {
       } catch (err) {
         if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
         const rooms = await query(
-          `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE${NOT_OUT_OF_ORDER} ORDER BY r.name`
+          // Older schemas have no room_housekeeping table, so this fallback cannot use it.
+          `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE ORDER BY r.name`
         );
         return res.json({ rooms, checkIn: null, checkOut: null });
       }
@@ -156,9 +157,10 @@ router.get('/', async (req, res, next) => {
     } catch (err) {
       if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
       const rooms = await query(
+        // The fallback is for schemas without housekeeping, so it must not reference it.
         `SELECT ${BASE_FIELDS}
            FROM rooms r
-          WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}${NOT_SELLABLE}
+          WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}
           ORDER BY r.name`,
         params
       );
