@@ -74,7 +74,11 @@ public final class MainFrame extends JFrame {
     private final JLabel dateLabel = new JLabel();
     private final JLabel clockLabel = new JLabel();
     private final Timer clockTimer;
-    private Timer depositTimer;
+    private Timer badgeTimer;
+    /** Online bookings that arrived while the desk was looking at another screen. */
+    private int unreadOnlineReservations;
+    /** Staff chat messages newer than sign-in or the last time that screen was opened. */
+    private LocalDateTime staffChatSeen = LocalDateTime.now();
     private final Timer idleTimer;
     private final AWTEventListener activityListener;
     private long lastActivity = System.currentTimeMillis();
@@ -158,25 +162,28 @@ public final class MainFrame extends JFrame {
         // Background poller.
         if (reservationsPanel != null || chatPanel != null) {
             poller = new OnlinePoller(services, user,
-                    reservationsPanel != null ? () -> SwingUtilities.invokeLater(() -> {
+                    reservationsPanel != null ? count -> SwingUtilities.invokeLater(() -> {
                         reservationsPanel.refresh();
-                        markUnread("Reservations");
+                        if (!"Reservations".equals(currentKey)) {
+                            unreadOnlineReservations += count;
+                        }
+                        refreshReservationBadge();
                     }) : null,
                     chatPanel != null ? () -> SwingUtilities.invokeLater(() -> {
                         chatPanel.refresh();
-                        markUnread("Chat");
+                        refreshChatBadge();
                     }) : null);
             poller.start();
         } else {
             poller = null;
         }
 
-        // An unverified deposit is easy to forget; the rail keeps count until it is reviewed.
-        if (navItems.containsKey("Reservations")) {
-            depositTimer = new Timer(60_000, e -> refreshDepositBadge());
-            depositTimer.setInitialDelay(2_000);
-            depositTimer.start();
-            refreshDepositBadge();
+        // The rail keeps a live count of unread messages and pending work until it is handled.
+        if (!navItems.isEmpty()) {
+            badgeTimer = new Timer(30_000, e -> refreshBadges());
+            badgeTimer.setInitialDelay(1_500);
+            badgeTimer.start();
+            refreshBadges();
         }
 
         clockTimer = new Timer(15_000, e -> updateClock());
@@ -203,8 +210,8 @@ public final class MainFrame extends JFrame {
             @Override
             public void windowClosed(WindowEvent e) {
                 clockTimer.stop();
-                if (depositTimer != null) {
-                    depositTimer.stop();
+                if (badgeTimer != null) {
+                    badgeTimer.stop();
                 }
                 if (idleTimer != null) {
                     idleTimer.stop();
@@ -216,15 +223,64 @@ public final class MainFrame extends JFrame {
         });
     }
 
-    private void refreshDepositBadge() {
-        NavItem reservations = navItems.get("Reservations");
-        if (reservations == null || !user.role().has(Permission.RECORD_PAYMENT)) {
+    private void refreshBadges() {
+        refreshReservationBadge();
+        refreshChatBadge();
+        refreshStaffChatBadge();
+    }
+
+    /**
+     * Unverified deposits plus online bookings that arrived since this screen was last seen.
+     * A background count must never interrupt the desk; failures wait for the next tick.
+     */
+    private void refreshReservationBadge() {
+        NavItem item = navItems.get("Reservations");
+        if (item == null) {
+            return;
+        }
+        if (!user.role().has(Permission.RECORD_PAYMENT)) {
+            item.setBadge(unreadOnlineReservations);
             return;
         }
         Async.runQuietly(() -> services.depositClaims().pending(user).size(),
-                reservations::setBadge, error -> {
-                    // A background count must never interrupt the desk; try again next minute.
+                pending -> item.setBadge(pending + unreadOnlineReservations),
+                error -> {
                 });
+    }
+
+    /** Conversations still waiting for a staff reply, counted server-side. */
+    private void refreshChatBadge() {
+        NavItem item = navItems.get("Chat");
+        if (item == null) {
+            return;
+        }
+        Async.runQuietly(() -> services.chat().waitingCount(user), item::setBadge, error -> {
+        });
+    }
+
+    /** Teammate messages that arrived after this screen was last opened. */
+    private void refreshStaffChatBadge() {
+        NavItem item = navItems.get("Staff chat");
+        if (item == null) {
+            return;
+        }
+        // The messages are on screen, so nothing on this screen is unread.
+        if ("Staff chat".equals(currentKey)) {
+            staffChatSeen = LocalDateTime.now();
+            item.setBadge(0);
+            return;
+        }
+        LocalDateTime seen = staffChatSeen;
+        Async.runQuietly(() -> services.staffChat().messages(user), messages -> {
+            int unread = (int) messages.stream()
+                    .filter(message -> message.senderId() == null
+                            || message.senderId() != user.id())
+                    .filter(message -> seen == null || (message.createdAt() != null
+                            && message.createdAt().isAfter(seen)))
+                    .count();
+            item.setBadge(unread);
+        }, error -> {
+        });
     }
 
     /** Returns to the sign-in screen after the configured idle period. */
@@ -527,23 +583,22 @@ public final class MainFrame extends JFrame {
         NavItem item = navItems.get(key);
         if (item != null) {
             item.setActive(true);
-            item.setUnread(false);
         }
         cardLayout.show(content, key);
+
+        // Opening a screen clears the notifications that screen represents.
+        if ("Reservations".equals(key) && unreadOnlineReservations > 0) {
+            unreadOnlineReservations = 0;
+            refreshReservationBadge();
+        }
+        if ("Staff chat".equals(key)) {
+            staffChatSeen = LocalDateTime.now();
+            refreshStaffChatBadge();
+        }
 
         JComponent component = cards.get(key);
         if (component instanceof Refreshable refreshable) {
             refreshable.onShown();
-        }
-    }
-
-    private void markUnread(String key) {
-        if (key.equals(currentKey)) {
-            return;
-        }
-        NavItem item = navItems.get(key);
-        if (item != null) {
-            item.setUnread(true);
         }
     }
 
