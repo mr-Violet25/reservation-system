@@ -552,10 +552,11 @@ h1, h2, h3, h4, h5 {
 .strip__num {
   min-width: 2.2rem;
   padding-top: 0.2rem;
-  font-family: 'Cormorant', 'Cormorant Garamond', 'Times New Roman', serif;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-style: normal;
-  font-weight: 500;
+  font-weight: 600;
   font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--clay);
 }
