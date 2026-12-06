@@ -26,9 +26,8 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Graphics;
+import java.awt.FontMetrics;
 import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -44,13 +43,17 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Main window: an ink navigation rail, a quiet console strip with the date and clock, and a
- * paper workspace. Cards the signed-in role cannot see are never created.
+ * Main window: an ink navigation rail, a paper workspace with the date and clock set quietly in
+ * its upper-right corner, and no header bar between them. Cards the signed-in role cannot see
+ * are never created.
  */
 public final class MainFrame extends JFrame {
 
     private static final List<String> GROUP_ORDER =
             List.of("FRONT DESK", "GUEST MESSAGES", "MANAGEMENT");
+
+    /** Dark teal ink for the date and clock, so they read against the paper canvas. */
+    private static final Color CLOCK_INK = new Color(0x09, 0x2D, 0x27);
 
     private final Services services;
     private final User user;
@@ -133,7 +136,7 @@ public final class MainFrame extends JFrame {
 
         JPanel mainArea = new JPanel(new BorderLayout());
         mainArea.setBackground(Theme.CANVAS);
-        mainArea.add(buildConsoleBar(), BorderLayout.NORTH);
+        mainArea.add(buildClockLine(), BorderLayout.NORTH);
         mainArea.add(content, BorderLayout.CENTER);
 
         JPanel shell = new JPanel(new BorderLayout());
@@ -436,60 +439,50 @@ public final class MainFrame extends JFrame {
         return button;
     }
 
-    private JComponent buildConsoleBar() {
-        JPanel bar = new JPanel(new BorderLayout(16, 0)) {
-            @Override
-            protected void paintComponent(Graphics graphics) {
-                graphics.setColor(Theme.SIDEBAR_BG);
-                graphics.fillRect(0, 0, getWidth(), getHeight());
-                graphics.setColor(Theme.SIDEBAR_LINE);
-                graphics.fillRect(0, getHeight() - 1, getWidth(), 1);
-            }
-        };
-        bar.setOpaque(false);
-        bar.setBorder(BorderFactory.createEmptyBorder(0, 26, 0, 26));
-        bar.setPreferredSize(new Dimension(0, 54));
+    /**
+     * A single quiet clock line: no bar, no background, just the date and time sitting in the
+     * upper-right of the workspace and aligned with the cards below it. Date, time and zone all
+     * share one size and weight, and are pinned to a shared text baseline so the line reads as
+     * one unit instead of a stack of mismatched labels.
+     */
+    private JComponent buildClockLine() {
+        JPanel line = new JPanel();
+        line.setLayout(new BoxLayout(line, BoxLayout.X_AXIS));
+        line.setOpaque(false);
+        line.setBorder(BorderFactory.createEmptyBorder(18, 26, 4, 26));
 
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        left.setOpaque(false);
-        JLabel dot = new JLabel("●");
-        dot.setFont(Theme.font(Font.PLAIN, 9));
-        dot.setForeground(Theme.ACCENT);
-        JLabel console = new JLabel("SERGI'S CONSOLE");
-        console.setFont(Theme.font(Font.BOLD, 9));
-        console.setForeground(Theme.SIDEBAR_MUTED);
-        console.setBorder(BorderFactory.createEmptyBorder(0, 9, 0, 11));
-        left.add(dot);
-        left.add(console);
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-        right.setOpaque(false);
-        dateLabel.setFont(Theme.font(Font.BOLD, 9));
-        dateLabel.setForeground(Theme.SIDEBAR_MUTED);
-        dateLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 14));
-        JPanel divider = new JPanel() {
-            @Override
-            protected void paintComponent(Graphics graphics) {
-                graphics.setColor(Theme.SIDEBAR_LINE);
-                graphics.fillRect(0, 0, 1, getHeight());
-            }
-        };
-        divider.setOpaque(false);
-        divider.setPreferredSize(new Dimension(15, 14));
-        clockLabel.setFont(Theme.mono(Font.BOLD, 13));
-        clockLabel.setForeground(Theme.SIDEBAR_TEXT);
+        dateLabel.setFont(Theme.font(Font.PLAIN, 12));
+        dateLabel.setForeground(CLOCK_INK);
+        clockLabel.setFont(Theme.mono(Font.BOLD, 12));
+        clockLabel.setForeground(CLOCK_INK);
         JLabel zone = new JLabel("PHT");
-        zone.setFont(Theme.font(Font.BOLD, 8));
-        zone.setForeground(Theme.SIDEBAR_MUTED);
-        zone.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
-        right.add(dateLabel);
-        right.add(divider);
-        right.add(clockLabel);
-        right.add(zone);
+        zone.setFont(Theme.font(Font.PLAIN, 12));
+        zone.setForeground(CLOCK_INK);
+        zone.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 0));
 
-        bar.add(left, BorderLayout.WEST);
-        bar.add(right, BorderLayout.EAST);
-        return bar;
+        line.add(Box.createHorizontalGlue());
+        line.add(dateLabel);
+        line.add(Box.createHorizontalStrut(12));
+        line.add(clockLabel);
+        line.add(zone);
+
+        alignOnBaseline(dateLabel);
+        alignOnBaseline(clockLabel);
+        alignOnBaseline(zone);
+        return line;
+    }
+
+    /**
+     * Anchors a label in a horizontal box on its text baseline, so labels set in different font
+     * sizes line up exactly instead of being centred on mismatched heights.
+     */
+    private static void alignOnBaseline(JLabel label) {
+        FontMetrics metrics = label.getFontMetrics(label.getFont());
+        int height = label.getPreferredSize().height;
+        if (height <= 0) {
+            return;
+        }
+        label.setAlignmentY((label.getInsets().top + metrics.getAscent()) / (float) height);
     }
 
     private void updateClock() {
