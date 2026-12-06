@@ -14,6 +14,8 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.Window;
 
 /**
@@ -103,8 +105,13 @@ public final class TermsAcceptanceDialog extends JDialog {
         add(lower, BorderLayout.PAGE_END);
         getRootPane().setDefaultButton(acceptButton);
         Ui.installEscape(this);
-        setSize(820, 740);
-        setMinimumSize(new Dimension(660, 560));
+        // Keep the gate fully on screen; 740px is taller than a 768p work area.
+        Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getMaximumWindowBounds();
+        int width = Math.min(820, usable.width - 40);
+        int height = Math.min(740, usable.height - 40);
+        setSize(width, height);
+        setMinimumSize(new Dimension(Math.min(660, width), Math.min(560, height)));
         setLocationRelativeTo(owner);
     }
 

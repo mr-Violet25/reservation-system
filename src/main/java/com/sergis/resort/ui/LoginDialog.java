@@ -38,8 +38,8 @@ import java.awt.geom.Path2D;
 /** Sign-in window: an ink brand panel beside a quiet paper form. Closes with null on cancel. */
 public final class LoginDialog extends JDialog {
 
-    /** Credential inputs keep one calm blue frame, focused or not. */
-    private static final Color FIELD_BORDER = new Color(0x2F, 0x6F, 0xB7);
+    /** Credential inputs keep the theme's warm frame; focus adds the accent ring. */
+    private static final Color FIELD_BORDER = Theme.BORDER;
 
     private final AuthService auth;
     private final JTextField usernameField = new JTextField(18);
@@ -101,8 +101,8 @@ public final class LoginDialog extends JDialog {
         usernameField.setFont(Theme.font(Font.PLAIN, 13));
         passwordField.setFont(Theme.font(Font.PLAIN, 13));
         passwordField.setEchoChar('•');
-        blueBorder(usernameField);
-        blueBorder(passwordField);
+        fieldFrame(usernameField);
+        fieldFrame(passwordField);
 
         JPanel fields = new JPanel();
         fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
@@ -157,7 +157,7 @@ public final class LoginDialog extends JDialog {
     }
 
     /** Keeps the stock field frame, but pins its edge to {@link #FIELD_BORDER} in every state. */
-    private static void blueBorder(JTextField field) {
+    private static void fieldFrame(JTextField field) {
         String hex = String.format("%06X", FIELD_BORDER.getRGB() & 0xFFFFFF);
         field.putClientProperty("FlatLaf.style", "borderColor: #" + hex
                 + "; focusedBorderColor: #" + hex);

@@ -32,7 +32,9 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.GraphicsEnvironment;
 import java.awt.GridLayout;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.KeyEvent;
@@ -158,8 +160,13 @@ public final class MainFrame extends JFrame {
         setLayout(new BorderLayout());
         add(shell, BorderLayout.CENTER);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setMinimumSize(new Dimension(1240, 780));
-        setSize(1420, 900);
+        // getMaximumWindowBounds excludes the taskbar, unlike the screen size. Without this
+        // clamp a 900px console runs under the taskbar on a 768p or 900p laptop.
+        Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getMaximumWindowBounds();
+        setMinimumSize(new Dimension(Math.min(1240, usable.width),
+                Math.min(700, usable.height)));
+        setSize(Math.min(1420, usable.width), Math.min(900, usable.height));
         setLocationRelativeTo(null);
 
         if (!cards.isEmpty()) {
