@@ -769,6 +769,12 @@ h1, h2, h3, h4, h5 {
   color: rgba(6, 38, 34, 0.45);
 }
 
+/* Tags sit on a translucent ink pill over a photo, so they need the sand text
+   colour rather than the dark placeholder colour. */
+.media--photo .media__tag {
+  color: var(--sand);
+}
+
 .media--photo {
   background: var(--ink-3);
 }
@@ -975,6 +981,15 @@ h1, h2, h3, h4, h5 {
 
 .gallery-item .media {
   border: 0;
+}
+
+/* Room interior photos are shot from a tall angle, with the bed or seating
+   below the centre line. Bias the crop downward so the furniture is visible
+   instead of the ceiling. Landscape photos have no vertical overflow and are
+   unaffected. */
+.room-media .media__img,
+.gallery-item .media__img {
+  object-position: 50% 68%;
 }
 
 .gallery-item__tag {
@@ -1327,6 +1342,32 @@ p.testimonial-source {
   font-size: 0.74rem;
 }
 
+.contact__map-note a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.contact__map-note a:hover {
+  color: var(--clay);
+}
+
+/* The booking banner is a short crop of a tall room photo. Bias it downward so
+   the bed and seating stay in frame instead of the ceiling and air-conditioner. */
+.room-banner__img {
+  object-position: 50% 68%;
+}
+
+/* Inline links in the contact block and small print are tap targets too. */
+.contact-item a,
+.testimonial-source a,
+.availability-foot a,
+.contact__map-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
 /* ── Footer ──────────────────────────────────────────────────────────────── */
 
 .footer {
@@ -1423,6 +1464,10 @@ p.testimonial-source {
 }
 
 .footer__col a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0.15rem 0;
   font-size: 0.85rem;
 }
 

@@ -664,12 +664,18 @@ input, select, textarea {
 .media--wide { aspect-ratio: 16 / 10; }
 .media--room { aspect-ratio: 4 / 3; }
 
-/* Uploaded photos replace the placeholder pattern without changing the layout. */
+/* Uploaded photos replace the placeholder pattern without changing the layout.
+   Absolute positioning keeps the image inside the aspect-ratio frame; without it
+   a tall photo keeps its intrinsic height, overflows, and only its top strip is
+   visible. */
 .media__img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
 }
 
 .media--photo {

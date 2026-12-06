@@ -31,8 +31,8 @@
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
-  <link rel="stylesheet" href="style.css?v=5" />
-  <link rel="stylesheet" href="coastline.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="coastline.css?v=15" />
 </head>
 <body>
 
@@ -118,7 +118,7 @@
         <div class="hero__aside" data-reveal>
           <span class="hero__coords" aria-hidden="true">11.0720&deg; N &middot; 124.3829&deg; E</span>
           <div class="media media--portrait media--photo" role="img" aria-label="Beachfront shoreline at Sergi's Beach Resort">
-            <img class="media__img" src="/photos/hero.png" alt="Beachfront shoreline at Sergi's Beach Resort" loading="eager" decoding="async" />
+            <img class="media__img" src="images/resort-shoreline.jpg" alt="Beachfront shoreline at Sergi's Beach Resort" loading="eager" decoding="async" />
             <span class="media__tag media__tag--photo">Shoreline</span>
           </div>
           <p class="hero__caption">
@@ -244,8 +244,8 @@
             <h2 class="section-title">The property, as it is</h2>
           </div>
           <p class="section-head__lead">
-            Shoreline, rooms, cottages, dining and event spaces. Placeholders mark where the
-            resort's own photography will sit.
+            Shoreline, rooms, cottages, dining and event spaces, photographed at the resort.
+            Use the filters to explore the property.
           </p>
         </header>
 
@@ -265,7 +265,7 @@
         </div>
 
         <p class="section-footnote">
-          Additional authentic resort photographs will be added as they become available.
+          Select any photo to open it full size. More photographs are added as the resort grows.
         </p>
       </div>
     </section>
@@ -511,7 +511,8 @@
                   <i class="faq-toggle fa-solid fa-plus" aria-hidden="true"></i>
                 </button>
                 <div class="faq-answer" id="faq-3">
-                  Please notify us at least 24 hours before your check-in date for cancellations or rebooking.
+                  You can cancel or rebook online until the cutoff shown on your booking page
+                  (24 hours before check-in by default). After that, please call the front desk.
                 </div>
               </div>
               <div class="faq-item">
@@ -622,14 +623,15 @@
           </div>
 
           <div class="contact__map" data-reveal>
-            <div class="media media--map" role="img" aria-label="Map placeholder: Sitio Buaya, Barangay Sabang, Palompon, Leyte">
+            <div class="media media--map" role="img" aria-label="Location: Sitio Buaya, Barangay Sabang, Palompon, Leyte">
               <span class="media__pin" aria-hidden="true"><i class="fa-solid fa-location-dot"></i></span>
               <span class="media__tag">11.0720&deg; N &middot; 124.3829&deg; E</span>
-              <span class="media__label">Map placeholder</span>
+              <span class="media__label">Sitio Buaya &middot; Sabang</span>
             </div>
             <p class="contact__map-note">
-              Interactive map reserved. Until then, use the coordinates above or search
-              &ldquo;Sergi's Beach Resort Palompon&rdquo; in Maps.
+              <a href="https://www.google.com/maps/search/?api=1&amp;query=11.0720,124.3829"
+                 target="_blank" rel="noopener">Open in Google Maps</a>
+              &nbsp;&middot;&nbsp; Sitio Buaya, Barangay Sabang, Palompon, Leyte
             </p>
           </div>
         </div>
@@ -760,7 +762,8 @@
         <h2 class="availability-title" id="availability-title">Check availability</h2>
         <p class="availability-note" id="availability-note">
           Choose your dates and party size &mdash; we will show you the rooms that are still open.
-          No prepayment needed; the front desk confirms every reservation.
+          No prepayment is needed online: your booking is confirmed immediately and the
+          balance is settled at the resort.
         </p>
       </div>
 
@@ -811,7 +814,7 @@
       </form>
 
       <div class="availability-foot">
-        <span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Free cancellation up to 24 hours before arrival</span>
+        <span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Free online cancellation until the cutoff shown on your booking</span>
         <a href="tel:+639056183919">Need help? +63 905 618 3919</a>
       </div>
     </div>
@@ -962,6 +965,38 @@
               <textarea id="booking-notes" name="notes" rows="3" placeholder="Arrival time, dietary needs, anything else we should know."></textarea>
             </div>
 
+            <details class="deposit-box" id="deposit-box">
+              <summary>
+                <span>Already paid a deposit?</span>
+                <span class="label-optional">Optional</span>
+              </summary>
+              <p class="deposit-box__note">
+                Tell us about a deposit you have already sent. The front desk verifies
+                it and applies it to your balance &mdash; this form does not take payment.
+              </p>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="deposit-amount">Amount (PHP)</label>
+                  <input type="number" id="deposit-amount" name="depositAmount" min="1" step="0.01" placeholder="1000" />
+                </div>
+                <div class="form-group">
+                  <label for="deposit-method">Paid via</label>
+                  <select id="deposit-method" name="depositMethod">
+                    <option value="">Choose&hellip;</option>
+                    <option value="GCASH">GCash</option>
+                    <option value="MAYA">Maya</option>
+                    <option value="BANK_TRANSFER">Bank transfer</option>
+                    <option value="CARD">Card</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="deposit-reference">Deposit reference</label>
+                <input type="text" id="deposit-reference" name="depositReference" maxlength="60" placeholder="GCash, Maya or bank reference number" />
+              </div>
+            </details>
+
             <label class="consent-field">
               <input type="checkbox" id="guest-consent" name="consent" required />
               <span>
@@ -995,6 +1030,6 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

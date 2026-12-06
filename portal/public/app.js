@@ -146,6 +146,14 @@ function applySiteContent() {
 function applyPagePhotos() {
   const used = new Set();
 
+  // The hero already uses one of the gallery photos. Mark it as taken so the about
+  // block below does not repeat the same picture.
+  const heroPhoto = document.querySelector('.hero__aside .media__img');
+  if (heroPhoto) {
+    const src = (heroPhoto.getAttribute('src') || '').replace(/^\/+/, '');
+    if (src) used.add(src);
+  }
+
   document.querySelectorAll('[data-site-media]').forEach(el => {
     // Earlier categories win, and a photo already used elsewhere on the page is skipped
     // so the hero and about blocks do not show the same picture.
@@ -591,7 +599,11 @@ function parseTypedDate(text) {
   const raw = String(text || '').trim();
   if (!raw) return { iso: '', error: '' };
 
-  const match = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  // Accept a pasted ISO date as well as the MM/DD/YYYY the placeholder shows.
+  const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const match = isoMatch
+    ? [raw, isoMatch[2], isoMatch[3], isoMatch[1]]
+    : raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!match) return { iso: '', error: 'Enter the date as MM/DD/YYYY, e.g. 12/24/2026.' };
 
   const month = Number(match[1]);
@@ -610,6 +622,16 @@ function parseTypedDate(text) {
 /** Insert slashes as digits are typed, keeping the caret beside the last digit touched. */
 function formatTypedDate(input) {
   const raw = input.value;
+
+  // Pasting a full ISO date (YYYY-MM-DD) must not be read as MM/DD/YYYY digits —
+  // "2026-12-27" used to become "20/26/1227" and fail validation.
+  const typedIso = raw.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (typedIso) {
+    input.value = isoToDateText(
+      `${typedIso[1]}-${typedIso[2].padStart(2, '0')}-${typedIso[3].padStart(2, '0')}`);
+    input.setSelectionRange(input.value.length, input.value.length);
+    return;
+  }
   const caret = input.selectionStart == null ? raw.length : input.selectionStart;
   const digitsBeforeCaret = raw.slice(0, caret).replace(/\D/g, '').length;
   const digits = raw.replace(/\D/g, '').slice(0, 8);
@@ -1234,6 +1256,11 @@ function initChat() {
     rememberChatMessage(data.messageId);
 
     // The guest's own message is echoed back with the AI reply; don't duplicate it.
+    // Remember the stored AI id too, otherwise the reconnect history poll draws
+    // the same answer a second time.
+    if (data.aiMessage) {
+      rememberChatMessage(data.aiMessage.id);
+    }
     if (data.aiReply) {
       appendAiMessage(data.aiReply);
     }
@@ -1912,6 +1939,10 @@ function initBooking() {
   const closeBookingModal = () => {
     modal.classList.remove('open');
     document.body.style.overflow = '';
+    // A confirmation stays on screen until the guest dismisses it, so restore
+    // the form here rather than on a timer that could hide the reference.
+    form.style.display = 'block';
+    els.bookingSuccess.style.display = 'none';
     // Return focus to trigger
     if (bookingTrigger) {
       bookingTrigger.focus();
@@ -2116,6 +2147,9 @@ function initBooking() {
     const guestPhone = document.getElementById('guest-phone').value.trim();
     const notes = document.getElementById('booking-notes').value.trim() || null;
     const consent = document.getElementById('guest-consent');
+    const depositAmount = document.getElementById('deposit-amount').value.trim();
+    const depositMethod = document.getElementById('deposit-method').value;
+    const depositReference = document.getElementById('deposit-reference').value.trim();
 
     let hasError = false;
 
@@ -2131,6 +2165,20 @@ function initBooking() {
     if (!checkInDate || !checkOutDate) { showMsg(msg, 'Please choose check-in and check-out dates.', 'error'); hasError = true; }
     if (new Date(checkOutDate) <= new Date(checkInDate)) { setFieldError('check-out', 'Check-out must be after check-in.'); hasError = true; }
 
+    // The deposit block is optional, but once any part is filled in the claim
+    // needs all three so the front desk can verify it.
+    if (depositAmount) {
+      if (!(Number(depositAmount) > 0)) {
+        showMsg(msg, 'Enter a deposit amount greater than zero.', 'error'); hasError = true;
+      } else if (!depositMethod) {
+        showMsg(msg, 'Choose how you paid the deposit.', 'error'); hasError = true;
+      } else if (!depositReference) {
+        showMsg(msg, 'Enter the deposit reference number.', 'error'); hasError = true;
+      }
+    } else if (depositMethod || depositReference) {
+      showMsg(msg, 'Enter the deposit amount, or clear the deposit fields.', 'error'); hasError = true;
+    }
+
     if (hasError) return;
 
     const payload = {
@@ -2144,6 +2192,11 @@ function initBooking() {
       notes,
       consent: true
     };
+    if (depositAmount) {
+      payload.depositAmount = Number(depositAmount);
+      payload.depositMethod = depositMethod;
+      payload.depositReference = depositReference;
+    }
 
     bookingSubmitting = true;
     submitBtn.disabled = true;
@@ -2170,16 +2223,11 @@ function initBooking() {
       els.bookingSuccess.style.display = 'block';
       showBookingSuccess(reference, guestEmail);
       showToast(`Booking confirmed${reference ? ' — ' + reference : ''}. Check your email.`, 'success');
-
-      setTimeout(() => {
-        closeBookingModal();
-        form.style.display = 'block';
-        els.bookingSuccess.style.display = 'none';
-        bookingSubmitting = false;
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Submit booking request';
-        resetBookingState();
-      }, 12000);
+      // Leave the reference visible until the guest closes the dialog. The form
+      // and state are reset by openBookingModal() on the next visit.
+      bookingSubmitting = false;
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Submit booking request';
     } catch (err) {
       showMsg(msg, err.message, 'error');
     } finally {

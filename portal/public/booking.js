@@ -191,10 +191,13 @@ if (prefilledEmail) {
   document.getElementById('lookup-contact').value = prefilledEmail;
 }
 if (prefilledReference && prefilledEmail) {
-  lookup(prefilledReference, prefilledEmail).catch((err) => showError(err.message));
-}
-if (params.get('print') === '1' && prefilledReference && prefilledEmail) {
+  // One lookup serves both the prefilled view and the print link; calling it
+  // twice raced the two renders and spent the rate limit twice.
   lookup(prefilledReference, prefilledEmail)
-    .then(() => window.print())
+    .then(() => {
+      if (params.get('print') === '1') {
+        window.print();
+      }
+    })
     .catch((err) => showError(err.message));
 }
