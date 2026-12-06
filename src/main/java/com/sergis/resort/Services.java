@@ -13,6 +13,7 @@ import com.sergis.resort.repo.JdbcRoomBlockRepository;
 import com.sergis.resort.repo.JdbcRoomRepository;
 import com.sergis.resort.repo.JdbcSettingsRepository;
 import com.sergis.resort.repo.JdbcStaffChatRepository;
+import com.sergis.resort.repo.JdbcTermsRepository;
 import com.sergis.resort.repo.JdbcTransactionRunner;
 import com.sergis.resort.repo.JdbcUserRepository;
 import com.sergis.resort.repo.JdbcWebsiteRepository;
@@ -41,6 +42,7 @@ import com.sergis.resort.service.SettingsRepository;
 import com.sergis.resort.service.SettingsService;
 import com.sergis.resort.service.StaffChatRepository;
 import com.sergis.resort.service.StaffChatService;
+import com.sergis.resort.service.TermsService;
 import com.sergis.resort.service.TransactionRunner;
 import com.sergis.resort.service.UserRepository;
 import com.sergis.resort.service.UserService;
@@ -69,6 +71,7 @@ public record Services(
         HousekeepingService housekeeping,
         DepositClaimService depositClaims,
         SettingsService systemSettings,
+        TermsService terms,
         SettingsRepository settings) {
 
     public static Services wire(Database database, Clock clock) {
@@ -101,7 +104,7 @@ public record Services(
                         audit, clock),
                 new ReservationService(roomRepository, guestRepository, reservationRepository,
                         paymentRepository, settingsRepository, roomBlockRepository,
-                        rateRuleRepository, audit, transactions, clock),
+                        rateRuleRepository, audit, transactions, clock, housekeepingRepository),
                 new PaymentService(reservationRepository, paymentRepository, audit, transactions),
                 new ReportService(roomRepository, reservationRepository),
                 audit,
@@ -116,6 +119,7 @@ public record Services(
                 new DepositClaimService(depositClaimRepository, reservationRepository,
                         paymentRepository, audit, transactions),
                 new SettingsService(settingsRepository, audit),
+                new TermsService(new JdbcTermsRepository(database), audit, clock),
                 settingsRepository);
     }
 }

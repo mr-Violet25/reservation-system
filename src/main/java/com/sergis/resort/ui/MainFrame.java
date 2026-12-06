@@ -12,7 +12,11 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
@@ -31,6 +35,7 @@ import java.awt.FontMetrics;
 import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -137,6 +142,8 @@ public final class MainFrame extends JFrame {
                 () -> new UsersPanel(services, user), user.role().has(Permission.MANAGE_USERS));
         addCard("Audit log", "Audit log", "MANAGEMENT",
                 () -> new AuditPanel(services, user), user.role().has(Permission.VIEW_AUDIT_LOG));
+
+        installMenuBar();
 
         JPanel mainArea = new JPanel(new BorderLayout());
         mainArea.setBackground(Theme.CANVAS);
@@ -600,6 +607,137 @@ public final class MainFrame extends JFrame {
         if (component instanceof Refreshable refreshable) {
             refreshable.onShown();
         }
+    }
+
+    /**
+     * The menu bar a desktop application is expected to have: the same destinations as the rail,
+     * the account actions, and the Help documents. It is built from the cards this role may see,
+     * so it never offers a screen the user cannot open.
+     */
+    private void installMenuBar() {
+        JMenuBar bar = new JMenuBar();
+        bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.SIDEBAR_LINE));
+        bar.add(buildFileMenu());
+        JMenu view = buildViewMenu();
+        if (view.getItemCount() > 0) {
+            bar.add(view);
+        }
+        bar.add(buildAccountMenu());
+        bar.add(buildHelpMenu());
+        setJMenuBar(bar);
+    }
+
+    private JMenu buildFileMenu() {
+        JMenu file = new JMenu("File");
+        file.setMnemonic(KeyEvent.VK_F);
+
+        JMenuItem refresh = new JMenuItem("Refresh this screen");
+        refresh.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0));
+        refresh.addActionListener(e -> refreshCurrent());
+        file.add(refresh);
+        file.addSeparator();
+
+        JMenuItem exit = new JMenuItem("Exit");
+        exit.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Q, menuShortcut()));
+        exit.addActionListener(e -> requestExit());
+        file.add(exit);
+        return file;
+    }
+
+    private JMenu buildViewMenu() {
+        JMenu view = new JMenu("View");
+        view.setMnemonic(KeyEvent.VK_V);
+        int index = 0;
+        for (Map.Entry<String, NavItem> entry : navItems.entrySet()) {
+            index++;
+            JMenuItem item = new JMenuItem(entry.getKey());
+            if (index <= 9) {
+                item.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_0 + index, menuShortcut()));
+            }
+            item.addActionListener(e -> select(entry.getKey()));
+            view.add(item);
+        }
+        return view;
+    }
+
+    private JMenu buildAccountMenu() {
+        JMenu account = new JMenu("Account");
+        account.setMnemonic(KeyEvent.VK_A);
+
+        JMenuItem password = new JMenuItem("Change password…");
+        password.addActionListener(e -> changePassword());
+        account.add(password);
+        account.addSeparator();
+
+        JMenuItem signOut = new JMenuItem("Sign out");
+        signOut.addActionListener(e -> {
+            if (Ui.confirm(this, "Sign out and return to the sign-in screen?", "Sign out")) {
+                logoutAction.run();
+            }
+        });
+        account.add(signOut);
+        return account;
+    }
+
+    private JMenu buildHelpMenu() {
+        JMenu help = new JMenu("Help");
+        help.setMnemonic(KeyEvent.VK_H);
+
+        JMenuItem guide = new JMenuItem("User guide");
+        guide.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0));
+        guide.addActionListener(e -> HelpDialog.open(this));
+        help.add(guide);
+
+        JMenuItem connection = new JMenuItem("Check database connection");
+        connection.addActionListener(e -> checkDatabase());
+        help.add(connection);
+        help.addSeparator();
+
+        JMenuItem terms = new JMenuItem("Terms of use");
+        terms.addActionListener(e -> LegalDialog.open(this, "Terms of use",
+                "Version " + AppInfo.TERMS_VERSION + " · " + AppInfo.RELEASE,
+                AppInfo.TERMS_TEXT));
+        help.add(terms);
+
+        JMenuItem privacy = new JMenuItem("Privacy notice");
+        privacy.addActionListener(e -> LegalDialog.open(this, "Privacy notice",
+                "Version " + AppInfo.TERMS_VERSION + " · " + AppInfo.RELEASE,
+                AppInfo.PRIVACY_TEXT));
+        help.add(privacy);
+        help.addSeparator();
+
+        JMenuItem about = new JMenuItem("About this application");
+        about.addActionListener(e -> AboutDialog.open(this, services, user));
+        help.add(about);
+        return help;
+    }
+
+    private static int menuShortcut() {
+        return Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+    }
+
+    private void refreshCurrent() {
+        if (currentKey == null) {
+            return;
+        }
+        JComponent component = cards.get(currentKey);
+        if (component instanceof Refreshable refreshable) {
+            refreshable.onShown();
+        }
+    }
+
+    private void checkDatabase() {
+        Async.runQuietly(() -> services.database().withConnection(connection ->
+                AppInfo.databaseLabel(connection.getMetaData().getDatabaseProductName(),
+                        connection.getMetaData().getDatabaseProductVersion())),
+                status -> Ui.info(this, "Connected. " + status + " is answering normally."),
+                error -> Ui.warn(this, "Database unavailable",
+                        "The database did not answer. Check that MySQL is running, then try again."));
+    }
+
+    /** Same path as the window's close button, so Exit asks for confirmation too. */
+    public void requestExit() {
+        dispatchEvent(new WindowEvent(this, WindowEvent.WINDOW_CLOSING));
     }
 
     private void changePassword() {

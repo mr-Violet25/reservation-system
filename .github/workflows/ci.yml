@@ -38,6 +38,7 @@ jobs:
         run: |
           mysql -h 127.0.0.1 -uroot -proot < sql/V1__schema.sql
           mysql -h 127.0.0.1 -uroot -proot < sql/V3__trust_and_operations.sql
+          mysql -h 127.0.0.1 -uroot -proot < sql/V6__terms_acceptance.sql
 
       - name: Point the tests at the CI database
         run: |

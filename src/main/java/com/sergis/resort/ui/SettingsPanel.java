@@ -17,6 +17,7 @@ import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -53,6 +54,8 @@ public final class SettingsPanel extends JPanel implements Refreshable {
     private final JTextField tokenField = new JTextField();
     private String currentToken = "";
     private final JLabel backupLabel = Ui.pageSubtitle("Checking backups…");
+    private final JLabel termsLabel = new JLabel("Checking…");
+    private final JLabel logsFolderLabel = new JLabel();
     private final JButton saveButton = Ui.primary("Save settings");
 
     public SettingsPanel(Services services, User actor) {
@@ -70,6 +73,8 @@ public final class SettingsPanel extends JPanel implements Refreshable {
         body.add(Ui.card(moneyCard()));
         body.add(Box.createVerticalStrut(14));
         body.add(Ui.card(websiteCard()));
+        body.add(Box.createVerticalStrut(14));
+        body.add(Ui.card(applicationCard()));
         JScrollPane scroll = new JScrollPane(body);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setOpaque(false);
@@ -173,6 +178,73 @@ public final class SettingsPanel extends JPanel implements Refreshable {
         return card;
     }
 
+    /** Version, this admin's terms acceptance and the log folder: the "what is installed" card. */
+    private JPanel applicationCard() {
+        termsLabel.setFont(Theme.font(Font.PLAIN, 12));
+        termsLabel.setForeground(Theme.MUTED);
+        logsFolderLabel.setFont(Theme.mono(Font.PLAIN, 11));
+        logsFolderLabel.setForeground(Theme.MUTED);
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setOpaque(false);
+        int row = 0;
+        row = addRow(form, row, "Version",
+                valueLabel(AppInfo.VERSION + "  ·  " + AppInfo.RELEASE),
+                "The console build installed on this workstation.");
+        row = addRow(form, row, "Your terms acceptance", termsLabel,
+                "Each account accepts the current terms once; the version and time are recorded.");
+        addRow(form, row, "Application logs", logsFolderLabel,
+                "Rotating logs and startup errors, used for support calls.");
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false);
+        JButton openLogs = new JButton("Open logs folder");
+        openLogs.addActionListener(e -> openLogsFolder());
+        JButton about = new JButton("About this application");
+        about.addActionListener(e -> AboutDialog.open(this, services, actor));
+        actions.add(openLogs);
+        actions.add(about);
+
+        JPanel card = new JPanel(new BorderLayout(0, 12));
+        card.setOpaque(false);
+        card.add(Ui.sectionLabel("APPLICATION"), BorderLayout.NORTH);
+        card.add(form, BorderLayout.CENTER);
+        card.add(actions, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private void refreshApplicationInfo() {
+        logsFolderLabel.setText(AppInfo.logFolder().toString());
+        Async.runQuietly(() -> services.terms().acceptedAt(actor, AppInfo.TERMS_VERSION),
+                accepted -> termsLabel.setText(accepted
+                        .map(at -> "Version " + AppInfo.TERMS_VERSION + " accepted "
+                                + Ui.dateTime(at))
+                        .orElse("Not accepted yet — requested at the next sign-in.")),
+                error -> termsLabel.setText("The acceptance record could not be read."));
+    }
+
+    private void openLogsFolder() {
+        Path logs = AppInfo.logFolder();
+        try {
+            Files.createDirectories(logs);
+            if (!Desktop.isDesktopSupported()) {
+                Ui.info(this, "Application logs are in " + logs);
+                return;
+            }
+            Desktop.getDesktop().open(logs.toFile());
+        } catch (IOException | UnsupportedOperationException e) {
+            Ui.warn(this, "Could not open the logs folder",
+                    "Application logs are in " + logs + ".");
+        }
+    }
+
+    private static JLabel valueLabel(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(Theme.font(Font.PLAIN, 12));
+        label.setForeground(Theme.TEXT);
+        return label;
+    }
+
     private int addRow(JPanel form, int row, String label, JComponent field, String hint) {
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
@@ -220,6 +292,7 @@ public final class SettingsPanel extends JPanel implements Refreshable {
     private void load() {
         Async.run(this, () -> services.systemSettings().load(actor), this::apply);
         refreshBackupStatus();
+        refreshApplicationInfo();
     }
 
     private void apply(SystemSettings settings) {

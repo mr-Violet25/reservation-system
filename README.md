@@ -79,6 +79,30 @@ V4 creates the `staff_chat_messages` table behind the console's Staff chat tab. 
 that panel fails on every refresh and the whole console is interrupted by an error dialog
 every 30 seconds. The file uses `IF NOT EXISTS`, so it is safe to re-run.
 
+Databases created before the public site had real photos also need
+`sql/V5__site_content.sql` once. This one only writes content, so the application account
+can apply it:
+
+```bash
+mysql -u sergis_app -p < sql/V5__site_content.sql
+```
+
+V5 fills each room's website listing and the gallery with the resort's own photographs in
+`portal/public/images/`, retires the empty seed tiles, and replaces the known wrong
+Cottage A upload. It only fills blank fields and leaves an edited photo untouched, so it
+is safe to re-run.
+
+Databases that predate per-account terms acceptance also need
+`sql/V6__terms_acceptance.sql` once, as a MySQL administrator:
+
+```bash
+mysql -u root -p < sql/V6__terms_acceptance.sql
+```
+
+V6 creates `user_terms_acceptance`, where each account's accepted terms version and time are
+recorded. Without it the console still asks at sign-in but cannot save the acceptance. The
+file uses `IF NOT EXISTS`, so it is safe to re-run.
+
 ## 2. Point the application at the database
 
 ```bash
@@ -144,6 +168,22 @@ recreate it on another PC, right-click `start-resort.bat` → *Show more options
 
 The script looks for MySQL under `%XAMPP%\mysql\bin`, `C:\xampp`, `D:\xampp` and
 `C:\Program Files\xampp`; adjust the `MYSQLD` lines if your XAMPP lives elsewhere.
+
+#### Windows installer
+
+`installer\install.bat` installs the console for the current Windows user, with no
+administrator rights and no third-party tooling. It checks for Java 17, uses
+`target\sergis-resort.jar` (building it once with `mvnw.cmd -DskipTests package` when it is
+missing), and puts everything in `%LOCALAPPDATA%\Programs\Sergi Resort`:
+
+- Desktop and Start Menu shortcuts using `assets\resort.ico`, launched without a console window
+- an entry under **Settings → Apps → Installed apps**, whose Uninstall removes the shortcuts,
+  the registry entry and the install folder
+- `logs\` beside the application, so the rotating log travels with the install
+
+Run it again to update in place; `installer\install.bat -InstallDir "D:\Apps\Sergi Resort"`
+installs elsewhere. The installer never touches MySQL: start it and apply the schema and
+migrations before the first launch.
 
 ### Online portal setup (Node.js)
 
@@ -274,7 +314,10 @@ on the guest record.
   repainting) without deactivating it. Blocks hide the room from availability and the
   website, and cannot overlap a guest's stay.
 - **Housekeeping** on the Today tab tracks each room as clean, needs cleaning, inspected or
-  out of order — the 12:00 checkout / 14:00 check-in question.
+  out of order — the 12:00 checkout / 14:00 check-in question. Only **Clean** and
+  **Inspected** rooms are sold: a dirty or out-of-order room disappears from the online
+  booking page and from the desktop availability list, and the desk is told why if it tries
+  to book one, until housekeeping clears it.
 - **Seasonal rates…** in the Rooms tab adds date-ranged percentage adjustments (Holy Week,
   fiestas, promos). A room-specific rule beats an all-rooms rule; existing bookings keep
   the price they were sold at.
@@ -301,13 +344,25 @@ the reason.
   disables) of no keyboard or mouse activity and returns to the sign-in screen.
 - **Settings** (Management, Admin only) also holds the online cancellation window, the Front
   Desk discount cap, the calendar feed token (copy or rotate it) and the date of the newest
-  database dump. Values apply to new quotes and bookings; sold stays keep their price.
+  database dump. Values apply to new quotes and bookings; sold stays keep their price. An
+  Application card shows the version, the signed-in admin's terms acceptance and the log
+  folder, with buttons to open it or the About window.
 
 ### First run
 
-With an empty `users` table the app opens **first-run setup** and asks for the first
-Admin: username, full name and a password entered twice (minimum 8 characters). There is
-no default password. After that, every launch starts at the sign-in screen.
+With an empty `users` table the app opens a three-step **setup wizard**: it confirms the
+database connection, creates the first Admin (username, full name and a password entered
+twice, minimum 8 characters) and asks for acceptance of the Terms of Use and the Privacy
+notice. There is no default password. The first Admin's acceptance is stored against that
+account in `user_terms_acceptance`, and every other staff account accepts the current terms
+once at its own first sign-in (and again whenever the terms version changes). After that,
+every launch starts at the sign-in screen.
+
+Alongside the navigation rail the window has a menu bar: **File** (refresh the screen, exit),
+**View** (the same screens, `Ctrl+1`…`Ctrl+9`), **Account** (change password, sign out) and
+**Help**. Help holds the user guide with every shortcut, a database connection check, the
+Terms of Use, the Privacy notice, and **About** — version, live database status and a
+"Copy diagnostics" report for support calls.
 
 ### Roles
 
@@ -450,6 +505,7 @@ sql/              schema (V1__schema.sql), migrations (V2__online_bookings.sql,
                   V3__trust_and_operations.sql, V4__staff_chat.sql), demo data
 portal/           public website (Express API + static site)
 portal/public/uploads/  website photos uploaded from the desktop app
+installer/        per-user Windows installer and uninstaller
 scripts/          backup scripts
 logs/             rotating application log (git-ignored)
 ```
@@ -469,3 +525,4 @@ start, this file names the cause (usually a missing or wrong `db.properties`).
 | The last Admin cannot be deactivated/demoted | Intentional: create or promote another active Admin first. |
 | Reports export shows `???` in Excel | Open the CSV with UTF-8, or use Excel's "Data → From Text" — the file already contains a BOM. |
 | An "Unexpected error" dialog keeps appearing, or Staff chat says messages could not be loaded | The database predates the staff chat table. Run `sql/V4__staff_chat.sql` as a MySQL administrator, then press Refresh. |
+| Sign-in says "Database schema out of date" | The per-account terms table is missing. Run `sql/V6__terms_acceptance.sql` as a MySQL administrator, then sign in again. |

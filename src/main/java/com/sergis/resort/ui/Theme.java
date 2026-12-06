@@ -201,6 +201,27 @@ public final class Theme {
         UIManager.put("List.selectionBackground", ACCENT_SOFT);
         UIManager.put("List.selectionForeground", TEXT);
         UIManager.put("PopupMenu.background", SURFACE);
+        UIManager.put("PopupMenu.borderColor", BORDER);
+
+        // Menu bar: ink strip on the window frame, paper drop-downs ------------------
+        UIManager.put("MenuBar.foreground", SIDEBAR_TEXT);
+        UIManager.put("MenuBar.borderColor", SIDEBAR_LINE);
+        UIManager.put("MenuBar.selectionBackground", SIDEBAR_HOVER);
+        UIManager.put("MenuBar.selectionForeground", Color.WHITE);
+        UIManager.put("Menu.background", SIDEBAR_BG);
+        UIManager.put("Menu.foreground", SIDEBAR_TEXT);
+        UIManager.put("Menu.selectionBackground", SIDEBAR_HOVER);
+        UIManager.put("Menu.selectionForeground", Color.WHITE);
+        UIManager.put("Menu.acceleratorForeground", SIDEBAR_MUTED);
+        UIManager.put("Menu.acceleratorSelectionForeground", Color.WHITE);
+        UIManager.put("MenuItem.background", SURFACE);
+        UIManager.put("MenuItem.foreground", TEXT);
+        UIManager.put("MenuItem.selectionBackground", ACCENT_SOFT);
+        UIManager.put("MenuItem.selectionForeground", TEXT);
+        UIManager.put("MenuItem.acceleratorForeground", MUTED);
+        UIManager.put("MenuItem.acceleratorSelectionForeground", MUTED);
+        UIManager.put("MenuItem.borderColor", BORDER_SOFT);
+        UIManager.put("MenuItem.selectionBorderColor", ACCENT_SOFT);
     }
 
     /** Body/UI font. */
