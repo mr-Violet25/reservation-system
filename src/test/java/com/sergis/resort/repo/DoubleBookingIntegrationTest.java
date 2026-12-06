@@ -79,7 +79,8 @@ class DoubleBookingIntegrationTest {
         service = new ReservationService(new JdbcRoomRepository(database), guests, reservations,
                 payments, new JdbcSettingsRepository(database),
                 new JdbcRoomBlockRepository(database), new JdbcRateRuleRepository(database),
-                audit, new JdbcTransactionRunner(database), Clock.systemDefaultZone());
+                audit, new JdbcTransactionRunner(database), Clock.systemDefaultZone(),
+                new com.sergis.resort.repo.JdbcHousekeepingRepository(database));
 
         actor = users.findById(users.insert(TEST_USER, "Integration Test", "unused-hash", Role.ADMIN))
                 .orElseThrow();

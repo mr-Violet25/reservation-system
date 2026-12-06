@@ -6,6 +6,7 @@ const pool = require('../db');
 const { KeyedRateLimiter } = require('../lib/rateLimiter');
 const { normalizeReference, insertWithReference } = require('../lib/references');
 const { isoDate, toDateOnly, parseDate, quoteStay } = require('../lib/pricing');
+const { isSellable, unavailableMessage } = require('../lib/housekeeping');
 const {
   POLICY_VERSION,
   enqueueEmail,
@@ -57,6 +58,25 @@ function maskEmail(email) {
   }
   const visible = name.slice(0, 1);
   return `${visible}${'*'.repeat(Math.max(2, name.length - 1))}@${domain}`;
+}
+
+/**
+ * The privacy notice promises masked contact details on the booking page. Keep
+ * the country code and the last four digits so the guest can recognise the
+ * number they booked with, and hide the rest.
+ */
+function maskPhone(phone) {
+  if (!phone) {
+    return null;
+  }
+  const digits = String(phone).replace(/\D/g, '');
+  if (digits.length < 7) {
+    return '****';
+  }
+  const prefix = digits.startsWith('63') ? '+63 ' : '';
+  const local = digits.startsWith('63') ? digits.slice(2) : digits;
+  const shown = Math.min(4, local.length - 2);
+  return `${prefix}${local.slice(0, 2)}${'*'.repeat(local.length - 2 - shown)}${local.slice(-shown)}`;
 }
 
 function truthy(value) {
@@ -172,6 +192,27 @@ router.post('/', async (req, res, next) => {
       return res.status(404).json({ error: 'That room is not available for booking.' });
     }
     const room = rooms[0];
+
+    // Housekeeping is "right now": a dirty or out-of-order room cannot be sold even
+    // if its calendar is free. Older databases may not have the table yet.
+    let housekeepingStatus = null;
+    try {
+      const [housekeeping] = await connection.query(
+        'SELECT status FROM room_housekeeping WHERE room_id = ?',
+        [roomId]
+      );
+      housekeepingStatus = housekeeping.length > 0 ? housekeeping[0].status : 'CLEAN';
+    } catch (err) {
+      if (err.code !== 'ER_NO_SUCH_TABLE') {
+        throw err;
+      }
+    }
+    if (!isSellable(housekeepingStatus)) {
+      await connection.rollback();
+      return res.status(409).json({
+        error: unavailableMessage(room.name, housekeepingStatus)
+      });
+    }
     if (guestsCount > room.capacity) {
       await connection.rollback();
       return res.status(409).json({
@@ -379,7 +420,7 @@ function bookingView(row, cancelHours, now = new Date()) {
     reference: row.booking_reference,
     guestName: row.guest_name,
     guestEmail: maskEmail(row.guest_email),
-    guestPhone: row.guest_phone,
+    guestPhone: maskPhone(row.guest_phone),
     roomName: row.room_name,
     roomType: row.room_type,
     checkIn: toDateOnly(row.check_in),
@@ -540,4 +581,5 @@ router.post('/:reference/cancel', async (req, res, next) => {
 module.exports = router;
 module.exports.findBooking = findBooking;
 module.exports.bookingView = bookingView;
+module.exports.maskPhone = maskPhone;
 module.exports.cancelWindowHours = cancelWindowHours;

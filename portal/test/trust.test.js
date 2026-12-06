@@ -23,6 +23,7 @@ const {
   bookingSummaryLines
 } = require('../src/lib/notifications');
 const { securityHeaders, originAllowed } = require('../src/lib/securityHeaders');
+const { isSellable, unavailableMessage } = require('../src/lib/housekeeping');
 
 /* ── Booking references ─────────────────────────────────────────── */
 
@@ -42,6 +43,18 @@ test('a typed reference is normalized, and junk is rejected', () => {
   assert.equal(normalizeReference('SBR-123'), null);
   assert.equal(normalizeReference(''), null);
   assert.equal(normalizeReference(null), null);
+});
+
+/* ── Housekeeping ───────────────────────────────────────────────── */
+
+test('only clean or inspected rooms can be sold online', () => {
+  assert.equal(isSellable('CLEAN'), true);
+  assert.equal(isSellable('INSPECTED'), true);
+  assert.equal(isSellable(null), true); // no row = never flagged
+  assert.equal(isSellable('DIRTY'), false);
+  assert.equal(isSellable('OUT_OF_ORDER'), false);
+  assert.match(unavailableMessage('Room 101', 'OUT_OF_ORDER'), /out of order/);
+  assert.match(unavailableMessage('Room 101', 'DIRTY'), /not ready/);
 });
 
 /* ── Pricing ────────────────────────────────────────────────────── */

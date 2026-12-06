@@ -1,6 +1,7 @@
 package com.sergis.resort.service;
 
 import com.sergis.resort.model.Guest;
+import com.sergis.resort.model.HousekeepingStatus;
 import com.sergis.resort.model.Permission;
 import com.sergis.resort.model.RateRule;
 import com.sergis.resort.model.Reservation;
@@ -16,6 +17,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -48,12 +50,14 @@ public final class ReservationService {
     private final AuditService audit;
     private final TransactionRunner transactions;
     private final Clock clock;
+    private final HousekeepingRepository housekeeping;
 
     public ReservationService(RoomRepository rooms, GuestRepository guests,
                               ReservationRepository reservations, PaymentRepository payments,
                               SettingsRepository settings, RoomBlockRepository blocks,
                               RateRuleRepository rateRules, AuditService audit,
-                              TransactionRunner transactions, Clock clock) {
+                              TransactionRunner transactions, Clock clock,
+                              HousekeepingRepository housekeeping) {
         this.rooms = Objects.requireNonNull(rooms, "rooms");
         this.guests = Objects.requireNonNull(guests, "guests");
         this.reservations = Objects.requireNonNull(reservations, "reservations");
@@ -64,6 +68,7 @@ public final class ReservationService {
         this.audit = Objects.requireNonNull(audit, "audit");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.housekeeping = Objects.requireNonNull(housekeeping, "housekeeping");
     }
 
     /**
@@ -81,6 +86,7 @@ public final class ReservationService {
         Authz.require(actor, Permission.CREATE_RESERVATION);
         Room room = requireBookableRoom(roomId);
         requireGuest(guestId);
+        requireHousekeepingReady(room);
         validateDates(checkIn, checkOut);
         validateGuests(numGuests, room);
         requireValidDeposit(deposit);
@@ -106,6 +112,7 @@ public final class ReservationService {
                 throw new BookingException(locked.name() + " is not available for booking.");
             }
             requireNotBlocked(locked, checkIn, checkOut);
+            requireHousekeepingReady(locked);
             if (reservations.overlapsLocking(roomId, checkIn, checkOut, null)) {
                 throw conflict(locked);
             }
@@ -145,6 +152,9 @@ public final class ReservationService {
         BigDecimal discount = resolveDiscount(actor, discountPercent);
         requireNotBlocked(room, checkIn, checkOut);
 
+        if (roomId != existing.roomId()) {
+            requireHousekeepingReady(room);
+        }
         if (reservations.overlaps(roomId, checkIn, checkOut, reservationId)) {
             throw conflict(room);
         }
@@ -291,9 +301,11 @@ public final class ReservationService {
         Authz.require(actor, Permission.VIEW_TODAY);
         LocalDate today = LocalDate.now(clock);
         LocalDate tomorrow = today.plusDays(1);
+        Map<Integer, HousekeepingStatus> readiness = housekeeping.all();
         int availableTonight = (int) rooms.findActive().stream()
                 .filter(room -> !reservations.overlaps(room.id(), today, tomorrow, null))
                 .filter(room -> !blocks.overlaps(room.id(), today, tomorrow))
+                .filter(room -> isBookable(readiness, room.id()))
                 .count();
         return new TodaySnapshot(today,
                 reservations.arrivalsOn(today),
@@ -318,10 +330,18 @@ public final class ReservationService {
             throws AccessDeniedException, BookingException {
         Authz.require(actor, Permission.VIEW_ROOMS);
         validateDates(checkIn, checkOut);
+        Map<Integer, HousekeepingStatus> readiness = housekeeping.all();
+        // The reservation being edited keeps its own room in the list even if housekeeping
+        // has not cleared it: the booking is already sold, and dropping the room here would
+        // silently move the guest when the dialog saved.
+        Integer keepRoomId = excludeReservationId == null ? null
+                : reservations.findById(excludeReservationId).map(Reservation::roomId).orElse(null);
         return rooms.findActive().stream()
                 .filter(room -> !reservations.overlaps(room.id(), checkIn, checkOut,
                         excludeReservationId))
                 .filter(room -> !blocks.overlaps(room.id(), checkIn, checkOut))
+                .filter(room -> isBookable(readiness, room.id())
+                        || (keepRoomId != null && room.id() == keepRoomId))
                 .toList();
     }
 
@@ -416,6 +436,27 @@ public final class ReservationService {
             throw new BookingException(room.name() + " is not available for booking.");
         }
         return room;
+    }
+
+    /**
+     * Only a room housekeeping has cleared may be sold. A dirty room is still occupied by
+     * yesterday's stay until it is cleaned, and an out-of-order room cannot host anyone.
+     */
+    private static boolean isBookable(Map<Integer, HousekeepingStatus> readiness, int roomId) {
+        HousekeepingStatus status = readiness.getOrDefault(roomId, HousekeepingStatus.CLEAN);
+        return status == HousekeepingStatus.CLEAN || status == HousekeepingStatus.INSPECTED;
+    }
+
+    private void requireHousekeepingReady(Room room) throws BookingException {
+        HousekeepingStatus status = housekeeping.all()
+                .getOrDefault(room.id(), HousekeepingStatus.CLEAN);
+        if (status == HousekeepingStatus.OUT_OF_ORDER) {
+            throw new BookingException(room.name() + " is out of order and cannot be booked.");
+        }
+        if (status == HousekeepingStatus.DIRTY) {
+            throw new BookingException(room.name()
+                    + " still needs cleaning. Mark it clean or inspected before booking it.");
+        }
     }
 
     private Guest requireGuest(int guestId) throws BookingException {

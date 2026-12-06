@@ -1,6 +1,7 @@
 package com.sergis.resort.service;
 
 import com.sergis.resort.model.Guest;
+import com.sergis.resort.model.HousekeepingStatus;
 import com.sergis.resort.model.PaymentMethod;
 import com.sergis.resort.model.Reservation;
 import com.sergis.resort.model.ReservationStatus;
@@ -34,6 +35,7 @@ class ReservationServiceTest {
     private InMemoryRoomBlockRepository blocks;
     private InMemoryRateRuleRepository rateRules;
     private InMemoryAuditRepository auditRepository;
+    private InMemoryHousekeepingRepository housekeeping;
     private MutableClock clock;
     private ReservationService service;
 
@@ -53,11 +55,12 @@ class ReservationServiceTest {
         blocks = new InMemoryRoomBlockRepository();
         rateRules = new InMemoryRateRuleRepository();
         auditRepository = new InMemoryAuditRepository();
+        housekeeping = new InMemoryHousekeepingRepository();
         clock = new MutableClock(Instant.parse("2026-11-30T08:00:00Z"));
 
         service = new ReservationService(rooms, guests, reservations, payments, settings,
                 blocks, rateRules, new AuditService(auditRepository),
-                new ImmediateTransactionRunner(), clock);
+                new ImmediateTransactionRunner(), clock, housekeeping);
 
         room101 = rooms.seed("Room 101", "Standard Room", 2, "2500.00");
         villa = rooms.seed("Villa Sergi", "Villa", 8, "12000.00");
@@ -394,6 +397,47 @@ class ReservationServiceTest {
         User deactivated = new User(9, "old", "Old", Role.FRONT_DESK, false,
                 LocalDateTime.now(), null);
         assertThrows(AccessDeniedException.class, () -> service.today(deactivated));
+    }
+
+    @Test
+    void anOutOfOrderRoomIsNotOfferedOrBookable() throws Exception {
+        housekeeping.set(room101.id(), HousekeepingStatus.OUT_OF_ORDER, null);
+
+        List<Room> available = service.availableRooms(frontDesk, TODAY.plusDays(1),
+                TODAY.plusDays(3), null);
+        assertTrue(available.stream().noneMatch(room -> room.id() == room101.id()));
+
+        BookingException error = assertThrows(BookingException.class,
+                () -> create(room101, TODAY.plusDays(1), TODAY.plusDays(3), 2, null));
+        assertTrue(error.getMessage().contains("out of order"));
+    }
+
+    @Test
+    void aDirtyRoomIsSellableAgainOnceItIsCleaned() throws Exception {
+        housekeeping.set(room101.id(), HousekeepingStatus.DIRTY, null);
+        assertTrue(service.availableRooms(frontDesk, TODAY.plusDays(1), TODAY.plusDays(3), null)
+                .stream().noneMatch(room -> room.id() == room101.id()));
+        assertThrows(BookingException.class,
+                () -> create(room101, TODAY.plusDays(1), TODAY.plusDays(3), 2, null));
+
+        housekeeping.set(room101.id(), HousekeepingStatus.INSPECTED, null);
+        assertTrue(service.availableRooms(frontDesk, TODAY.plusDays(1), TODAY.plusDays(3), null)
+                .stream().anyMatch(room -> room.id() == room101.id()));
+        assertEquals(ReservationStatus.CONFIRMED,
+                create(room101, TODAY.plusDays(1), TODAY.plusDays(3), 2, null).status());
+    }
+
+    @Test
+    void editingKeepsTheReservationsRoomWhenHousekeepingIsDirty() throws Exception {
+        Reservation booking = create(room101, TODAY.plusDays(5), TODAY.plusDays(7), 2, null);
+        housekeeping.set(room101.id(), HousekeepingStatus.DIRTY, null);
+
+        List<Room> available = service.availableRooms(frontDesk, TODAY.plusDays(5),
+                TODAY.plusDays(7), booking.id());
+
+        assertTrue(available.stream().anyMatch(room -> room.id() == room101.id()));
+        service.update(frontDesk, booking.id(), room101.id(), TODAY.plusDays(5),
+                TODAY.plusDays(8), 2, BigDecimal.ZERO, null);
     }
 
     @Test

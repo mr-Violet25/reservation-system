@@ -145,9 +145,19 @@ async function main() {
   check('GET /api/rooms rejects a backwards date range',
     badDates.status === 400, `${badDates.status}`);
 
-  const rooms = list.body.rooms;
-  const rateCandidates = rooms.filter((r) => Number(r.capacity) >= 1);
-  room = rateCandidates.find((r) => r.id) || rooms[0];
+  // Book a room housekeeping has cleared: dirty and out-of-order rooms are
+  // deliberately absent from the availability list, so the marketing list alone
+  // is not a safe fixture for a booking test.
+  const [[sellable]] = await pool.query(
+    `SELECT r.id, r.name, r.capacity, r.rate_per_night
+       FROM rooms r
+       LEFT JOIN room_housekeeping hk ON hk.room_id = r.id
+      WHERE r.active = TRUE
+        AND COALESCE(hk.status, 'CLEAN') IN ('CLEAN', 'INSPECTED')
+      ORDER BY r.name
+      LIMIT 1`
+  );
+  room = sellable;
   const dates = await freeDates(room.id);
 
   const availability = await api(
@@ -156,6 +166,34 @@ async function main() {
     availability.status === 200 && Array.isArray(availability.body.rooms)
       && availability.body.rooms.some((r) => r.id === room.id),
     `${availability.body && availability.body.rooms ? availability.body.rooms.length : 0} rooms free`);
+
+  // A room housekeeping has not cleared must stay off the booking page and be refused.
+  const [[outOfOrder]] = await pool.query(
+    `SELECT h.room_id AS id, r.name FROM room_housekeeping h
+       JOIN rooms r ON r.id = h.room_id
+      WHERE h.status = 'OUT_OF_ORDER' AND r.active = TRUE
+      LIMIT 1`
+  );
+  if (outOfOrder) {
+    const oooAvailability = await api(
+      `/api/rooms?checkIn=${dates.checkIn}&checkOut=${dates.checkOut}&guests=1`);
+    check('an out-of-order room is not offered online',
+      oooAvailability.status === 200
+        && oooAvailability.body.rooms.every((r) => r.id !== outOfOrder.id),
+      outOfOrder.name);
+
+    const oooBooking = await api('/api/reservations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bookingBody({ id: outOfOrder.id }, dates, 'Out Of Order Guest'))
+    });
+    check('an out-of-order room cannot be booked online',
+      oooBooking.status === 409,
+      `${oooBooking.status} ${oooBooking.body && oooBooking.body.error}`);
+  } else {
+    check('an out-of-order room is kept off the booking page', true,
+      'skipped: no out-of-order room configured');
+  }
 
   const past = await api('/api/reservations', {
     method: 'POST',

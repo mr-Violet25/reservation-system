@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
-const { parseDate, isoDate, priceStay, loadCharges, loadRateRules } = require('../lib/pricing');
+const {
+  parseDate, isoDate, priceStay, loadCharges, loadAllRateRules
+} = require('../lib/pricing');
 
 /**
  * GET /api/rooms?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD&guests=N
@@ -38,6 +40,20 @@ const NOT_BLOCKED = ` AND NOT EXISTS (
        AND blk.end_date > ?
   )`;
 
+/** Rooms housekeeping has not cleared cannot be sold, even when the dates are free. */
+/** An out-of-order room is not advertised at all until the desk clears it. */
+const NOT_OUT_OF_ORDER = ` AND NOT EXISTS (
+    SELECT 1 FROM room_housekeeping hk
+     WHERE hk.room_id = r.id
+       AND hk.status = 'OUT_OF_ORDER'
+  )`;
+
+const NOT_SELLABLE = ` AND NOT EXISTS (
+    SELECT 1 FROM room_housekeeping hk
+     WHERE hk.room_id = r.id
+       AND hk.status IN ('DIRTY','OUT_OF_ORDER')
+  )`;
+
 async function query(sql, params) {
   const [rows] = await pool.query(sql, params);
   return rows;
@@ -51,13 +67,13 @@ router.get('/', async (req, res, next) => {
     try {
       try {
         const rooms = await query(
-          `SELECT ${SITE_FIELDS} FROM rooms r ${SITE_JOIN} WHERE r.active = TRUE${SITE_ORDER}`
+          `SELECT ${SITE_FIELDS} FROM rooms r ${SITE_JOIN} WHERE r.active = TRUE${NOT_OUT_OF_ORDER}${SITE_ORDER}`
         );
         return res.json({ rooms, checkIn: null, checkOut: null });
       } catch (err) {
         if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
         const rooms = await query(
-          `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE ORDER BY r.name`
+          `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE${NOT_OUT_OF_ORDER} ORDER BY r.name`
         );
         return res.json({ rooms, checkIn: null, checkOut: null });
       }
@@ -90,9 +106,11 @@ router.get('/', async (req, res, next) => {
 
   try {
     // One rules query and one settings read price every room in the list; doing
-    // it per room would be N+1 round trips on a list the guest waits for.
+    // it per room would be N+1 round trips on a list the guest waits for. The
+    // query has to return room-specific rules too: priceStay filters them by
+    // room, so a null room id would silently price every room at the global rate.
     const [rules, charges] = await Promise.all([
-      loadRateRules(pool, null, inDate, outDate),
+      loadAllRateRules(pool, inDate, outDate),
       loadCharges(pool)
     ]);
     const withPricing = (roomList) => roomList.map((room) => {
@@ -125,7 +143,7 @@ router.get('/', async (req, res, next) => {
       const rooms = await query(
         `SELECT ${SITE_FIELDS}
            FROM rooms r ${SITE_JOIN}
-          WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}${SITE_ORDER}`,
+          WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}${NOT_SELLABLE}${SITE_ORDER}`,
         params
       );
       return res.json({
@@ -140,7 +158,7 @@ router.get('/', async (req, res, next) => {
       const rooms = await query(
         `SELECT ${BASE_FIELDS}
            FROM rooms r
-          WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}
+          WHERE r.active = TRUE${capacityFilter}${NOT_BLOCKED}${NOT_SELLABLE}
           ORDER BY r.name`,
         params
       );
