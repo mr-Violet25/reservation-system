@@ -14,6 +14,8 @@
 -- It only needs SELECT/INSERT/UPDATE on sergis_resort, so it can be run as sergis_app.
 -- Photographs live in portal/public/images/ and are committed with the portal.
 
+USE sergis_resort;
+
 INSERT INTO room_site_content
   (room_id, display_tag, beds, highlights, amenities, image_path, sort_order)
 SELECT r.id, v.display_tag, v.beds, v.highlights, v.amenities, v.image_path, v.sort_order
