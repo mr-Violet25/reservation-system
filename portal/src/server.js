@@ -98,6 +98,14 @@ startNotificationWorker(pool, createMailer());
 const PORT = Number(process.env.PORT) || 3000;
 server.listen(PORT, () => {
   console.log(`Sergi's reservation portal API + Socket.io listening on :${PORT}`);
+  pool.getConnection()
+    .then((conn) => {
+      console.log('Portal database pool connected to', process.env.DB_NAME || 'sergis_resort');
+      conn.release();
+    })
+    .catch((err) => {
+      console.error('Portal database pool failed to connect:', err.message);
+    });
 });
 
 module.exports = { app, server };
