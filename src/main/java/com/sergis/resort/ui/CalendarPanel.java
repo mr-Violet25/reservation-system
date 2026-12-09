@@ -588,7 +588,8 @@ public final class CalendarPanel extends JPanel implements Refreshable {
             g2.fillRect(0, height - 1, width, 1);
 
             if (reservation != null) {
-                boolean confirmed = reservation.status() == ReservationStatus.CONFIRMED;
+                boolean confirmed = reservation.status() == ReservationStatus.CONFIRMED
+                        || reservation.status() == ReservationStatus.PENDING;
                 Color fill = confirmed ? Theme.CAL_CONFIRMED_BG : Theme.CAL_CHECKIN_BG;
                 Color line = confirmed ? Theme.CAL_CONFIRMED_LINE : Theme.CAL_CHECKIN_LINE;
                 Color text = confirmed ? Theme.CAL_CONFIRMED_TEXT : Theme.CAL_CHECKIN_TEXT;

@@ -104,7 +104,7 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 $jarDest = Join-Path $InstallDir 'sergis-resort.jar'
 Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force
 Copy-Item -LiteralPath $iconSource -Destination (Join-Path $InstallDir 'resort.ico') -Force
-foreach ($file in @('launcher.bat', 'launcher.vbs', 'find-java.ps1', 'uninstall.ps1')) {
+foreach ($file in @('launcher.bat', 'launcher.vbs', 'find-java.ps1', 'uninstall.ps1', 'uninstall.bat')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $InstallDir $file) -Force
 }
 foreach ($file in @('db.properties.example', 'README.md')) {
@@ -218,8 +218,9 @@ if (-not $NoShortcuts) {
 if (-not $NoRegistry) {
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SergisResort'
     New-Item -Path $key -Force | Out-Null
-    $uninstallCommand = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' +
-        (Join-Path $InstallDir 'uninstall.ps1') + '"'
+    # Point Settings > Apps at PowerShell directly: Windows cannot launch a .bat via
+    # CreateProcess, so a bare uninstall.bat path fails with "file not found".
+    $uninstallCommand = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $InstallDir 'uninstall.ps1') + '"'
     $sizeKb = [int]((Get-Item -LiteralPath $jarDest).Length / 1KB)
     $textValues = @{
         DisplayName     = $appName

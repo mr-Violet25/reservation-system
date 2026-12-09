@@ -10,9 +10,11 @@ const form = document.getElementById('lookup-form');
 const errorEl = document.getElementById('lookup-error');
 const card = document.getElementById('booking-card');
 const cancelButton = document.getElementById('cancel-booking');
+const lookupModal = document.getElementById('booking-lookup-modal');
 
 let currentBooking = null;
 let currentContact = '';
+let lookupTrigger = null;
 
 function money(value) {
   return '\u20b1' + Number(value || 0).toLocaleString('en-PH', {
@@ -171,13 +173,33 @@ cancelButton.addEventListener('click', async () => {
   }
 });
 
-document.getElementById('print-booking').addEventListener('click', () => {
+document.getElementById('print-booking').addEventListener('click', printBooking);
+
+/**
+ * Prints just the confirmation. On the main site the lookup lives in a modal,
+ * so printing needs to hide the rest of the page (see booking.css).
+ */
+function printBooking() {
   if (!currentBooking) {
     showError('Find your booking first, then print it.');
     return;
   }
+
+  if (!lookupModal) {
+    window.print();
+    return;
+  }
+
+  document.body.classList.add('is-printing-booking');
+  const cleanup = () => {
+    document.body.classList.remove('is-printing-booking');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
   window.print();
-});
+  // Safety net for browsers that print asynchronously or skip afterprint.
+  setTimeout(cleanup, 4000);
+}
 
 // A link from the booking confirmation arrives with the code (and usually the
 // email) prefilled, so the page can look up immediately.
@@ -200,4 +222,99 @@ if (prefilledReference && prefilledEmail) {
       }
     })
     .catch((err) => showError(err.message));
+}
+
+/* ── Modal presentation on the main site ────────────────────────────── */
+
+function isModalOpen(id) {
+  return document.getElementById(id)?.classList.contains('open') === true;
+}
+
+function openLookupModal(trigger) {
+  if (!lookupModal) return;
+
+  // A mobile menu may be open behind the dialog.
+  document.getElementById('nav-list')?.classList.remove('active');
+  document.getElementById('main-nav')?.classList.remove('open');
+  document.getElementById('site-header')?.classList.remove('nav-open');
+  document.getElementById('nav-toggle')?.setAttribute('aria-expanded', 'false');
+
+  const reference = trigger?.dataset.bookingRef || '';
+  const email = trigger?.dataset.bookingEmail || '';
+
+  if (reference) document.getElementById('lookup-reference').value = reference;
+  if (email) document.getElementById('lookup-contact').value = email;
+  clearError();
+
+  lookupModal.classList.add('open');
+  lookupModal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+
+  const focusTarget = !reference
+    ? document.getElementById('lookup-reference')
+    : !email
+      ? document.getElementById('lookup-contact')
+      : document.getElementById('lookup-submit');
+  focusTarget?.focus({ preventScroll: true });
+
+  if (reference && email) {
+    lookup(reference, email)
+      .then(() => {
+        if (trigger?.hasAttribute('data-booking-lookup-print')) printBooking();
+      })
+      .catch((err) => showError(err.message));
+  }
+}
+
+function closeLookupModal() {
+  if (!lookupModal || !lookupModal.classList.contains('open')) return;
+
+  lookupModal.classList.remove('open');
+  lookupModal.setAttribute('aria-hidden', 'true');
+  if (!isModalOpen('booking-modal') && !isModalOpen('availability-modal') && !isModalOpen('deposit-modal')) {
+    document.body.style.overflow = '';
+  }
+  if (lookupTrigger) {
+    if (lookupTrigger.offsetParent !== null) lookupTrigger.focus({ preventScroll: true });
+    lookupTrigger = null;
+  }
+}
+
+if (lookupModal) {
+  document.querySelectorAll('[data-booking-lookup-open]').forEach((trigger) => {
+    trigger.addEventListener('click', (event) => {
+      event.preventDefault();
+      lookupTrigger = trigger;
+      openLookupModal(trigger);
+    });
+  });
+
+  lookupModal.querySelectorAll('[data-booking-lookup-close]').forEach((el) => {
+    el.addEventListener('click', closeLookupModal);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && lookupModal.classList.contains('open')) {
+      // Close only the topmost dialog; other modals may be open behind it.
+      event.stopPropagation();
+      closeLookupModal();
+    }
+  }, true);
+
+  // Keep focus inside the dialog while it is open.
+  lookupModal.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const focusables = Array.from(lookupModal.querySelectorAll('button, input, select, a[href]'))
+      .filter((el) => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
 }

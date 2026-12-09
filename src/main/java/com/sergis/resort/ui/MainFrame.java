@@ -292,6 +292,7 @@ public final class MainFrame extends JFrame {
                     .filter(message -> seen == null || (message.createdAt() != null
                             && message.createdAt().isAfter(seen)))
                     .count();
+                    
             item.setBadge(unread);
         }, error -> {
         });

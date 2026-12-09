@@ -95,7 +95,7 @@ test('the assistant answers common questions', () => {
 
   assert.match(aiReply('what time is check in').reply, /14:00/);
   assert.match(aiReply('what time is check-out').reply, /12:00/);
-  assert.match(aiReply('how much per night').reply, /2,500/);
+  assert.match(aiReply('how much per night').reply, /quoted live/i);
   assert.match(aiReply('do you have wifi and parking').reply, /Wi-Fi/);
   assert.match(aiReply('can I pay with gcash').reply, /GCash/);
   assert.match(aiReply('thanks!').reply, /welcome/i);

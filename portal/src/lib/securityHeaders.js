@@ -16,6 +16,7 @@ function securityHeaders() {
     "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com data:",
     "img-src 'self' data: https:",
     "connect-src 'self'",
+    "frame-src https://maps.google.com https://www.google.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'"

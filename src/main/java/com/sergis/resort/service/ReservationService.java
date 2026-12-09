@@ -34,6 +34,7 @@ public final class ReservationService {
     public static final String RESERVATION_CREATED = "RESERVATION_CREATED";
     public static final String RESERVATION_EDITED = "RESERVATION_EDITED";
     public static final String RESERVATION_CANCELLED = "RESERVATION_CANCELLED";
+    public static final String RESERVATION_CONFIRMED = "RESERVATION_CONFIRMED";
     public static final String RESERVATION_CHECKED_IN = "RESERVATION_CHECKED_IN";
     public static final String RESERVATION_CHECKED_OUT = "RESERVATION_CHECKED_OUT";
     public static final String PAYMENT_RECORDED = "PAYMENT_RECORDED";
@@ -185,22 +186,43 @@ public final class ReservationService {
     }
 
     /**
-     * Cancels a CONFIRMED reservation. Payments already taken stay on record; the caller is
-     * told the amount paid so a refund can be offered.
+     * Confirms a PENDING online booking once its downpayment has been verified.
+     */
+    public void confirm(User actor, int reservationId)
+            throws AccessDeniedException, BookingException {
+        Authz.require(actor, Permission.RECORD_PAYMENT);
+        Reservation existing = requireReservation(reservationId);
+        if (existing.status() != ReservationStatus.PENDING) {
+            throw new BookingException("Only pending bookings can be confirmed.");
+        }
+        transactions.run(() -> {
+            requireStatusChange(reservationId, ReservationStatus.PENDING,
+                    ReservationStatus.CONFIRMED);
+            audit.record(actor, RESERVATION_CONFIRMED, "RESERVATION", reservationId,
+                    "Confirmed after downpayment verification");
+            return null;
+        });
+    }
+
+    /**
+     * Cancels a CONFIRMED or PENDING reservation. Payments already taken stay on record; the
+     * caller is told the amount paid so a refund can be offered.
      */
     public void cancel(User actor, int reservationId)
             throws AccessDeniedException, BookingException {
         Authz.require(actor, Permission.CANCEL_RESERVATION);
         Reservation existing = requireReservation(reservationId);
-        if (existing.status() != ReservationStatus.CONFIRMED) {
+        if (existing.status() != ReservationStatus.CONFIRMED
+                && existing.status() != ReservationStatus.PENDING) {
             throw new BookingException(existing.status() == ReservationStatus.CHECKED_IN
                     ? "An in-house guest cannot be cancelled. Check them out instead."
-                    : "Only confirmed reservations can be cancelled.");
+                    : "Only pending or confirmed reservations can be cancelled.");
         }
+        ReservationStatus expected = existing.status();
 
         BigDecimal paid = payments.sumForReservation(reservationId);
         transactions.run(() -> {
-            requireStatusChange(reservationId, ReservationStatus.CONFIRMED,
+            requireStatusChange(reservationId, expected,
                     ReservationStatus.CANCELLED);
             audit.record(actor, RESERVATION_CANCELLED, "RESERVATION", reservationId,
                     "Cancelled; " + money(paid) + " paid, refund may be due");
@@ -218,6 +240,14 @@ public final class ReservationService {
         Reservation existing = requireReservation(reservationId);
         if (existing.status() != ReservationStatus.CONFIRMED) {
             throw new BookingException("Only confirmed reservations can be checked in.");
+        }
+
+        // A guest may not be checked in while money is still owed on the stay.
+        BigDecimal paid = payments.sumForReservation(reservationId);
+        if (paid.compareTo(existing.total()) < 0) {
+            throw new BookingException("This reservation has an unpaid balance of "
+                    + money(existing.total().subtract(paid))
+                    + ". Settle the balance before check-in.");
         }
 
         LocalDate today = LocalDate.now(clock);

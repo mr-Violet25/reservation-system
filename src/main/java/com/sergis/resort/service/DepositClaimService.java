@@ -61,8 +61,11 @@ public final class DepositClaimService {
                 throw new BookingException("Another user just reviewed this deposit. Refresh.");
             }
             BigDecimal amount = claim.amount().setScale(2, RoundingMode.HALF_UP);
-            int paymentId = payments.insert(claim.reservationId(), amount, claim.method(),
+            int paymentId =             payments.insert(claim.reservationId(), amount, claim.method(),
                     claim.reference(), "Online deposit verified", actor.id());
+            // A verified downpayment confirms a pending online booking.
+            reservations.updateStatus(claim.reservationId(), ReservationStatus.PENDING,
+                    ReservationStatus.CONFIRMED);
             audit.record(actor, PaymentService.PAYMENT_RECORDED, "PAYMENT", paymentId,
                     "Online deposit " + amount.toPlainString() + " via " + claim.method()
                             + " (ref " + claim.reference() + ")");

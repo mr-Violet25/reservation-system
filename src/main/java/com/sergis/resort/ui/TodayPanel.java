@@ -282,7 +282,8 @@ public final class TodayPanel extends JPanel implements Refreshable {
 
     private void updateButtons() {
         ReservationListItem selected = selected();
-        checkInButton.setEnabled(selected != null && selected.status() == ReservationStatus.CONFIRMED);
+        checkInButton.setEnabled(selected != null && selected.status() == ReservationStatus.CONFIRMED
+                && selected.balance().signum() <= 0);
         checkOutButton.setEnabled(selected != null && selected.status() == ReservationStatus.CHECKED_IN);
         paymentButton.setEnabled(selected != null);
     }

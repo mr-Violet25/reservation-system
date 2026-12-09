@@ -75,7 +75,7 @@ test('expired bookings are cancelled and audited in one transaction', async () =
 
   const select = state.queries.find((q) => /FROM reservations/i.test(q.sql));
   assert.match(select.sql, /booking_source = 'ONLINE'/);
-  assert.match(select.sql, /status = 'CONFIRMED'/);
+  assert.match(select.sql, /status IN \('PENDING','CONFIRMED'\)/);
   assert.match(select.sql, /check_in > CURDATE\(\)/);
   assert.match(select.sql, /NOT EXISTS \(SELECT 1 FROM payments/);
   assert.match(select.sql, /FOR UPDATE/);

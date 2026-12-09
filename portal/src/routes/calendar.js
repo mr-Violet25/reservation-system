@@ -32,7 +32,7 @@ router.get('/calendar.ics', async (req, res, next) => {
               r.status
          FROM reservations r
          JOIN rooms rm ON rm.id = r.room_id
-        WHERE r.status IN ('CONFIRMED','CHECKED_IN')
+        WHERE r.status IN ('PENDING','CONFIRMED','CHECKED_IN')
           AND r.check_out >= CURDATE()
         ORDER BY r.check_in`
     );

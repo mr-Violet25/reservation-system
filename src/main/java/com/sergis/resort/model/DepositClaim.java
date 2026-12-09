@@ -17,5 +17,6 @@ public record DepositClaim(
         BigDecimal amount,
         PaymentMethod method,
         String reference,
+        String proof,
         LocalDateTime createdAt) {
 }

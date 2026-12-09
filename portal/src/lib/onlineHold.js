@@ -73,7 +73,7 @@ async function expireUnpaidOnlineBookings(pool, hours, now = new Date()) {
          JOIN guests g ON g.id = r.guest_id
          JOIN rooms rm ON rm.id = r.room_id
         WHERE r.booking_source = 'ONLINE'
-          AND r.status = 'CONFIRMED'
+                    AND r.status IN ('PENDING','CONFIRMED')
           AND r.created_at < ?
           AND r.check_in > CURDATE()
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.reservation_id = r.id)
@@ -88,7 +88,7 @@ async function expireUnpaidOnlineBookings(pool, hours, now = new Date()) {
 
     const ids = rows.map((row) => row.id);
     await connection.query(
-      "UPDATE reservations SET status = 'CANCELLED' WHERE id IN (?) AND status = 'CONFIRMED'",
+      "UPDATE reservations SET status = 'CANCELLED' WHERE id IN (?) AND status IN ('PENDING','CONFIRMED')",
       [ids]
     );
 

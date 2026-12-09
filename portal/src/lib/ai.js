@@ -34,7 +34,7 @@ function aiReply(message) {
 
   if (/(rate|price|cost|how much|nightly)/.test(text)) {
     return {
-      reply: 'Our rooms range from ₱2,500 per night (Standard) to ₱12,000 per night (Villa Sergi). Would you like to check availability for specific dates?',
+      reply: 'Rates are quoted live from our current room list and seasonal pricing. Would you like to check availability for specific dates?',
       handled: true
     };
   }
@@ -83,7 +83,7 @@ function aiReply(message) {
 
   if (/(room type|cottage|standard|family|villa|room 101|room 201|cottage a|cottage b|villa sergi)/.test(text)) {
     return {
-      reply: 'We have Standard Rooms (₱2,500/night), Family Rooms (₱4,500/night), Beachfront Cottages (₱6,000/night), and Villa Sergi (₱12,000/night). Would you like to check availability for specific dates?',
+      reply: 'Room types and current rates are listed live on our rooms page. Would you like to check availability for specific dates?',
       handled: true
     };
   }

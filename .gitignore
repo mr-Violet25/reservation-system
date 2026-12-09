@@ -1,5 +1,6 @@
 # Build output
 target/
+installer/output/
 
 # Local credentials (commit db.properties.example instead)
 src/main/resources/db.properties

@@ -235,7 +235,7 @@ router.post('/', async (req, res, next) => {
     const [conflicts] = await connection.query(
       `SELECT id FROM reservations
        WHERE room_id = ?
-         AND status IN ('CONFIRMED','CHECKED_IN')
+         AND status IN ('PENDING','CONFIRMED','CHECKED_IN')
          AND check_in < ?
          AND check_out > ?`,
       [roomId, checkOutStr, checkInStr]
@@ -296,7 +296,7 @@ router.post('/', async (req, res, next) => {
            (guest_id, room_id, check_in, check_out, num_guests, subtotal,
             discount_percent, total, status, notes, booking_source, created_by,
             booking_reference, service_charge, tax_amount)
-         VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'CONFIRMED', ?, 'ONLINE', NULL, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'PENDING', ?, 'ONLINE', NULL, ?, ?, ?)`,
         [
           guestId, roomId, checkInStr, checkOutStr, guestsCount,
           quote.nightlyTotal, quote.total, note, bookingReference,
@@ -307,10 +307,11 @@ router.post('/', async (req, res, next) => {
     const reservationId = result.insertId;
 
     if (claim) {
+      const proof = text(req.body && req.body.depositProof) || null;
       await connection.query(
-        `INSERT INTO deposit_claims (reservation_id, amount, method, reference)
-         VALUES (?, ?, ?, ?)`,
-        [reservationId, claim.amount, claim.method, claim.reference]
+        `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
+         VALUES (?, ?, ?, ?, ?)`,
+        [reservationId, claim.amount, claim.method, claim.reference, proof]
       );
     }
 
@@ -410,10 +411,33 @@ async function findBooking(reference, contact) {
   return rows[0] || null;
 }
 
-function bookingView(row, cancelHours, now = new Date()) {
-  const checkInDate = new Date(toDateOnly(row.check_in) + 'T00:00:00');
+function parseCheckInTime(value) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value == null ? '' : value).trim());
+  if (!match) {
+    return { hours: 14, minutes: 0 };
+  }
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isFinite(hours) || hours < 0 || hours > 23
+      || !Number.isFinite(minutes) || minutes < 0 || minutes > 59) {
+    return { hours: 14, minutes: 0 };
+  }
+  return { hours, minutes };
+}
+
+function bookingView(row, cancelHours, now = new Date(), checkInTime = '14:00') {
+  const day = toDateOnly(row.check_in);
+  const parts = day.split('-').map(Number);
+  const { hours, minutes } = parseCheckInTime(checkInTime);
+  const checkInDate = (parts.length === 3 && parts.every(Number.isFinite))
+    ? new Date(parts[0], parts[1] - 1, parts[2], hours, minutes, 0)
+    : new Date(toDateOnly(row.check_in) + 'T00:00:00');
   const cutoff = new Date(checkInDate.getTime() - cancelHours * 3_600_000);
-  const cancellable = row.status === 'CONFIRMED' && now <= cutoff;
+  const createdAt = row.created_at ? new Date(row.created_at) : null;
+  const graceDeadline = createdAt ? new Date(createdAt.getTime() + 2 * 24 * 60 * 60 * 1000) : null;
+  const withinGrace = !graceDeadline || now <= graceDeadline;
+  const cancellable = row.status === 'PENDING'
+    || (row.status === 'CONFIRMED' && (now <= cutoff || withinGrace));
   const paid = Number(row.paid);
   const total = Number(row.total);
   return {
@@ -440,10 +464,12 @@ function bookingView(row, cancelHours, now = new Date()) {
     canCancel: cancellable,
     cancelReason: cancellable
       ? null
-      : row.status !== 'CONFIRMED'
-        ? 'Only a confirmed reservation can be cancelled online.'
-        : `The online cancellation cutoff has passed. Please call the front desk.`,
-    cancelCutoff: cancellable ? cutoff.toISOString() : null
+      : row.status !== 'PENDING' && row.status !== 'CONFIRMED'
+        ? 'Only a pending or confirmed reservation can be cancelled online.'
+        : row.status === 'CONFIRMED'
+          ? `The online cancellation cutoff has passed. Please call the front desk.`
+          : 'This booking can no longer be cancelled online.',
+    cancelCutoff: (row.status === 'CONFIRMED' && cancellable) ? cutoff.toISOString() : null
   };
 }
 
@@ -467,7 +493,11 @@ router.get('/lookup', async (req, res, next) => {
       });
     }
     const hours = await cancelWindowHours();
-    return res.json({ booking: bookingView(row, hours) });
+    const [timeRows] = await pool.query(
+      "SELECT setting_value FROM settings WHERE setting_key = 'check_in_time'"
+    );
+    const checkInTime = (timeRows[0] && timeRows[0].setting_value) || '14:00';
+    return res.json({ booking: bookingView(row, hours, new Date(), checkInTime) });
   } catch (err) {
     return next(err);
   }
@@ -496,7 +526,7 @@ router.post('/:reference/cancel', async (req, res, next) => {
 
     const [rows] = await connection.query(
       `SELECT r.id, r.status, r.check_in, r.check_out, r.total,
-              r.booking_reference, rm.name AS room_name,
+              r.booking_reference, r.created_at, rm.name AS room_name,
               g.full_name AS guest_name, g.email AS guest_email
          FROM reservations r
          JOIN rooms rm ON rm.id = r.room_id
@@ -516,10 +546,18 @@ router.post('/:reference/cancel', async (req, res, next) => {
 
     const booking = rows[0];
     const hours = await cancelWindowHours();
-    const checkInDate = new Date(toDateOnly(booking.check_in) + 'T00:00:00');
+    const [timeRows] = await connection.query(
+      "SELECT setting_value FROM settings WHERE setting_key = 'check_in_time'"
+    );
+    const checkInTime = (timeRows[0] && timeRows[0].setting_value) || '14:00';
+    const parsedTime = parseCheckInTime(checkInTime);
+    const day = toDateOnly(booking.check_in).split('-').map(Number);
+    const checkInDate = (day.length === 3 && day.every(Number.isFinite))
+      ? new Date(day[0], day[1] - 1, day[2], parsedTime.hours, parsedTime.minutes, 0)
+      : new Date(toDateOnly(booking.check_in) + 'T00:00:00');
     const cutoff = new Date(checkInDate.getTime() - hours * 3_600_000);
 
-    if (booking.status !== 'CONFIRMED') {
+    if (booking.status !== 'PENDING' && booking.status !== 'CONFIRMED') {
       await connection.rollback();
       return res.status(409).json({
         error: booking.status === 'CHECKED_IN'
@@ -527,7 +565,12 @@ router.post('/:reference/cancel', async (req, res, next) => {
           : `This booking is already ${String(booking.status).toLowerCase()}.`
       });
     }
-    if (new Date() > cutoff) {
+    const createdAt = booking.created_at ? new Date(booking.created_at) : null;
+    const graceDeadline = createdAt
+      ? new Date(createdAt.getTime() + 2 * 24 * 60 * 60 * 1000)
+      : null;
+    const withinGrace = !graceDeadline || new Date() <= graceDeadline;
+    if (booking.status === 'CONFIRMED' && new Date() > cutoff && !withinGrace) {
       await connection.rollback();
       return res.status(409).json({
         error: 'The online cancellation cutoff has passed. Please call the front desk so we can help.'
@@ -535,7 +578,7 @@ router.post('/:reference/cancel', async (req, res, next) => {
     }
 
     const [update] = await connection.query(
-      "UPDATE reservations SET status = 'CANCELLED' WHERE id = ? AND status = 'CONFIRMED'",
+      "UPDATE reservations SET status = 'CANCELLED' WHERE id = ? AND status IN ('PENDING','CONFIRMED')",
       [booking.id]
     );
     if (update.affectedRows === 0) {
@@ -565,7 +608,7 @@ router.post('/:reference/cancel', async (req, res, next) => {
     await connection.commit();
 
     const view = await findBooking(booking.booking_reference, contact);
-    return res.json({ booking: bookingView(view, hours) });
+    return res.json({ booking: bookingView(view, hours, new Date(), checkInTime) });
   } catch (err) {
     if (connection) {
       await connection.rollback().catch(() => { /* ignore rollback errors */ });
@@ -578,8 +621,68 @@ router.post('/:reference/cancel', async (req, res, next) => {
   }
 });
 
+/**
+ * POST /api/reservations/:reference/deposit-claim
+ * Body: { contact, amount, method, reference, proof? }
+ * Lets a guest (or the desk) attach a downpayment claim, with optional proof, to a
+ * pending/confirmed booking. The claim stays PENDING until staff verify it.
+ */
+router.post('/:reference/deposit-claim', async (req, res, next) => {
+  if (lookupsPerIp.allow(req.ip) === false) {
+    return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
+  }
+  const contact = text(req.body && req.body.contact);
+  if (!contact) {
+    return res.status(400).json({ error: 'Enter the email or phone number you booked with.' });
+  }
+  const amount = Number(req.body && req.body.amount);
+  const method = text(req.body && req.body.method).toUpperCase();
+  const reference = text(req.body && req.body.reference);
+  const proof = text(req.body && req.body.proof) || null;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ error: 'The deposit amount must be greater than zero.' });
+  }
+  if (!DEPOSIT_METHODS.includes(method)) {
+    return res.status(400).json({ error: 'Choose how you paid the deposit.' });
+  }
+  if (!reference) {
+    return res.status(400).json({ error: 'Enter the deposit reference number.' });
+  }
+  try {
+    const row = await findBooking(req.params.reference, contact);
+    if (!row) {
+      return res.status(404).json({ error: 'We could not find a booking with that reference and contact detail.' });
+    }
+    if (row.status !== 'PENDING' && row.status !== 'CONFIRMED') {
+      return res.status(409).json({ error: `This booking is ${String(row.status).toLowerCase()} and cannot accept a deposit claim.` });
+    }
+    let result;
+    try {
+      [result] = await pool.query(
+        `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
+         VALUES (?, ?, ?, ?, ?)`,
+        [row.id, Math.round(amount * 100) / 100, method, reference, proof]
+      );
+    } catch (insertErr) {
+      const msg = String(insertErr && insertErr.message || '').toLowerCase();
+      if (!(msg.includes('unknown column') && msg.includes('proof'))) {
+        throw insertErr;
+      }
+      [result] = await pool.query(
+        `INSERT INTO deposit_claims (reservation_id, amount, method, reference)
+         VALUES (?, ?, ?, ?)`,
+        [row.id, Math.round(amount * 100) / 100, method, reference]
+      );
+    }
+    return res.status(201).json({ claimId: result.insertId });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;
 module.exports.findBooking = findBooking;
 module.exports.bookingView = bookingView;
+module.exports.parseCheckInTime = parseCheckInTime;
 module.exports.maskPhone = maskPhone;
 module.exports.cancelWindowHours = cancelWindowHours;

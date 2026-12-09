@@ -731,15 +731,20 @@ input, select, textarea {
 .media--map {
   aspect-ratio: 16 / 11;
   background-color: #e9dfcd;
-  background-image:
-    linear-gradient(rgba(8, 33, 31, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(8, 33, 31, 0.07) 1px, transparent 1px),
-    radial-gradient(90% 90% at 50% 40%, #f1e8d8 0%, #e4d8c4 100%);
-  background-size: 46px 46px, 46px 46px, 100% 100%;
 }
 
-.media--map::before {
+.media--map::before,
+.media--map::after {
   display: none;
+}
+
+.media--map iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .media__pin {

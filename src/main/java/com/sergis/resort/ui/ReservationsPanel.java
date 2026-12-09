@@ -54,6 +54,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
     private final JButton checkInButton = new JButton("Check in");
     private final JButton checkOutButton = new JButton("Check out");
     private final JButton cancelButton = new JButton("Cancel booking");
+    private final JButton confirmButton = new JButton("Confirm booking");
     private final JButton paymentButton = new JButton("Add payment");
     private final JButton printButton = new JButton("Print slip");
     private final JButton depositsButton = new JButton("Online deposits");
@@ -131,6 +132,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         checkInButton.addActionListener(e -> checkIn());
         checkOutButton.addActionListener(e -> checkOut());
         cancelButton.addActionListener(e -> cancelReservation());
+        confirmButton.addActionListener(e -> confirmReservation());
         paymentButton.addActionListener(e -> addPayment());
         printButton.addActionListener(e -> ReservationSlip.print(this, selectedRow()));
         depositsButton.addActionListener(e ->
@@ -269,6 +271,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         buttons.add(depositsButton);
         buttons.add(printButton);
         cancelButton.setForeground(Theme.DANGER);
+        buttons.add(confirmButton);
         buttons.add(cancelButton);
 
         statusCombo.addItem("All statuses");
@@ -441,6 +444,21 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         }, ignored -> refresh());
     }
 
+    private void confirmReservation() {
+        ReservationListItem selected = selectedRow();
+        if (selected == null) {
+            return;
+        }
+        if (!Ui.confirm(this, "Confirm booking #" + selected.id() + " for " + selected.guestName()
+                + "?\n\nThis marks the downpayment as verified and confirms the stay.", "Confirm booking")) {
+            return;
+        }
+        Async.run(this, () -> {
+            services.reservations().confirm(actor, selected.id());
+            return null;
+        }, ignored -> refresh());
+    }
+
     private static DatePicker filterDatePicker() {
         DatePickerSettings settings = new DatePickerSettings();
         settings.setAllowEmptyDates(true);
@@ -460,9 +478,13 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         ReservationListItem selected = selectedRow();
         boolean hasSelection = selected != null;
         editButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
-        checkInButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
+        checkInButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED
+                && selected.balance().signum() <= 0);
         checkOutButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CHECKED_IN);
-        cancelButton.setEnabled(hasSelection && selected.status() == ReservationStatus.CONFIRMED);
+        cancelButton.setEnabled(hasSelection
+                && (selected.status() == ReservationStatus.CONFIRMED
+                    || selected.status() == ReservationStatus.PENDING));
+        confirmButton.setEnabled(hasSelection && selected.status() == ReservationStatus.PENDING);
         paymentButton.setEnabled(hasSelection);
         printButton.setEnabled(hasSelection);
     }

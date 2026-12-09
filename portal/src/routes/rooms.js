@@ -30,7 +30,7 @@ const SITE_ORDER = ' ORDER BY (sc.sort_order IS NULL), sc.sort_order, r.name';
 const NOT_BLOCKED = ` AND NOT EXISTS (
     SELECT 1 FROM reservations b
      WHERE b.room_id = r.id
-       AND b.status IN ('CONFIRMED','CHECKED_IN')
+       AND b.status IN ('PENDING','CONFIRMED','CHECKED_IN')
        AND b.check_in < ?
        AND b.check_out > ?
   ) AND NOT EXISTS (

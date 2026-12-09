@@ -38,4 +38,4 @@ DEALLOCATE PREPARE stmt;
 -- Hours an unpaid ONLINE booking may hold its room before the portal cancels it.
 -- 0 (the default) keeps online bookings until the front desk acts on them.
 INSERT IGNORE INTO settings (setting_key, setting_value)
-VALUES ('online_hold_hours', '0');
+VALUES ('online_hold_hours', '48');

@@ -1,7 +1,7 @@
 'use strict';
 
 const pool = require('../db');
-const { aiReply } = require('../lib/ai');
+const dialogue = require('../chat/dialogue');
 const {
   newToken,
   tokenMatches,
@@ -162,7 +162,7 @@ module.exports = function chatSocket(io, connectionPool = pool) {
         socket.data.guestName = cleanName(payload.guestName);
 
         const [messages] = await connectionPool.query(
-          `SELECT id, sender_type, sender_name, message, ai_handled, created_at
+          `SELECT id, sender_type, sender_name, message, ai_handled, intent, confidence, metadata, created_at
              FROM chat_messages
             WHERE conversation_id = ?
             ORDER BY created_at ASC, id ASC
@@ -243,37 +243,76 @@ module.exports = function chatSocket(io, connectionPool = pool) {
         let aiReplyText = null;
         let aiAction = null;
         let aiMessage = null;
+        let aiIntent = null;
+        let aiConfidence = null;
+        let aiMessages = null;
+        let needsHuman = false;
+        let handoffReason = null;
+        let aiSlots = null;
+        let aiBooking = null;
+        let aiContact = null;
+        let aiPriority = 0;
 
         if (!guided) {
           // Run the assistant first. Guided messages come from the booking flow, which
           // already answered inside the widget, so they are stored without a reply.
-          const ai = aiReply(text);
-          if (ai.handled) {
-            aiAction = ai.action || null;
+          const result = await dialogue.processMessage({ conversationId, message: text, pool: connectionPool });
+          aiIntent = result.intent || null;
+          aiConfidence = (typeof result.confidence === 'number') ? result.confidence : null;
+          aiAction = result.action || null;
+          aiMessages = Array.isArray(result.messages) ? result.messages : null;
+          aiSlots = result.slots || null;
+          aiBooking = result.booking || null;
+          aiContact = result.contact || null;
+          aiPriority = (typeof result.priority === 'number') ? result.priority : 0;
+          needsHuman = result.needsHuman === true;
+          handoffReason = result.handoffReason || null;
+
+          const renderedText = (aiMessages || [])
+            .map((m) => (m && (m.text || m.message)) || '')
+            .filter(Boolean)
+            .join('\n');
+          const replyText = result.reply || renderedText || null;
+
+          if (replyText) {
             const [aiInsert] = await connection.query(
               `INSERT INTO chat_messages
-                 (conversation_id, sender_type, sender_name, message, ai_handled)
-               VALUES (?, 'ai', 'Sergi AI', ?, TRUE)`,
-              [conversationId, ai.reply]
+                 (conversation_id, sender_type, sender_name, message, ai_handled,
+                  intent, confidence, metadata)
+               VALUES (?, 'ai', 'Sergi AI', ?, TRUE, ?, ?, ?)`,
+              [conversationId, replyText, aiIntent, aiConfidence,
+                aiMessages ? JSON.stringify(aiMessages) : null]
             );
-            aiReplyText = ai.reply;
-            // The browser needs the stored id so a reconnect does not draw the
-            // same reply a second time from the history poll.
-            aiMessage = { id: aiInsert.insertId, message: ai.reply };
-          } else {
-            // The assistant could not answer — flag the conversation for a human.
+            aiReplyText = replyText;
+            aiMessage = { id: aiInsert.insertId, message: replyText };
+          }
+
+          if (needsHuman) {
             await connection.query(
               `UPDATE conversations
-                 SET status = 'WAITING_STAFF', needs_human = TRUE
-               WHERE id = ?`,
-              [conversationId]
+                  SET status = 'WAITING_STAFF', needs_human = TRUE,
+                      last_intent = ?, handoff_reason = ?, priority = ?,
+                      guest_name = COALESCE(?, guest_name),
+                      guest_phone = COALESCE(?, guest_phone),
+                      guest_email = COALESCE(?, guest_email)
+                WHERE id = ?`,
+              [aiIntent, handoffReason, aiPriority,
+                aiContact && aiContact.name ? aiContact.name : null,
+                aiContact && aiContact.phone ? aiContact.phone : null,
+                aiContact && aiContact.email ? aiContact.email : null,
+                conversationId]
+            );
+          } else if (aiIntent) {
+            await connection.query(
+              'UPDATE conversations SET last_intent = ? WHERE id = ?',
+              [aiIntent, conversationId]
             );
           }
         }
 
         await connection.commit();
 
-        io.to(String(conversationId)).emit('message', {
+                io.to(String(conversationId)).emit('message', {
           conversationId,
           messageId: inserted.insertId,
           clientId,
@@ -282,9 +321,14 @@ module.exports = function chatSocket(io, connectionPool = pool) {
           message: text,
           aiReply: aiReplyText,
           aiMessage,
+          aiMessages,
+          intent: aiIntent,
+          confidence: aiConfidence,
           action: aiAction,
+          slots: aiSlots,
+          booking: aiBooking,
           guided,
-          needsHuman: senderType === 'guest' && !guided && !aiReplyText
+          needsHuman
         });
 
         console.log('Message in conversation', conversationId, 'from', senderType, ':', text.slice(0, 40));
@@ -302,6 +346,29 @@ module.exports = function chatSocket(io, connectionPool = pool) {
         if (connection) {
           connection.release();
         }
+      }
+    });
+
+    socket.on('link-booking', async (payload = {}) => {
+      const conversationId = socket.data.conversationId;
+      if (!conversationId) return;
+      const reservationId = Number(payload.reservationId);
+      const name = (payload.guestName || '').toString().trim().slice(0, 100) || null;
+      const phone = (payload.guestPhone || '').toString().trim().slice(0, 30) || null;
+      const email = (payload.guestEmail || '').toString().trim().slice(0, 100) || null;
+      try {
+        await connectionPool.query(
+          `UPDATE conversations
+              SET reservation_id = COALESCE(?, reservation_id),
+                  guest_name = COALESCE(?, guest_name),
+                  guest_phone = COALESCE(?, guest_phone),
+                  guest_email = COALESCE(?, guest_email)
+            WHERE id = ?`,
+          [Number.isInteger(reservationId) && reservationId > 0 ? reservationId : null,
+            name, phone, email, conversationId]
+        );
+      } catch (err) {
+        console.error('link-booking error:', err.message);
       }
     });
 

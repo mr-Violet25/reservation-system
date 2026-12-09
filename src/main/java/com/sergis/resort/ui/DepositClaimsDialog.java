@@ -30,6 +30,7 @@ public final class DepositClaimsDialog extends JDialog {
     private final JTable table = new JTable(model);
     private final JButton acceptButton = Ui.primary("Accept deposit");
     private final JButton rejectButton = new JButton("Refuse");
+    private final JButton proofButton = new JButton("View proof");
 
     private DepositClaimsDialog(Window owner, Services services, User actor, Runnable onChanged) {
         super(owner, "Online deposits", ModalityType.APPLICATION_MODAL);
@@ -56,6 +57,7 @@ public final class DepositClaimsDialog extends JDialog {
         JButton close = new JButton("Close");
         close.addActionListener(e -> dispose());
         footer.add(refresh);
+        footer.add(proofButton);
         footer.add(rejectButton);
         footer.add(acceptButton);
         footer.add(close);
@@ -81,6 +83,7 @@ public final class DepositClaimsDialog extends JDialog {
 
         acceptButton.addActionListener(e -> accept());
         rejectButton.addActionListener(e -> reject());
+        proofButton.addActionListener(e -> viewProof());
         refresh.addActionListener(e -> refresh());
         table.getSelectionModel().addListSelectionListener(e -> updateButtons());
         Ui.installEscape(this);
@@ -114,6 +117,30 @@ public final class DepositClaimsDialog extends JDialog {
         boolean has = selected() != null;
         acceptButton.setEnabled(has);
         rejectButton.setEnabled(has);
+        proofButton.setEnabled(has && selected().proof() != null && !selected().proof().isBlank());
+    }
+
+    private void viewProof() {
+        DepositClaim claim = selected();
+        if (claim == null || claim.proof() == null || claim.proof().isBlank()) {
+            return;
+        }
+        String proof = claim.proof().trim();
+        if (proof.startsWith("data:")) {
+            int comma = proof.indexOf(',');
+            if (comma > 0) {
+                try {
+                    byte[] bytes = java.util.Base64.getDecoder().decode(proof.substring(comma + 1));
+                    javax.swing.ImageIcon icon = new javax.swing.ImageIcon(bytes);
+                    javax.swing.JLabel label = new javax.swing.JLabel(icon);
+                    javax.swing.JOptionPane.showMessageDialog(this, label, "Deposit proof", javax.swing.JOptionPane.PLAIN_MESSAGE);
+                    return;
+                } catch (IllegalArgumentException ignored) {
+                    // fall through to text
+                }
+            }
+        }
+        javax.swing.JOptionPane.showMessageDialog(this, proof, "Deposit proof", javax.swing.JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void accept() {

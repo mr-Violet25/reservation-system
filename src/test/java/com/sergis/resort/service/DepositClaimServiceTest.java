@@ -104,7 +104,7 @@ class DepositClaimServiceTest {
         int add(int reservationId, BigDecimal amount, String reference) {
             int id = nextId++;
             rows.add(new DepositClaim(id, reservationId, "Smoke Guest", "Cottage A", amount,
-                    PaymentMethod.GCASH, reference, LocalDateTime.now()));
+                    PaymentMethod.GCASH, reference, null, LocalDateTime.now()));
             return id;
         }
 

@@ -26,9 +26,9 @@ public final class Database implements AutoCloseable {
     private static final Logger LOG = Logger.getLogger(Database.class.getName());
     private static final String CONFIG_RESOURCE = "db.properties";
 
-    private final HikariDataSource dataSource;
+    private final HikariDataSource dataSource; // the actual connection pool (HikariCP)
     /** The connection of the transaction running on this thread, if any. */
-    private final ThreadLocal<Connection> transactionConnection = new ThreadLocal<>();
+    private final ThreadLocal<Connection> transactionConnection = new ThreadLocal<>(); // holds one connection per thread while a transaction is open
 
     public Database() {
         this(loadProperties());
@@ -38,21 +38,21 @@ public final class Database implements AutoCloseable {
      * Allows tests to point the pool at a dedicated database.
      */
     public Database(Properties properties) {
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(require(properties, "db.url"));
-        config.setUsername(require(properties, "db.username"));
-        config.setPassword(properties.getProperty("db.password", ""));
-        config.setMaximumPoolSize(intProperty(properties, "db.pool.maximumPoolSize", 5));
-        config.setMinimumIdle(intProperty(properties, "db.pool.minimumIdle", 1));
-        config.setConnectionTimeout(longProperty(properties, "db.pool.connectionTimeoutMs", 10_000L));
-        config.setPoolName("sergis-pool");
+        HikariConfig config = new HikariConfig(); // build the pool settings
+        config.setJdbcUrl(require(properties, "db.url")); // where MySQL is (e.g. jdbc:mysql://...)
+        config.setUsername(require(properties, "db.username")); // DB login user
+        config.setPassword(properties.getProperty("db.password", "")); // DB login password (empty by default)
+        config.setMaximumPoolSize(intProperty(properties, "db.pool.maximumPoolSize", 5)); // max open connections
+        config.setMinimumIdle(intProperty(properties, "db.pool.minimumIdle", 1)); // connections kept warm
+        config.setConnectionTimeout(longProperty(properties, "db.pool.connectionTimeoutMs", 10_000L)); // wait time for a free connection
+        config.setPoolName("sergis-pool"); // name shown in logs/monitoring
 
-        this.dataSource = new HikariDataSource(config);
-        LOG.log(java.util.logging.Level.INFO, "Database pool started for {0}", config.getJdbcUrl());
+        this.dataSource = new HikariDataSource(config); // create the pool
+        LOG.log(java.util.logging.Level.INFO, "Database pool started for {0}", config.getJdbcUrl()); // log the DB URL we connected to
     }
 
     public Connection getConnection() throws SQLException {
-        return dataSource.getConnection();
+        return dataSource.getConnection(); // borrow one connection from the pool
     }
 
     /**
@@ -61,7 +61,7 @@ public final class Database implements AutoCloseable {
      * This is what lets several repositories take part in one transaction.
      */
     public <T> T withConnection(ConnectionWork<T> work) {
-        Connection bound = transactionConnection.get();
+        Connection bound = transactionConnection.get(); // is a transaction open on this thread?
         if (bound != null) {
             try {
                 return work.run(bound);
@@ -69,7 +69,7 @@ public final class Database implements AutoCloseable {
                 throw new DataAccessException("Database operation failed", e);
             }
         }
-        try (Connection connection = dataSource.getConnection()) {
+        try (Connection connection = dataSource.getConnection()) { // no transaction: borrow, use, return (auto-close)
             return work.run(connection);
         } catch (SQLException e) {
             throw new DataAccessException("Database operation failed", e);
@@ -81,23 +81,23 @@ public final class Database implements AutoCloseable {
     }
 
     Connection beginTransaction() throws SQLException {
-        Connection connection = dataSource.getConnection();
-        connection.setAutoCommit(false);
-        transactionConnection.set(connection);
+        Connection connection = dataSource.getConnection(); // borrow a connection
+        connection.setAutoCommit(false); // turn off auto-commit so we control the transaction
+        transactionConnection.set(connection); // bind it to this thread
         return connection;
     }
 
     void endTransaction(Connection connection) {
-        transactionConnection.remove();
+        transactionConnection.remove(); // unbind from this thread
         try {
-            connection.setAutoCommit(true);
+            connection.setAutoCommit(true); // reset for reuse
         } catch (SQLException e) {
             LOG.log(java.util.logging.Level.WARNING, "Could not reset auto-commit", e);
         }
         try {
             // Without this the pool drains one connection per transaction, then every
             // later request times out.
-            connection.close();
+            connection.close(); // return the connection to the pool (must do this or pool drains)
         } catch (SQLException e) {
             LOG.log(java.util.logging.Level.WARNING, "Could not return a connection to the pool", e);
         }
@@ -111,7 +111,7 @@ public final class Database implements AutoCloseable {
 
     @Override
     public void close() {
-        dataSource.close();
+        dataSource.close(); // shut down the pool when the app closes
         LOG.info("Database pool closed");
     }
 

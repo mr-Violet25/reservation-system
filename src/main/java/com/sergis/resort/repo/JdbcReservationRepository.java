@@ -33,7 +33,7 @@ public final class JdbcReservationRepository implements ReservationRepository {
     private static final String COLUMNS = "id, guest_id, room_id, check_in, check_out, num_guests, "
             + "subtotal, discount_percent, service_charge, tax_amount, total, status, notes, "
             + "created_by, created_at";
-    private static final String BLOCKING = "status IN ('CONFIRMED','CHECKED_IN')";
+    private static final String BLOCKING = "status IN ('PENDING','CONFIRMED','CHECKED_IN')";
     private static final String LIST_SELECT = "SELECT res.id, g.full_name AS guest_name, "
             + "r.name AS room_name, res.check_in, res.check_out, res.num_guests, "
             + "res.subtotal, res.service_charge, res.tax_amount, res.total, "

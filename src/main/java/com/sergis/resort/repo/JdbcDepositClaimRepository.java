@@ -15,7 +15,14 @@ import java.util.Optional;
 /** JDBC implementation of {@link DepositClaimRepository}. */
 public final class JdbcDepositClaimRepository implements DepositClaimRepository {
 
-    private static final String SELECT = "SELECT c.id, c.reservation_id, g.full_name AS guest_name, "
+    private static final String SELECT_WITH_PROOF = "SELECT c.id, c.reservation_id, g.full_name AS guest_name, "
+            + "r.name AS room_name, c.amount, c.method, c.reference, c.proof, c.created_at, c.status "
+            + "FROM deposit_claims c "
+            + "JOIN reservations res ON res.id = c.reservation_id "
+            + "JOIN guests g ON g.id = res.guest_id "
+            + "JOIN rooms r ON r.id = res.room_id ";
+
+    private static final String SELECT_WITHOUT_PROOF = "SELECT c.id, c.reservation_id, g.full_name AS guest_name, "
             + "r.name AS room_name, c.amount, c.method, c.reference, c.created_at, c.status "
             + "FROM deposit_claims c "
             + "JOIN reservations res ON res.id = c.reservation_id "
@@ -31,30 +38,61 @@ public final class JdbcDepositClaimRepository implements DepositClaimRepository 
     @Override
     public List<DepositClaim> pending() {
         List<DepositClaim> result = new ArrayList<>();
-        database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(
-                    SELECT + "WHERE c.status = 'PENDING' ORDER BY c.created_at");
-                 ResultSet rs = statement.executeQuery()) {
-                while (rs.next()) {
-                    result.add(toClaim(rs));
+        try {
+            database.withConnection(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        SELECT_WITH_PROOF + "WHERE c.status = 'PENDING' ORDER BY c.created_at");
+                     ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        result.add(toClaim(rs, true));
+                    }
+                    return null;
                 }
-                return null;
+            });
+        } catch (DataAccessException e) {
+            if (!isMissingProofColumn(e)) {
+                throw e;
             }
-        });
+            database.withConnection(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        SELECT_WITHOUT_PROOF + "WHERE c.status = 'PENDING' ORDER BY c.created_at");
+                     ResultSet rs = statement.executeQuery()) {
+                    while (rs.next()) {
+                        result.add(toClaim(rs, false));
+                    }
+                    return null;
+                }
+            });
+        }
         return result;
     }
 
     @Override
     public Optional<DepositClaim> findPending(int id) {
-        return database.withConnection(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(
-                    SELECT + "WHERE c.id = ? AND c.status = 'PENDING'")) {
-                statement.setInt(1, id);
-                try (ResultSet rs = statement.executeQuery()) {
-                    return rs.next() ? Optional.of(toClaim(rs)) : Optional.empty();
+        try {
+            return database.withConnection(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        SELECT_WITH_PROOF + "WHERE c.id = ? AND c.status = 'PENDING'")) {
+                    statement.setInt(1, id);
+                    try (ResultSet rs = statement.executeQuery()) {
+                        return rs.next() ? Optional.of(toClaim(rs, true)) : Optional.empty();
+                    }
                 }
+            });
+        } catch (DataAccessException e) {
+            if (!isMissingProofColumn(e)) {
+                throw e;
             }
-        });
+            return database.withConnection(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        SELECT_WITHOUT_PROOF + "WHERE c.id = ? AND c.status = 'PENDING'")) {
+                    statement.setInt(1, id);
+                    try (ResultSet rs = statement.executeQuery()) {
+                        return rs.next() ? Optional.of(toClaim(rs, false)) : Optional.empty();
+                    }
+                }
+            });
+        }
     }
 
     @Override
@@ -81,7 +119,7 @@ public final class JdbcDepositClaimRepository implements DepositClaimRepository 
         });
     }
 
-    private static DepositClaim toClaim(ResultSet rs) throws SQLException {
+    private static DepositClaim toClaim(ResultSet rs, boolean withProof) throws SQLException {
         return new DepositClaim(
                 rs.getInt("id"),
                 rs.getInt("reservation_id"),
@@ -90,7 +128,15 @@ public final class JdbcDepositClaimRepository implements DepositClaimRepository 
                 rs.getBigDecimal("amount"),
                 PaymentMethod.valueOf(rs.getString("method")),
                 rs.getString("reference"),
+                withProof ? rs.getString("proof") : null,
                 rs.getTimestamp("created_at") == null
                         ? null : rs.getTimestamp("created_at").toLocalDateTime());
+    }
+
+    private static boolean isMissingProofColumn(DataAccessException e) {
+        Throwable cause = e.getCause();
+        String message = cause == null ? e.getMessage() : cause.getMessage();
+        return message != null && message.toLowerCase().contains("unknown column")
+                && message.toLowerCase().contains("proof");
     }
 }

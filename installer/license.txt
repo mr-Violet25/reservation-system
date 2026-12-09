@@ -1,0 +1,19 @@
+SERGI'S BEACH RESORT — END USER LICENSE AGREEMENT
+
+By installing or using this software, you agree to the following terms.
+
+1. License. You are granted a non-exclusive, non-transferable license to use
+   this software for managing reservations at Sergi's Beach Resort.
+
+2. Data. The software stores its data in a MySQL database that you provide and
+   manage. The installer does not create, modify, or delete any database or
+   database data. Uninstalling the software removes only the application files
+   and shortcuts; your database and its data remain untouched.
+
+3. No warranty. The software is provided "as is", without warranty of any kind.
+   The authors are not liable for any damages arising from its use.
+
+4. Restrictions. You may not redistribute, sublicense, or reverse-engineer
+   the software without prior written permission.
+
+If you do not agree to these terms, do not install the software.

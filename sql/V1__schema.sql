@@ -59,7 +59,7 @@ CREATE TABLE reservations (
   subtotal DECIMAL(10,2) NOT NULL,              -- rate_at_booking * nights
   discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0 CHECK (discount_percent BETWEEN 0 AND 100),
   total DECIMAL(10,2) NOT NULL,                 -- subtotal after discount
-  status ENUM('CONFIRMED','CHECKED_IN','CHECKED_OUT','CANCELLED') NOT NULL DEFAULT 'CONFIRMED',
+  status ENUM('PENDING','CONFIRMED','CHECKED_IN','CHECKED_OUT','CANCELLED') NOT NULL DEFAULT 'CONFIRMED',
   notes VARCHAR(500),
   created_by INT NULL,                          -- NULL for online portal bookings
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -96,7 +96,7 @@ INSERT INTO settings VALUES
   ('check_out_time','12:00'),
   -- Hours an unpaid ONLINE booking may hold its room before the portal cancels it.
   -- 0 keeps online bookings until the front desk acts on them.
-  ('online_hold_hours','0');
+  ('online_hold_hours','48');
 
 CREATE TABLE audit_log (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,

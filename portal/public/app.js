@@ -332,6 +332,11 @@ document.addEventListener('DOMContentLoaded', () => {
   initReveals();
   initToastContainer();
   initAvailabilityModal();
+  document.querySelectorAll('[data-deposit-close]').forEach(el => el.addEventListener('click', closeDepositModal));
+  document.addEventListener('keydown', (e) => {
+    const m = document.getElementById('deposit-modal');
+    if (e.key === 'Escape' && m && m.classList.contains('open')) closeDepositModal();
+  });
   initSite();
   initRooms();
 
@@ -1105,6 +1110,8 @@ const chatSeenMessageIds = new Set();
 
 /** Guided booking state inside the chat widget. */
 let chatFlow = null;
+let chatLastBooking = null;
+let chatLastContact = null;
 
 const CHAT_SESSION_KEY = 'sergis-chat-session-v1';
 const CHAT_WELCOME = 'Hello, and welcome to Sergi\'s Beach Resort. I can help with check-in and check-out times, room rates, amenities, dining or booking a room. What would you like to know?';
@@ -1261,13 +1268,19 @@ function initChat() {
     if (data.aiMessage) {
       rememberChatMessage(data.aiMessage.id);
     }
-    if (data.aiReply) {
+    if (data.booking) {
+      chatLastBooking = data.booking;
+      chatLastContact = (data.slots && data.slots.contact) || chatLastContact;
+    }
+    if (Array.isArray(data.aiMessages) && data.aiMessages.length) {
+      renderTypedChatMessages(data.aiMessages);
+    } else if (data.aiReply) {
       appendAiMessage(data.aiReply);
     }
 
     // A typed booking request opens the same guided flow as the reply chip.
     if (data.action === 'book') {
-      beginChatBooking(true);
+      beginChatBooking(true, data.slots);
     }
 
     if (panel.classList.contains('open')) {
@@ -1363,6 +1376,9 @@ function handleChatChoice(option) {
     case 'cancel':
       cancelChatBooking();
       break;
+    case 'cancel_booking':
+      cancelChatBookingApi(option.payload);
+      break;
     default:
       sendChatText(option.text);
   }
@@ -1450,30 +1466,37 @@ function setChatCardError(form, message) {
   error.hidden = false;
 }
 
-function beginChatBooking(alreadyGreeted = false) {
+function beginChatBooking(alreadyGreeted = false, slots) {
   chatFlow = { step: 'dates' };
   if (!alreadyGreeted) {
     chatGuestSaid("I'd like to book a room.");
     appendAiMessage('Happy to help. Choose your dates and how many guests are staying, and I will show you what is free.');
   }
-  appendChatDateCard();
+  if (slots && (slots.checkIn || slots.checkOut || slots.guests)) {
+    appendChatDateCard(slots);
+  } else {
+    appendChatDateCard();
+  }
   renderChatOptions([{ label: 'Cancel booking', action: 'cancel' }]);
 }
 
-function appendChatDateCard() {
+function appendChatDateCard(slots) {
   const today = chatIsoDate(0);
+  const ci = (slots && slots.checkIn) || chatIsoDate(1);
+  const co = (slots && slots.checkOut) || chatIsoDate(3);
+  const g = (slots && slots.guests) || 2;
   const wrap = appendChatCard(`
     <form class="chat-card" novalidate>
       <p class="chat-card__title">Check availability</p>
       <label class="chat-card__field">Check in
-        <input type="date" name="checkIn" value="${chatIsoDate(1)}" min="${today}" required />
+        <input type="date" name="checkIn" value="${ci}" min="${today}" required />
       </label>
       <label class="chat-card__field">Check out
-        <input type="date" name="checkOut" value="${chatIsoDate(3)}" min="${today}" required />
+        <input type="date" name="checkOut" value="${co}" min="${today}" required />
       </label>
       <label class="chat-card__field">Guests
         <select name="guests">${Array.from({ length: 10 }, (_, i) =>
-          `<option value="${i + 1}"${i === 1 ? ' selected' : ''}>${i + 1} guest${i ? 's' : ''}</option>`).join('')}</select>
+          `<option value="${i + 1}"${i + 1 === g ? ' selected' : ''}>${i + 1} guest${i ? 's' : ''}</option>`).join('')}</select>
       </label>
       <p class="chat-card__error" hidden></p>
       <button type="submit" class="chat-card__submit">Show available rooms</button>
@@ -1674,6 +1697,15 @@ function appendChatGuestCard() {
         + (email ? `A confirmation was emailed to ${email}. ` : '')
         + `Keep the reference to view or cancel online.`);
       chatFlow = null;
+      if (chatCurrentConversationId && chatSocket && typeof chatSocket.emit === 'function') {
+        chatSocket.emit('link-booking', {
+          conversationId: chatCurrentConversationId,
+          reservationId: reservation.id,
+          guestName: fullName,
+          guestPhone: phone,
+          guestEmail: email || null
+        });
+      }
       renderChatOptions([
         { label: 'Book another room', action: 'book' },
         { label: 'Ask another question', action: 'text', text: 'I have another question.' }
@@ -1691,6 +1723,38 @@ function cancelChatBooking() {
   chatFlow = null;
   appendAiMessage('No problem — I have cancelled the booking. Ask me anything else, or tap Book a room when you are ready.');
   renderChatOptions(CHAT_DEFAULT_OPTIONS);
+}
+
+async function cancelChatBookingApi(reference) {
+  const booking = chatLastBooking;
+  const contact = chatLastContact;
+  const ref = reference || (booking && booking.reference);
+  if (!ref || !contact) {
+    appendAiMessage('Please look up your booking first by sharing your reference and the email or phone you used.');
+    return;
+  }
+  if (!window.confirm('Cancel this booking?')) return;
+  const typing = appendChatTyping();
+  try {
+    const res = await fetch(`${API_BASE}/api/reservations/${encodeURIComponent(ref)}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contact })
+    });
+    const data = await res.json().catch(() => ({}));
+    typing.remove();
+    if (!res.ok) {
+      appendAiMessage(data.error || 'The booking could not be cancelled. Please try again or call the front desk.');
+      return;
+    }
+    const b = (data.booking) || booking;
+    appendAiMessage(`Your booking ${b.reference || ref} is now cancelled. If a deposit was paid, the front desk will help with any refund.`);
+    chatLastBooking = null;
+    renderChatOptions(CHAT_DEFAULT_OPTIONS);
+  } catch (err) {
+    typing.remove();
+    appendAiMessage('Could not reach the booking service. Please try again.');
+  }
 }
 
 function appendUserMessage(text) {
@@ -1761,10 +1825,19 @@ function appendMissedChatMessages(messages) {
 function appendHistoryMessage(msg) {
   const senderType = msg.senderType || msg.sender_type;
   const senderName = msg.senderName || msg.sender_name;
+  const metadata = msg.metadata || msg.metadata_json || null;
   if (senderType === 'guest') {
     appendUserMessageHtml(msg.message);
   } else if (senderType === 'ai') {
-    appendAiMessageHtml(msg.message);
+    let payloads = null;
+    if (metadata) {
+      try { payloads = typeof metadata === 'string' ? JSON.parse(metadata) : metadata; } catch (e) { payloads = null; }
+    }
+    if (Array.isArray(payloads) && payloads.length) {
+      renderTypedChatMessages(payloads, true);
+    } else {
+      appendAiMessageHtml(msg.message);
+    }
   } else {
     appendStaffMessageHtml(senderName || 'Staff', msg.message);
   }
@@ -1792,6 +1865,31 @@ function appendStaffMessageHtml(sender, text) {
   div.className = 'message ai';
   div.innerHTML = `<div class="message-avatar">${escapeHtml(sender)}</div><div class="message-bubble">${escapeHtml(text)}</div><div class="message-time">Staff</div>`;
   container.appendChild(div);
+}
+
+function renderTypedChatMessages(payloads, history) {
+  const append = history ? appendAiMessageHtml : appendAiMessage;
+  (payloads || []).forEach((p) => {
+    if (!p || typeof p !== 'object') return;
+    if (p.type === 'text' && p.text) {
+      if (history) appendAiMessageHtml(p.text); else appendAiMessage(p.text);
+    } else if (p.type === 'quick_replies') {
+      if (p.text) { if (history) appendAiMessageHtml(p.text); else appendAiMessage(p.text); }
+      if (Array.isArray(p.options) && p.options.length) {
+        renderChatOptions(p.options.map((o) => ({
+          label: o.label,
+          action: o.action || 'text',
+          text: o.text || o.payload || null,
+          meta: o.meta || null
+        })));
+      }
+    } else if (p.type === 'handoff') {
+      if (history) appendAiMessageHtml(p.text); else appendAiMessage(p.text);
+    } else if (p.text) {
+      if (history) appendAiMessageHtml(p.text); else appendAiMessage(p.text);
+    }
+  });
+  if (!history) scrollMessages();
 }
 
 function scrollMessages() {
@@ -1954,7 +2052,7 @@ function initBooking() {
   backdrop.addEventListener('click', closeBookingModal);
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeBookingModal();
+    if (e.key === 'Escape' && modal.classList.contains('open')) closeBookingModal();
   });
 
   // Validate each date as the guest leaves it, including the order across fields.
@@ -2123,6 +2221,7 @@ function initBooking() {
     showPanel('panel-details');
     updateSteps(2);
     updateSummary();
+    showDepositModal();
   });
 
   els.btnChangeDates.addEventListener('click', () => {
@@ -2259,8 +2358,16 @@ function showBookingSuccess(reference, email) {
   const target = reference
     ? `booking.html?ref=${encodeURIComponent(reference)}${email ? '&email=' + encodeURIComponent(email) : ''}`
     : 'booking.html';
-  if (manageLink) manageLink.href = target;
-  if (printLink) printLink.href = target + (target.includes('?') ? '&' : '?') + 'print=1';
+  if (manageLink) {
+    manageLink.href = target;
+    manageLink.dataset.bookingRef = reference || '';
+    manageLink.dataset.bookingEmail = email || '';
+  }
+  if (printLink) {
+    printLink.href = target + (target.includes('?') ? '&' : '?') + 'print=1';
+    printLink.dataset.bookingRef = reference || '';
+    printLink.dataset.bookingEmail = email || '';
+  }
 }
 
 function resetBookingState() {
@@ -2308,6 +2415,36 @@ function updateSummary() {
   els.summaryGuests.textContent = `${numGuests} guest${numGuests !== 1 ? 's' : ''}`;
   els.summaryRoom.textContent = selectedRoomName || '—';
   els.summaryTotal.textContent = formatMoney(estimatedTotal);
+  const requiredDeposit = Math.round(estimatedTotal * 0.5 * 100) / 100;
+  const summaryDeposit = document.getElementById('summary-deposit');
+  if (summaryDeposit) summaryDeposit.textContent = formatMoney(requiredDeposit);
+  const depositAmountInput = document.getElementById('deposit-amount');
+  if (depositAmountInput && !depositAmountInput.value) {
+    depositAmountInput.value = requiredDeposit.toFixed(2);
+  }
+}
+
+function showDepositModal() {
+  const modal = document.getElementById('deposit-modal');
+  if (!modal) return;
+  const requiredDeposit = Math.round(estimatedTotal * 0.5 * 100) / 100;
+  const totalEl = document.getElementById('deposit-total');
+  const amountEl = document.getElementById('deposit-amount-display');
+  if (totalEl) totalEl.textContent = formatMoney(estimatedTotal);
+  if (amountEl) amountEl.textContent = formatMoney(requiredDeposit);
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDepositModal() {
+  const modal = document.getElementById('deposit-modal');
+  if (!modal) return;
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+  if (!document.getElementById('booking-modal')?.classList.contains('open')) {
+    document.body.style.overflow = '';
+  }
 }
 
 function showMsg(el, text, type) {
