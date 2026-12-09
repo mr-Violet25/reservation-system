@@ -224,10 +224,89 @@ async function liveAnswer(intent, pool) {
   return null;
 }
 
+let knowledgeCache = { rows: [], loadedAt: 0 };
+const settingsCache = new Map();
+
+async function loadKnowledge(pool) {
+  if (!pool || typeof pool.query !== 'function') return knowledgeCache.rows;
+  const now = Date.now();
+  if (knowledgeCache.rows.length && now - knowledgeCache.loadedAt < 5 * 60 * 1000) {
+    return knowledgeCache.rows;
+  }
+  try {
+    const [rows] = await pool.query(
+      'SELECT slug, category, question, answer, keywords, active FROM chat_knowledge WHERE active = TRUE'
+    );
+    knowledgeCache = { rows: rows || [], loadedAt: now };
+  } catch (err) {
+    // Older databases may not have the table yet; keep the stale cache.
+  }
+  return knowledgeCache.rows;
+}
+
+function matchKnowledge(rows, text) {
+  const t = (text || '').toLowerCase();
+  if (!t || !rows || !rows.length) return null;
+  for (const r of rows) {
+    const keys = String(r.keywords || '').toLowerCase().split(/[,;\s]+/).filter(Boolean);
+    if (keys.some((k) => t.includes(k))) return r;
+  }
+  return null;
+}
+
+async function isSettingEnabled(pool, key) {
+  if (!pool || typeof pool.query !== 'function') return false;
+  const now = Date.now();
+  const cached = settingsCache.get(key);
+  if (cached && now - cached.loadedAt < 5 * 60 * 1000) {
+    return cached.value === 'true' || cached.value === '1';
+  }
+  try {
+    const [rows] = await pool.query('SELECT setting_value FROM settings WHERE setting_key = ?', [key]);
+    const value = (rows && rows[0] && rows[0].setting_value) || '';
+    settingsCache.set(key, { value, loadedAt: now });
+    return value === 'true' || value === '1';
+  } catch (err) {
+    settingsCache.set(key, { value: '', loadedAt: now });
+    return false;
+  }
+}
+
+async function tryLlm(pool, message) {
+  const apiKey = process.env.OPENAI_API_KEY || process.env.LLM_API_KEY;
+  if (!apiKey) return null;
+  const enabled = await isSettingEnabled(pool, 'chat_llm_enabled');
+  if (!enabled) return null;
+  const baseUrl = process.env.LLM_BASE_URL || 'https://api.openai.com/v1';
+  const model = process.env.LLM_MODEL || 'gpt-4o-mini';
+  try {
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: "You are the assistant for Sergi's Beach Resort. Answer briefly and politely. If unsure, say you will connect the guest to the front desk." },
+          { role: 'user', content: String(message || '') }
+        ],
+        max_tokens: 200
+      })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    return text ? String(text).trim() : null;
+  } catch (err) {
+    return null;
+  }
+}
+
 async function processMessage({ conversationId, message, pool }) {
   const state = getState(conversationId);
   const nlu = classify(message);
-  console.error('DEBUG top intent=', nlu.intent, 'global=', isGlobalCommand(nlu.text));
   state.locale = nlu.locale || state.locale;
 
   // Contact capture for a pending handoff.
@@ -354,7 +433,6 @@ async function processMessage({ conversationId, message, pool }) {
     if (parsedSlots.contact) state.slots.contact = parsedSlots.contact;
     const ref = state.slots.reference;
     const contact = state.slots.contact;
-    console.error('DEBUG lookup ref=', ref, 'contact=', contact, 'parsed=', JSON.stringify(parsedSlots), 'stateSlots=', JSON.stringify(state.slots));
     if (!ref || !contact) {
       const asks = [];
       if (!ref) asks.push('your booking reference (e.g. SBR-...)');
@@ -394,6 +472,14 @@ async function processMessage({ conversationId, message, pool }) {
       return withIntent(result, nlu);
     }
     const answer = `Found it — ${booking.roomName}, ${booking.checkIn} to ${booking.checkOut}, ${booking.status}. Total ₱${booking.pricing.total}, paid ₱${booking.pricing.paid}, balance ₱${booking.pricing.balance}.`;
+    const lookupMessages = [replies.text(answer),
+      replies.quickReplies('What would you like to do?', [
+        { label: 'Cancel this booking', action: 'cancel_booking', payload: ref },
+        { label: 'Ask another question', action: 'text', text: 'I have another question.' }
+      ])];
+    if (await isSettingEnabled(pool, 'chat_csat_enabled')) {
+      lookupMessages.push(replies.csat('Was this helpful?'));
+    }
     const result = {
       intent: 'lookup_booking',
       confidence: confidence || 0.9,
@@ -403,11 +489,54 @@ async function processMessage({ conversationId, message, pool }) {
       action: null,
       booking,
       slots: { reference: ref, contact },
-      messages: [replies.text(answer),
-        replies.quickReplies('What would you like to do?', [
-          { label: 'Cancel this booking', action: 'cancel_booking', payload: ref },
-          { label: 'Ask another question', action: 'text', text: 'I have another question.' }
-        ])],
+      messages: lookupMessages,
+      needsHuman: false,
+      handoffReason: null
+    };
+    return withIntent(result, nlu);
+  }
+
+  // Knowledge base (editable FAQ) — only consulted when NLU did not answer.
+  const knowledgeRows = await loadKnowledge(pool);
+  const knowledgeHit = matchKnowledge(knowledgeRows, nlu.text);
+  if (knowledgeHit) {
+    state.misses = 0;
+    state.intent = 'knowledge';
+    const messages = [replies.text(knowledgeHit.answer)];
+    if (await isSettingEnabled(pool, 'chat_csat_enabled')) {
+      messages.push(replies.csat('Was this helpful?'));
+    }
+    const result = {
+      intent: 'knowledge',
+      confidence: 0.9,
+      locale: state.locale,
+      handled: true,
+      reply: knowledgeHit.answer,
+      action: null,
+      messages,
+      needsHuman: false,
+      handoffReason: null
+    };
+    return withIntent(result, nlu);
+  }
+
+  // Optional LLM fallback for unknown intents (disabled by default).
+  const llmText = await tryLlm(pool, message);
+  if (llmText) {
+    state.misses = 0;
+    state.intent = 'llm';
+    const messages = [replies.text(llmText)];
+    if (await isSettingEnabled(pool, 'chat_csat_enabled')) {
+      messages.push(replies.csat('Was this helpful?'));
+    }
+    const result = {
+      intent: 'llm',
+      confidence: 0.7,
+      locale: state.locale,
+      handled: true,
+      reply: llmText,
+      action: null,
+      messages,
       needsHuman: false,
       handoffReason: null
     };

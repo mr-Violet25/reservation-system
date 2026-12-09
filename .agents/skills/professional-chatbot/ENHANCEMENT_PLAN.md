@@ -208,4 +208,3 @@ Pick these up only after the client interview confirms them:
 - Handoff-to-reply median < 2 minutes during office hours.
 - Zero unverified online deposits older than 48 hours.
 - Backup verification passes 30 nights in a row.
-EOF

@@ -302,6 +302,15 @@ module.exports = function chatSocket(io, connectionPool = pool) {
                 aiContact && aiContact.email ? aiContact.email : null,
                 conversationId]
             );
+            try {
+              await connection.query(
+                `INSERT INTO audit_log (user_id, username, action, entity, entity_id, details)
+                 VALUES (NULL, 'CHATBOT', 'CHAT_HANDOFF', 'CONVERSATION', ?, ?)`,
+                [conversationId, `Handoff: ${handoffReason || 'unknown'}, intent ${aiIntent || 'n/a'}`]
+              );
+            } catch (auditErr) {
+              // audit_log must never block a chat reply
+            }
           } else if (aiIntent) {
             await connection.query(
               'UPDATE conversations SET last_intent = ? WHERE id = ?',

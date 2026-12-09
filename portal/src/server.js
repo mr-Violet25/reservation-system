@@ -12,6 +12,7 @@ const roomRoutes = require('./routes/rooms');
 const siteRoutes = require('./routes/site');
 const calendarRoutes = require('./routes/calendar');
 const chatSocket = require('./socket/chat');
+const chatRoutes = require('./routes/chat');
 const { startOnlineHoldSweeper } = require('./lib/onlineHold');
 const { createMailer, startNotificationWorker } = require('./lib/notifications');
 const { securityHeaders, originAllowed } = require('./lib/securityHeaders');
@@ -37,6 +38,7 @@ app.use('/api/reservations', reservationRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/site', siteRoutes);
 app.use('/api', calendarRoutes);
+app.use('/api/chat', chatRoutes);
 
 app.get('/api/health', async (_req, res) => {
   try {

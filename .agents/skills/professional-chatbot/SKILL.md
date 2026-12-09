@@ -179,4 +179,3 @@ Always return a result object; never let an exception escape to the socket layer
 - [ ] Unit tests for NLU + slots + dialogue flow
 - [ ] Transport unchanged unless new broadcast fields are needed
 - [ ] No secrets or stack traces leaked to the client
-EOF
