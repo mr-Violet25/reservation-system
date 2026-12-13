@@ -57,14 +57,17 @@ public final class Theme {
     public static final Color AMBER = new Color(0xB4, 0x76, 0x2A);
     public static final Color WEEKEND = new Color(0xFB, 0xF8, 0xF1);
 
-    /** Calendar: soft tide-coloured stay bars. */
-    public static final Color CAL_CONFIRMED_BG = new Color(0xE7, 0xF0, 0xE9);
-    public static final Color CAL_CONFIRMED_LINE = new Color(0x8F, 0xBC, 0xA7);
+    /** Calendar: warm sage, amber and coral stay colours. */
+    public static final Color CAL_CONFIRMED_BG = new Color(0xA9, 0xCD, 0xB5);
+    public static final Color CAL_CONFIRMED_LINE = new Color(0x6F, 0x9F, 0x80);
     public static final Color CAL_CONFIRMED_TEXT = new Color(0x24, 0x58, 0x43);
-    public static final Color CAL_CHECKIN_BG = new Color(0xF7, 0xE4, 0xDB);
-    public static final Color CAL_CHECKIN_LINE = ACCENT;
+    public static final Color CAL_CHECKIN_BG = new Color(0xE9, 0xB9, 0x89);
+    public static final Color CAL_CHECKIN_LINE = new Color(0xC7, 0x8D, 0x58);
     public static final Color CAL_CHECKIN_TEXT = ACCENT_DARK;
-    public static final Color CAL_TODAY_TINT = new Color(0xFB, 0xF2, 0xE3);
+    /** Today: a very light coral column tint, with a dusty coral marker. */
+    public static final Color CAL_TODAY_BG = new Color(0xF7, 0xE8, 0xE5);
+    public static final Color CAL_TODAY_CHIP = new Color(0xDF, 0xA0, 0x9A);
+    public static final Color CAL_TODAY_LINE = new Color(0xB9, 0x6D, 0x67);
     public static final Color CAL_WEEKEND_HEADER = new Color(0xFB, 0xF4, 0xE5);
 
     private static final String FONT_FAMILY = pickFont("Segoe UI", "Dialog");
