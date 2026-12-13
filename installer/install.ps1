@@ -2,11 +2,16 @@
 #
 #   installer\install.bat
 #   installer\install.bat -InstallDir "D:\Apps\Sergi Resort"
-#   installer\install.bat -NoDatabasePrompt -DbPassword "..." -NoDatabaseCheck
+#   installer\install.bat -NoDatabasePrompt -DbPassword "..." -DbAdminPassword "..."
 #
 # Everything goes into %LOCALAPPDATA%\Programs\Sergi Resort. Running it again updates in
-# place and keeps the existing db.properties. The installer never touches MySQL: the schema
-# is copied to <install>\sql for a MySQL administrator to apply.
+# place and keeps the existing db.properties.
+#
+# The installer brings the stack up: it starts XAMPP's MySQL when nothing is listening,
+# creates the database and the application account as the MySQL administrator, applies
+# sql\V1..V10 in order on a new database (rooms, settings, gallery and site content are
+# seeded by those files), and starts XAMPP's Apache when it is installed.
+# -NoDatabaseProvision and -NoApache skip the database and web server work.
 
 [CmdletBinding()]
 param(
@@ -20,7 +25,11 @@ param(
     [string]$DbPassword,
     [switch]$NoDatabasePrompt,
     [switch]$NoDatabaseCheck,
-    [switch]$ConfigureDatabase
+    [switch]$ConfigureDatabase,
+    [string]$DbAdminUser = 'root',
+    [string]$DbAdminPassword,
+    [switch]$NoDatabaseProvision,
+    [switch]$NoApache
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,6 +60,130 @@ function Format-PropertyValue([string]$Value) {
         }
     }
     return $builder.ToString()
+}
+
+$mysqlHelper = Join-Path $PSScriptRoot 'mysql.ps1'
+if (-not (Test-Path -LiteralPath $mysqlHelper)) {
+    Stop-Install 'installer\mysql.ps1 is missing. Run the installer from a full copy of the project.'
+}
+. $mysqlHelper
+
+# Creates the database and its application account as the MySQL administrator, then applies
+# every migration once when the database is new. Returns ready, existing or skipped.
+function Initialize-ResortDatabase {
+    param(
+        [string]$ServerHost,
+        [int]$Port,
+        [string]$Name,
+        [string]$User,
+        [string]$Password,
+        [string]$AdminUser,
+        [string]$AdminPassword
+    )
+
+    if (-not (Resolve-MySqlExe)) {
+        Write-Host '  sql:    mysql.exe was not found (XAMPP or MySQL client), so the database was not created' -ForegroundColor Yellow
+        Write-Host "          apply $InstallDir\sql\V1..V10 by hand once MySQL is available"
+        return 'skipped'
+    }
+
+    if (@('127.0.0.1', 'localhost', '::1') -contains $ServerHost) {
+        switch (Start-MySqlServer -ServerHost '127.0.0.1' -Port $Port) {
+            'running' { Write-Host '  mysql:  already running' }
+            'started' { Write-Host '  mysql:  started (XAMPP)' }
+            'missing' {
+                Stop-Install ("Nothing is listening on port {0} and XAMPP's mysqld.exe was not found. Start MySQL from the XAMPP Control Panel, then run the installer again." -f $Port)
+            }
+            default {
+                Stop-Install ("MySQL did not open port {0} within 60 seconds. Start it from the XAMPP Control Panel, check its log, then run the installer again." -f $Port)
+            }
+        }
+    }
+
+    $identifier = '`' + $Name.Replace('`', '``') + '`'
+    $accountHosts = @(@($ServerHost, 'localhost', '127.0.0.1') |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        Sort-Object -Unique)
+
+    $statements = @(
+        'SET NAMES utf8mb4;',
+        ("CREATE DATABASE IF NOT EXISTS {0} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" -f $identifier)
+    )
+    foreach ($accountHost in $accountHosts) {
+        $account = '{0}@{1}' -f (Format-SqlLiteral $User), (Format-SqlLiteral $accountHost)
+        $statements += ('CREATE USER IF NOT EXISTS {0} IDENTIFIED BY {1};' -f $account, (Format-SqlLiteral $Password))
+        $statements += ('ALTER USER {0} IDENTIFIED BY {1};' -f $account, (Format-SqlLiteral $Password))
+        $statements += ('GRANT ALL PRIVILEGES ON {0}.* TO {1};' -f $identifier, $account)
+    }
+    $statements += 'FLUSH PRIVILEGES;'
+
+    $created = Invoke-MySql -User $AdminUser -Password $AdminPassword -ServerHost $ServerHost -Port $Port `
+        -Query ($statements -join "`r`n")
+    if ($created.ExitCode -ne 0) {
+        Stop-Install ("Could not create the database as MySQL user '{0}'. {1} Pass -DbAdminUser/-DbAdminPassword, or create the database and account by hand." -f
+            $AdminUser, (($created.Error + ' ' + $created.Output).Trim()))
+    }
+    Write-Host ("  sql:    database {0} and account {1} ready" -f $Name, $User)
+
+    $tableQuery = 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = {0};' -f (Format-SqlLiteral $Name)
+    $tableCount = 0
+    $countText = (Invoke-MySql -User $AdminUser -Password $AdminPassword -ServerHost $ServerHost -Port $Port `
+            -Query $tableQuery -SkipColumnNames).Output
+    if ($countText) { [void][int]::TryParse($countText.Trim(), [ref]$tableCount) }
+    if ($tableCount -gt 0) {
+        Write-Host '  sql:    existing tables found, schema and seed data were left unchanged'
+        return 'existing'
+    }
+
+    $sqlDir = Join-Path $InstallDir 'sql'
+    $migrations = @(Get-ChildItem -LiteralPath $sqlDir -Filter 'V*.sql' -File -ErrorAction SilentlyContinue |
+        Sort-Object { [int]($_.BaseName -replace '^V(\d+).*$', '$1') })
+    if ($migrations.Count -eq 0) {
+        Write-Host "  sql:    no migration files in $sqlDir, nothing was applied" -ForegroundColor Yellow
+        return 'skipped'
+    }
+
+    $schemaQuery = 'SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = {0} AND TABLE_NAME = {1} AND COLUMN_NAME = {2} AND COLUMN_TYPE LIKE {3};'
+    $schemaHas = {
+        param([string]$Table, [string]$Column, [string]$Like)
+        $query = $schemaQuery -f (Format-SqlLiteral $Name), (Format-SqlLiteral $Table),
+            (Format-SqlLiteral $Column), (Format-SqlLiteral $Like)
+        $count = (Invoke-MySql -User $AdminUser -Password $AdminPassword -ServerHost $ServerHost -Port $Port `
+                -Query $query -SkipColumnNames).Output
+        return [bool]($count -and $count.Trim() -ne '0')
+    }
+
+    foreach ($migration in $migrations) {
+        $prefix = $migration.BaseName -replace '__.*$', ''
+        # V8 and V9 repair databases created before PENDING reservations and the removal of
+        # the ADMIN role. V1 already declares both, so their ALTERs collide on a new database:
+        # skip each one while the schema already shows the change it makes.
+        if ($prefix -eq 'V8' -and (& $schemaHas 'reservations' 'status' '%PENDING%')) {
+            Write-Host ("  sql:    skipped {0} (reservations already allow PENDING)" -f $migration.Name)
+            continue
+        }
+        if ($prefix -eq 'V9' -and -not (& $schemaHas 'users' 'role' '%ADMIN%')) {
+            Write-Host ("  sql:    skipped {0} (users already use the merged role enum)" -f $migration.Name)
+            continue
+        }
+        $text = [System.IO.File]::ReadAllText($migration.FullName)
+        # The files name sergis_resort explicitly; follow -DbName when it differs.
+        if ($Name -ne 'sergis_resort') { $text = $text.Replace('sergis_resort', $Name) }
+        $tempFile = Join-Path $env:TEMP ('sergis-' + $migration.BaseName + '.sql')
+        [System.IO.File]::WriteAllText($tempFile, $text, (New-Object System.Text.UTF8Encoding($false)))
+        try {
+            $applied = Invoke-MySql -User $AdminUser -Password $AdminPassword -ServerHost $ServerHost -Port $Port `
+                -Database $Name -SqlFile $tempFile
+        } finally {
+            Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+        }
+        if ($applied.ExitCode -ne 0) {
+            Stop-Install ("Applying {0} failed. {1}" -f $migration.Name, (($applied.Error + ' ' + $applied.Output).Trim()))
+        }
+        Write-Host ("  sql:    applied {0}" -f $migration.Name)
+    }
+    Write-Host '  seed:   rooms, settings, gallery and site content loaded'
+    return 'ready'
 }
 
 Write-Host ''
@@ -104,7 +237,7 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 $jarDest = Join-Path $InstallDir 'sergis-resort.jar'
 Copy-Item -LiteralPath $jarSource -Destination $jarDest -Force
 Copy-Item -LiteralPath $iconSource -Destination (Join-Path $InstallDir 'resort.ico') -Force
-foreach ($file in @('launcher.bat', 'launcher.vbs', 'find-java.ps1', 'uninstall.ps1', 'uninstall.bat')) {
+foreach ($file in @('launcher.bat', 'launcher.vbs', 'find-java.ps1', 'mysql.ps1', 'uninstall.ps1', 'uninstall.bat')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $InstallDir $file) -Force
 }
 foreach ($file in @('db.properties.example', 'README.md')) {
@@ -131,6 +264,7 @@ if ((Test-Path -LiteralPath $configPath) -and -not $ConfigureDatabase) {
     Write-Host '  config: existing db.properties kept'
 }
 
+$databaseStatus = 'kept'
 if ($writeConfig) {
     if (-not $NoDatabasePrompt) {
         Write-Host ''
@@ -155,12 +289,34 @@ if ($writeConfig) {
                 Write-Host '  a password is required for the application account' -ForegroundColor Yellow
             }
         }
+
+        if (-not $NoDatabaseProvision) {
+            Write-Host ''
+            Write-Host 'MySQL administrator (creates the database and its account)'
+            $answer = Read-Host "  admin user [$DbAdminUser]"
+            if (-not [string]::IsNullOrWhiteSpace($answer)) { $DbAdminUser = $answer.Trim() }
+            $secure = Read-Host "  admin password (blank for XAMPP's default root)" -AsSecureString
+            $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            try {
+                $DbAdminPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            } finally {
+                [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+            }
+        }
     } elseif ([string]::IsNullOrWhiteSpace($DbPassword)) {
         Stop-Install 'No db.properties exists yet, so -DbPassword is required with -NoDatabasePrompt.'
     }
 
     if ($DbPort -lt 1 -or $DbPort -gt 65535) {
         Stop-Install 'The database port must be between 1 and 65535.'
+    }
+
+    # --- Database and seed data ---------------------------------------------
+    if (-not $NoDatabaseProvision) {
+        $databaseStatus = Initialize-ResortDatabase -ServerHost $DbHost -Port $DbPort -Name $DbName `
+            -User $DbUser -Password $DbPassword -AdminUser $DbAdminUser -AdminPassword $DbAdminPassword
+    } else {
+        $databaseStatus = 'manual'
     }
 
     $url = "jdbc:mysql://${DbHost}:${DbPort}/${DbName}" +
@@ -174,7 +330,7 @@ if ($writeConfig) {
     Set-Content -LiteralPath $configPath -Value $configText -Encoding ASCII
     Write-Host "  config: $configPath"
 
-    if (-not $NoDatabaseCheck) {
+    if (-not $NoDatabaseCheck -and $databaseStatus -eq 'manual') {
         try {
             $reachable = Test-NetConnection -ComputerName $DbHost -Port $DbPort `
                 -InformationLevel Quiet -WarningAction SilentlyContinue
@@ -189,8 +345,14 @@ if ($writeConfig) {
     }
 }
 
-if (Test-Path -LiteralPath $sqlSource) {
-    Write-Host '  sql:    schema and migrations copied for the MySQL administrator'
+# --- Apache -----------------------------------------------------------------
+if (-not $NoApache) {
+    switch (Start-ApacheServer) {
+        'running' { Write-Host '  apache: already running' }
+        'started' { Write-Host '  apache: started (XAMPP)' }
+        'missing' { Write-Host '  apache: XAMPP Apache was not found, left alone' }
+        default { Write-Host '  warn:   Apache did not answer on port 80 within 30 seconds' -ForegroundColor Yellow }
+    }
 }
 
 # --- Shortcuts --------------------------------------------------------------
@@ -220,6 +382,8 @@ if (-not $NoRegistry) {
     New-Item -Path $key -Force | Out-Null
     # Point Settings > Apps at PowerShell directly: Windows cannot launch a .bat via
     # CreateProcess, so a bare uninstall.bat path fails with "file not found".
+    # The uninstaller drops the database, so it needs a working MySQL server and the
+    # credentials in db.properties.
     $uninstallCommand = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $InstallDir 'uninstall.ps1') + '"'
     $sizeKb = [int]((Get-Item -LiteralPath $jarDest).Length / 1KB)
     $textValues = @{
@@ -243,6 +407,20 @@ if (-not $NoRegistry) {
 Write-Host ''
 Write-Host 'Installed. Open the console from the Start Menu shortcut.' -ForegroundColor Green
 Write-Host "Database settings: $configPath"
-Write-Host 'For a new database, a MySQL administrator applies the schema once:'
-Write-Host "  mysql -u root -p < `"$InstallDir\sql\V1__schema.sql`""
-Write-Host '  (then V3, V4, V5 and V6 once each, in order)'
+if ($databaseStatus -eq 'ready') {
+    $services = 'MySQL is running'
+    if (-not $NoApache) { $services = 'MySQL and Apache are running' }
+    Write-Host "The database $DbName, its account and the seeded data are ready; $services."
+} elseif ($databaseStatus -eq 'existing') {
+    Write-Host "The existing database $DbName was kept; its schema and data were not changed."
+} elseif ($databaseStatus -eq 'skipped') {
+    Write-Host 'The database was not created. Apply the files when MySQL is available:'
+    Write-Host "  mysql -u root -p < `"$InstallDir\sql\V1__schema.sql`""
+    Write-Host '  (then V2 to V10 once each, in order)'
+} elseif ($databaseStatus -eq 'manual') {
+    Write-Host 'The database was not touched (-NoDatabaseProvision); apply the schema by hand:'
+    Write-Host "  mysql -u root -p < `"$InstallDir\sql\V1__schema.sql`""
+    Write-Host '  (then V2 to V10 once each, in order)'
+} else {
+    Write-Host 'The existing database and its data were left as they are.'
+}

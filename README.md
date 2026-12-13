@@ -194,22 +194,29 @@ missing), and puts everything in `%LOCALAPPDATA%\Programs\Sergi Resort`:
 
 - Desktop and Start Menu shortcuts using `assets\resort.ico`, launched without a console window
 - an entry under **Settings → Apps → Installed apps**, whose Uninstall removes the shortcuts,
-  the registry entry and the install folder
+  the registry entry, the install folder and the database with all of its data
 - `logs\` beside the application, so the rotating log travels with the install
 
 Run it again to update in place; `installer\install.bat -InstallDir "D:\Apps\Sergi Resort"`
-installs elsewhere. It asks for the database host, port, name, user and password and writes
-`db.properties` beside the JAR; an existing file is kept unless `-ConfigureDatabase` is
-passed. The schema and every migration are copied to `<install>\sql`, so a new machine does
-not need this checkout. Applying them is still a MySQL administrator's job:
+installs elsewhere. It asks for the database host, port, name, user and password, plus the
+MySQL administrator password, and writes `db.properties` beside the JAR; an existing file is
+kept unless `-ConfigureDatabase` is passed. The installer then brings the stack up:
 
-```bash
-mysql -u root -p < "C:\Users\<you>\AppData\Local\Programs\Sergi Resort\sql\V1__schema.sql"
-mysql -u root -p < "...\sql\V3__trust_and_operations.sql"   # and V4, V5, V6 once each
-```
+- starts XAMPP's MySQL when nothing is listening on the port, and XAMPP's Apache when it is
+  installed (`-NoApache` leaves Apache alone)
+- creates the database and its application account, which gets every privilege on that one
+  database and nothing else, so the app's own credentials can drop it again on uninstall
+- applies `sql\V1..V10` in order on a new database, which is where the rooms, settings,
+  gallery and site content come from. V8 and V9 only repair old databases and are skipped
+  when the schema already has their change. A database that already has tables is left
+  untouched, so updating an install never overwrites data
+- copies `sql\` into `<install>\sql` for reference or manual re-application
 
-Unattended installs use `-NoDatabasePrompt -DbPassword "..."`; `-NoDatabaseCheck` skips
-the port probe. The installer never touches MySQL itself.
+Unattended installs use `-NoDatabasePrompt -DbPassword "..." -DbAdminPassword "..."`;
+`-NoDatabaseProvision` skips the database work and `-NoDatabaseCheck` skips the port probe.
+XAMPP's root account has a blank password by default, which the blank default admin password
+matches. Uninstalling drops the database with everything in it; run
+`uninstall.bat -KeepDatabase` to remove the program and keep the data.
 
 ### Online portal setup (Node.js)
 
