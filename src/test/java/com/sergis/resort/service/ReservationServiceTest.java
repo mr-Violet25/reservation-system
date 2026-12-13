@@ -359,6 +359,24 @@ class ReservationServiceTest {
     }
 
     @Test
+    void aPendingBookingNeedsHalfTheTotalBeforeItCanBeConfirmed() throws Exception {
+        Reservation pending = reservations.seed(guest.id(), room101.id(),
+                TODAY.plusDays(1), TODAY.plusDays(3), ReservationStatus.PENDING,
+                new BigDecimal("5000.00"), new BigDecimal("5000.00"));
+
+        BookingException error = assertThrows(BookingException.class,
+                () -> service.confirm(frontDesk, pending.id()));
+        assertTrue(error.getMessage().contains("50% downpayment"));
+
+        payments.insert(pending.id(), new BigDecimal("2500.00"), PaymentMethod.CASH,
+                "OR-1", "downpayment", frontDesk.id());
+        service.confirm(frontDesk, pending.id());
+
+        assertEquals(ReservationStatus.CONFIRMED,
+                reservations.findById(pending.id()).orElseThrow().status());
+    }
+
+    @Test
     void cancellingTwiceIsRejected() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
         service.cancel(frontDesk, created.id());

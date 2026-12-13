@@ -83,15 +83,19 @@ function bookingSummaryLines(booking) {
 
 function confirmationEmail(booking) {
   return {
-    subject: `Booking confirmed ${booking.reference} — Sergi's Beach Resort`,
+    subject: `Booking received ${booking.reference} — Sergi's Beach Resort`,
     body: [
       `Hello ${booking.guestName},`,
       '',
-      'Thank you for booking with Sergi\'s Beach Resort and Hotel. Your reservation is confirmed.',
+      'We have received your booking request. It is not confirmed yet: the front desk',
+      'confirms it once your downpayment is verified.',
       '',
       ...bookingSummaryLines(booking),
       '',
-      `View, print or cancel it here: ${publicUrl()}/booking.html?ref=${encodeURIComponent(booking.reference)}`,
+      `Downpayment required: ${money(Number(booking.total) * 0.5)} (50%) within 2 days.`,
+      'Until it is verified, your booking stays pending and the room is held for you.',
+      '',
+      `View it, add your downpayment reference or cancel it here: ${publicUrl()}/booking.html?ref=${encodeURIComponent(booking.reference)}`,
       '',
       'Free cancellation online up to the cutoff shown on that page. After that, please call the',
       `front desk at ${process.env.RESORT_PHONE || '+63 905 618 3919'}.`,

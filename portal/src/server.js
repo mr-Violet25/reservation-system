@@ -19,14 +19,21 @@ const { securityHeaders, originAllowed } = require('./lib/securityHeaders');
 
 const app = express();
 app.disable('x-powered-by');
+// Behind nginx or Cloudflare every request otherwise looks like it comes from the
+// proxy, so one guest could exhaust the per-IP booking limit for everyone.
+const trustProxy = process.env.TRUST_PROXY;
+if (trustProxy) {
+  app.set('trust proxy', trustProxy === 'true' ? 1 : trustProxy);
+}
 app.use(securityHeaders());
 // Same-origin only unless ALLOWED_ORIGINS names another site explicitly.
 app.use(cors({
   origin: (origin, callback) => callback(null, originAllowed(origin)),
   credentials: false
 }));
-// Booking forms are small; a cap keeps a huge body from tying up the server.
-app.use(express.json({ limit: '64kb' }));
+// Booking forms are small, but a deposit proof is a base64 photo: allow up to 2 MB
+// while still keeping a huge body from tying up the server.
+app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 // Serve project-level photo assets (e.g. photos/hero.png) used by the public site.
 app.use('/photos', express.static(path.join(__dirname, '..', '..', 'photos')));
@@ -63,7 +70,7 @@ app.use('/api', (_req, res) => {
 app.use((err, _req, res, _next) => {
   console.error('Request failed:', err);
   if (res.headersSent) {
-    return;
+    return next(err);
   }
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'That request is too large.' });

@@ -78,6 +78,8 @@ test('expired bookings are cancelled and audited in one transaction', async () =
   assert.match(select.sql, /status IN \('PENDING','CONFIRMED'\)/);
   assert.match(select.sql, /check_in > CURDATE\(\)/);
   assert.match(select.sql, /NOT EXISTS \(SELECT 1 FROM payments/);
+  assert.match(select.sql, /FROM deposit_claims c/);
+  assert.match(select.sql, /c.status = 'PENDING'/);
   assert.match(select.sql, /FOR UPDATE/);
   assert.deepEqual(select.params, [new Date('2026-12-31T12:00:00Z')]);
 

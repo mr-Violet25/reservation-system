@@ -3,6 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../db');
+const { tokenMatches } = require('../lib/chatSecurity');
 
 /**
  * POST /api/chat/feedback
@@ -11,6 +12,7 @@ const pool = require('../db');
  */
 router.post('/feedback', async (req, res, next) => {
   const conversationId = Number(req.body && req.body.conversationId);
+  const token = typeof (req.body && req.body.token) === 'string' ? req.body.token : '';
   const score = Number(req.body && req.body.score);
   const comment = (req.body && req.body.comment)
     ? String(req.body.comment).trim().slice(0, 500)
@@ -24,6 +26,14 @@ router.post('/feedback', async (req, res, next) => {
   }
 
   try {
+    // Only the browser holding the conversation's access token may rate it.
+    const [rows] = await pool.query(
+      'SELECT access_token FROM conversations WHERE id = ?',
+      [conversationId]
+    );
+    if (rows.length === 0 || !tokenMatches(rows[0].access_token, token)) {
+      return res.status(404).json({ error: 'Conversation not found.' });
+    }
     await pool.query(
       'INSERT INTO chat_feedback (conversation_id, score, comment) VALUES (?, ?, ?)',
       [conversationId, Math.round(score), comment]

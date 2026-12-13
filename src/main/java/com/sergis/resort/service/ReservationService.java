@@ -225,6 +225,10 @@ public final class ReservationService {
 
     /**
      * Confirms a PENDING online booking once its downpayment has been verified.
+     *
+     * <p>The website promises a 50% downpayment to hold a room, so at least half of
+     * the total must already be in the payment ledger (a verified deposit claim
+     * posts one). Without this check a pending booking could be confirmed for free.
      */
     public void confirm(User actor, int reservationId)
             throws AccessDeniedException, BookingException {
@@ -232,6 +236,15 @@ public final class ReservationService {
         Reservation existing = requireReservation(reservationId);
         if (existing.status() != ReservationStatus.PENDING) {
             throw new BookingException("Only pending bookings can be confirmed.");
+        }
+        BigDecimal minimum = existing.total()
+                .multiply(BigDecimal.valueOf(50))
+                .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+        BigDecimal paid = payments.sumForReservation(reservationId);
+        if (paid.compareTo(minimum) < 0) {
+            throw new BookingException("A 50% downpayment (" + money(minimum)
+                    + ") must be recorded before this booking can be confirmed; "
+                    + money(paid) + " has been paid.");
         }
         transactions.run(() -> {
             requireStatusChange(reservationId, ReservationStatus.PENDING,

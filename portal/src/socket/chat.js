@@ -26,25 +26,37 @@ function chatSchemaReady() {
   if (schemaReady !== null) {
     return schemaReady;
   }
+  // Both the security columns (V1) and the assistant columns (V7) are required:
+  // checking only the token columns used to let the chat switch on and then fail
+  // on every message with an unknown-column error.
+  const REQUIRED_COLUMNS = [
+    'conversations.access_token',
+    'conversations.last_intent',
+    'conversations.handoff_reason',
+    'conversations.priority',
+    'chat_messages.client_message_id',
+    'chat_messages.intent',
+    'chat_messages.confidence',
+    'chat_messages.metadata'
+  ];
   schemaReady = pool
     .query(
       `SELECT TABLE_NAME, COLUMN_NAME
          FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA = DATABASE()
-          AND ((TABLE_NAME = 'conversations' AND COLUMN_NAME = 'access_token')
-            OR (TABLE_NAME = 'chat_messages' AND COLUMN_NAME = 'client_message_id'))`
+          AND TABLE_NAME IN ('conversations', 'chat_messages')`
     )
     .then(([rows]) => {
       const columns = new Set(rows.map((row) => `${row.TABLE_NAME}.${row.COLUMN_NAME}`));
-      const ready = columns.has('conversations.access_token')
-        && columns.has('chat_messages.client_message_id');
-      if (!ready) {
+      const missing = REQUIRED_COLUMNS.filter((column) => !columns.has(column));
+      if (missing.length > 0) {
         console.error(
-          'Chat is disabled: apply sql/V1__schema.sql to the sergis_resort database, '
-          + 'then restart the portal.'
+          'Chat is disabled: the database is missing ' + missing.join(', ')
+          + '. Apply sql/V1__schema.sql and sql/V7__chat_professional.sql to the '
+          + 'sergis_resort database, then restart the portal.'
         );
       }
-      return ready;
+      return missing.length === 0;
     })
     .catch((err) => {
       console.error('Could not check the chat schema:', err.message);
@@ -117,13 +129,22 @@ function startStaffReplyPump(io, connectionPool) {
     }
   };
 
-  initialise()
-    .then(() => {
-      setInterval(() => {
-        pump().catch((err) => console.error('Staff reply pump failed:', err.message));
-      }, 3000);
-    })
-    .catch((err) => console.error('Could not start staff reply pump:', err.message));
+  // A database that is not ready at boot must not disable staff replies for the
+  // life of the process: retry the watermark until it succeeds, then poll.
+  const startPolling = () => {
+    initialise()
+      .then(() => {
+        setInterval(() => {
+          pump().catch((err) => console.error('Staff reply pump failed:', err.message));
+        }, 3000);
+      })
+      .catch((err) => {
+        console.error('Could not start staff reply pump, retrying in 30s:', err.message);
+        const retry = setTimeout(startPolling, 30_000);
+        if (typeof retry.unref === 'function') retry.unref();
+      });
+  };
+  startPolling();
 }
 
 /**
@@ -206,7 +227,17 @@ module.exports = function chatSocket(io, connectionPool = pool) {
       const guided = payload.guided === true;
 
       let connection;
+      let assistant = null;
       try {
+        // Run the assistant before opening the transaction. It uses its own pooled
+        // connection (and may call an LLM), so doing that while holding the
+        // conversation row lock made concurrent messages wait for the lock and time
+        // out under a burst. Guided messages already answered inside the widget.
+        if (!guided) {
+          assistant = await dialogue.processMessage({
+            conversationId, message: text, pool: connectionPool
+          });
+        }
         connection = await connectionPool.getConnection();
         await connection.beginTransaction();
 
@@ -241,38 +272,27 @@ module.exports = function chatSocket(io, connectionPool = pool) {
         );
 
         let aiReplyText = null;
-        let aiAction = null;
         let aiMessage = null;
-        let aiIntent = null;
-        let aiConfidence = null;
-        let aiMessages = null;
-        let needsHuman = false;
-        let handoffReason = null;
-        let aiSlots = null;
-        let aiBooking = null;
-        let aiContact = null;
-        let aiPriority = 0;
+        const aiIntent = assistant ? (assistant.intent || null) : null;
+        const aiConfidence = assistant && typeof assistant.confidence === 'number'
+          ? assistant.confidence : null;
+        const aiAction = assistant ? (assistant.action || null) : null;
+        const aiMessages = assistant && Array.isArray(assistant.messages)
+          ? assistant.messages : null;
+        const aiSlots = assistant ? (assistant.slots || null) : null;
+        const aiBooking = assistant ? (assistant.booking || null) : null;
+        const aiContact = assistant ? (assistant.contact || null) : null;
+        const aiPriority = assistant && typeof assistant.priority === 'number'
+          ? assistant.priority : 0;
+        const needsHuman = assistant ? assistant.needsHuman === true : false;
+        const handoffReason = assistant ? (assistant.handoffReason || null) : null;
 
-        if (!guided) {
-          // Run the assistant first. Guided messages come from the booking flow, which
-          // already answered inside the widget, so they are stored without a reply.
-          const result = await dialogue.processMessage({ conversationId, message: text, pool: connectionPool });
-          aiIntent = result.intent || null;
-          aiConfidence = (typeof result.confidence === 'number') ? result.confidence : null;
-          aiAction = result.action || null;
-          aiMessages = Array.isArray(result.messages) ? result.messages : null;
-          aiSlots = result.slots || null;
-          aiBooking = result.booking || null;
-          aiContact = result.contact || null;
-          aiPriority = (typeof result.priority === 'number') ? result.priority : 0;
-          needsHuman = result.needsHuman === true;
-          handoffReason = result.handoffReason || null;
-
+        if (assistant) {
           const renderedText = (aiMessages || [])
             .map((m) => (m && (m.text || m.message)) || '')
             .filter(Boolean)
             .join('\n');
-          const replyText = result.reply || renderedText || null;
+          const replyText = assistant.reply || renderedText || null;
 
           if (replyText) {
             const [aiInsert] = await connection.query(

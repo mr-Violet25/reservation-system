@@ -33,7 +33,7 @@
 
   <link rel="stylesheet" href="style.css?v=6" />
   <link rel="stylesheet" href="coastline.css?v=15" />
-  <link rel="stylesheet" href="booking.css?v=6" />
+  <link rel="stylesheet" href="booking.css?v=8" />
 </head>
 <body>
 
@@ -1043,8 +1043,9 @@
 
         <div id="booking-success" class="booking-success" style="display:none;">
           <span class="booking-success__icon"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
-          <h3>Booking confirmed</h3>
-          <p>Keep this reference &mdash; it is how you and the front desk find your booking.</p>
+          <h3>Booking request received</h3>
+          <p>Keep this reference &mdash; it is how you and the front desk find your booking.
+             The room is held once the front desk verifies your 50% downpayment.</p>
           <p class="booking-reference" data-booking-reference>&mdash;</p>
           <p data-booking-email-note class="booking-success__note"></p>
           <p class="booking-success__links">
@@ -1067,8 +1068,9 @@
         <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Downpayment</p>
         <h2 class="availability-title" id="deposit-title">Required downpayment</h2>
         <p class="availability-note" id="deposit-note">
-          To confirm your booking, please pay a 50% downpayment within 2 days. Your booking
-          stays pending until the front desk verifies it.
+          To confirm your booking, please pay a 50% downpayment within 2 days (the GCash, Maya
+          or bank reference can be added on your booking page). Your booking stays pending until
+          the front desk verifies it.
         </p>
       </div>
       <div class="booking-summary" style="margin:1rem 0;">
@@ -1104,15 +1106,23 @@
         <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
         <h2 class="booking-title" id="booking-lookup-title">Find your booking</h2>
         <p class="booking-lead" id="booking-lookup-lead">
-          Enter the reference from your confirmation email. You can view, print or cancel it here.
+          Enter the reference from your confirmation email and the email address or mobile number
+          you booked with. You can view, print, pay a downpayment or cancel it here.
         </p>
       </div>
 
       <form class="booking-lookup" id="lookup-form" novalidate>
-        <div class="booking-lookup__field">
-          <label for="lookup-reference">Booking reference</label>
-          <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
-                 autocomplete="off" spellcheck="false" maxlength="20" required />
+        <div class="booking-lookup__fields">
+          <div class="booking-lookup__field">
+            <label for="lookup-reference">Booking reference</label>
+            <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
+                   autocomplete="off" spellcheck="false" maxlength="20" required />
+          </div>
+          <div class="booking-lookup__field">
+            <label for="lookup-contact">Email or mobile used to book</label>
+            <input type="text" id="lookup-contact" name="contact" maxlength="100"
+                   autocomplete="email" required />
+          </div>
         </div>
         <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
       </form>
@@ -1177,12 +1187,48 @@
           </button>
         </div>
         <p class="booking-policy" id="cancel-policy"></p>
+
+        <form class="booking-claim" id="claim-form" hidden novalidate>
+          <h2 class="booking-claim__title">Paid a downpayment?</h2>
+          <p class="booking-claim__lead">
+            Declare your GCash, Maya or bank transfer so the front desk can verify it. At least
+            50% of the total is required to hold the room.
+          </p>
+          <div class="booking-claim__grid">
+            <div class="booking-lookup__field">
+              <label for="claim-amount">Amount (PHP)</label>
+              <input type="number" id="claim-amount" min="1" step="0.01" required />
+            </div>
+            <div class="booking-lookup__field">
+              <label for="claim-method">Paid via</label>
+              <select id="claim-method" required>
+                <option value="GCASH">GCash</option>
+                <option value="MAYA">Maya</option>
+                <option value="BANK_TRANSFER">Bank transfer</option>
+                <option value="CARD">Card</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
+            <div class="booking-lookup__field">
+              <label for="claim-reference">Deposit reference</label>
+              <input type="text" id="claim-reference" maxlength="60" required />
+            </div>
+            <div class="booking-lookup__field">
+              <label for="claim-proof">Receipt photo (optional, up to 1 MB)</label>
+              <input type="file" id="claim-proof"
+                     accept="image/png,image/jpeg,image/webp,image/gif" />
+            </div>
+          </div>
+          <p class="booking-error" id="claim-error" role="alert" hidden></p>
+          <p class="booking-card__note" id="claim-note" hidden></p>
+          <button type="submit" class="btn btn-primary" id="claim-submit">Submit downpayment</button>
+        </form>
       </section>
     </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js?v=10"></script>
-  <script src="booking.js?v=6"></script>
+  <script src="booking.js?v=7"></script>
 </body>
 </html>

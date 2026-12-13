@@ -2393,7 +2393,7 @@ function initBooking() {
       form.style.display = 'none';
       els.bookingSuccess.style.display = 'block';
       showBookingSuccess(reference, guestEmail);
-      showToast(`Booking confirmed${reference ? ' — ' + reference : ''}. Check your email.`, 'success');
+      showToast(`Booking request received${reference ? ' — ' + reference : ''}. Check your email.`, 'success');
       // Leave the reference visible until the guest closes the dialog. The form
       // and state are reset by openBookingModal() on the next visit.
       bookingSubmitting = false;

@@ -21,6 +21,9 @@ const MAX_PHONE = 30;
 const MAX_EMAIL = 100;
 const MAX_NOTES = 500;
 const MAX_DEPOSIT_REFERENCE = 60;
+// A proof photo is stored as a base64 data URL; about 1 MB of image, bounded so a
+// request cannot fill the table.
+const MAX_PROOF_CHARS = 1_400_000;
 
 const DEPOSIT_METHODS = ['GCASH', 'MAYA', 'BANK_TRANSFER', 'CARD', 'OTHER'];
 
@@ -90,6 +93,13 @@ function maskPhone(phone) {
   const local = digits.startsWith('63') ? digits.slice(2) : digits;
   const shown = Math.min(4, local.length - 2);
   return `${prefix}${local.slice(0, 2)}${'*'.repeat(local.length - 2 - shown)}${local.slice(-shown)}`;
+}
+
+function peso(value) {
+  return '\u20b1' + Number(value || 0).toLocaleString('en-PH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
 }
 
 function truthy(value) {
@@ -323,6 +333,25 @@ router.post('/', async (req, res, next) => {
     // Price with the shared rules: seasonal adjustments, service charge, tax.
     const quote = await quoteStay(connection, room, inDate, outDate);
 
+    // The website promises a 50% downpayment to hold the room. A claim is only a
+    // declaration (the front desk still verifies it), but it must at least cover
+    // half the total and cannot exceed it.
+    if (claim) {
+      const minimumClaim = Math.round(quote.total * 50) / 100;
+      if (claim.amount < minimumClaim) {
+        await connection.rollback();
+        return res.status(400).json({
+          error: `A downpayment of at least ${peso(minimumClaim)} (50% of the total) is required to hold the room.`
+        });
+      }
+      if (claim.amount > quote.total) {
+        await connection.rollback();
+        return res.status(400).json({
+          error: `The downpayment cannot be more than the total of ${peso(quote.total)}.`
+        });
+      }
+    }
+
     const { reference, result } = await insertWithReference(connection, (bookingReference) =>
       connection.query(
         `INSERT INTO reservations
@@ -341,6 +370,13 @@ router.post('/', async (req, res, next) => {
 
     if (claim) {
       const proof = text(req.body && req.body.depositProof) || null;
+      if (proof && (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(proof)
+          || proof.length > MAX_PROOF_CHARS)) {
+        await connection.rollback();
+        return res.status(400).json({
+          error: 'Attach a photo of the receipt (PNG, JPG, WebP or GIF, up to 1 MB).'
+        });
+      }
       await connection.query(
         `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
          VALUES (?, ?, ?, ?, ?)`,
@@ -425,10 +461,13 @@ async function cancelWindowHours() {
  */
 async function findBooking(reference, contact) {
   const normalized = normalizeReference(reference);
-  if (!normalized) {
+  // The reference is printed on slips and sent by email, so it is not a secret on
+  // its own: the caller must also prove they know the email or mobile number used
+  // to book, exactly as the privacy notice promises.
+  const contactValue = contact == null ? '' : String(contact).trim();
+  if (!normalized || !contactValue) {
     return null;
   }
-  const contactValue = contact ? String(contact).trim() : null;
   const params = [normalized];
   let sql = `SELECT r.id, r.booking_reference, r.check_in, r.check_out,
             r.check_in_time, r.check_out_time, r.num_guests,
@@ -442,10 +481,8 @@ async function findBooking(reference, contact) {
        JOIN rooms rm ON rm.id = r.room_id
        JOIN guests g ON g.id = r.guest_id
       WHERE r.booking_reference = ?`;
-  if (contactValue) {
-    sql += `\n        AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
-    params.push(contactValue, contactValue);
-  }
+  sql += `\n        AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
+  params.push(contactValue, contactValue);
   sql += `\n      LIMIT 1`;
   const [rows] = await pool.query(sql, params);
   return rows[0] || null;
@@ -475,11 +512,12 @@ function bookingView(row, cancelHours, now = new Date()) {
     ? new Date(parts[0], parts[1] - 1, parts[2], hours, minutes, 0)
     : new Date(toDateOnly(row.check_in) + 'T00:00:00');
   const cutoff = new Date(checkInDate.getTime() - cancelHours * 3_600_000);
-  const createdAt = row.created_at ? new Date(row.created_at) : null;
-  const graceDeadline = createdAt ? new Date(createdAt.getTime() + 2 * 24 * 60 * 60 * 1000) : null;
-  const withinGrace = !graceDeadline || now <= graceDeadline;
+  // A pending booking may be released before the guest arrives; a confirmed one
+  // only until the published online cutoff. Nothing is cancellable once the stay
+  // has started, so a room cannot be released under a guest who is already here.
   const cancellable = row.status === 'PENDING'
-    || (row.status === 'CONFIRMED' && (now <= cutoff || withinGrace));
+    ? now < checkInDate
+    : row.status === 'CONFIRMED' && now <= cutoff;
   const paid = Number(row.paid);
   const total = Number(row.total);
   return {
@@ -529,6 +567,11 @@ router.get('/lookup', async (req, res, next) => {
   if (!reference) {
     return res.status(400).json({ error: 'Enter your booking reference.' });
   }
+  if (!text(contact)) {
+    return res.status(400).json({
+      error: 'Enter the email address or mobile number used to book.'
+    });
+  }
   try {
     const row = await findBooking(reference, contact);
     if (!row) {
@@ -555,7 +598,11 @@ router.post('/:reference/cancel', async (req, res, next) => {
   }
   const { reference } = req.params;
   const contact = text(req.body && req.body.contact);
-  // Contact is optional: the reservation reference alone is enough.
+  if (!contact) {
+    return res.status(400).json({
+      error: 'Enter the email address or mobile number used to book.'
+    });
+  }
 
   let connection;
   try {
@@ -570,10 +617,8 @@ router.post('/:reference/cancel', async (req, res, next) => {
          JOIN rooms rm ON rm.id = r.room_id
          JOIN guests g ON g.id = r.guest_id
         WHERE r.booking_reference = ?`;
-    if (contact) {
-      cancelSql += `\n          AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
-      cancelParams.push(contact, contact);
-    }
+    cancelSql += `\n          AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
+    cancelParams.push(contact, contact);
     cancelSql += `\n        LIMIT 1\n        FOR UPDATE`;
     const [rows] = await connection.query(cancelSql, cancelParams);
     if (rows.length === 0) {
@@ -600,12 +645,14 @@ router.post('/:reference/cancel', async (req, res, next) => {
           : `This booking is already ${String(booking.status).toLowerCase()}.`
       });
     }
-    const createdAt = booking.created_at ? new Date(booking.created_at) : null;
-    const graceDeadline = createdAt
-      ? new Date(createdAt.getTime() + 2 * 24 * 60 * 60 * 1000)
-      : null;
-    const withinGrace = !graceDeadline || new Date() <= graceDeadline;
-    if (booking.status === 'CONFIRMED' && new Date() > cutoff && !withinGrace) {
+    const now = new Date();
+    if (booking.status === 'PENDING' && now >= checkInDate) {
+      await connection.rollback();
+      return res.status(409).json({
+        error: 'This stay has already started. Please speak to the front desk so we can help.'
+      });
+    }
+    if (booking.status === 'CONFIRMED' && now > cutoff) {
       await connection.rollback();
       return res.status(409).json({
         error: 'The online cancellation cutoff has passed. Please call the front desk so we can help.'
@@ -669,11 +716,21 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
     return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
   }
   const contact = text(req.body && req.body.contact);
-  // Contact is optional: the reservation reference alone is enough.
   const amount = Number(req.body && req.body.amount);
   const method = text(req.body && req.body.method).toUpperCase();
   const reference = text(req.body && req.body.reference);
   const proof = text(req.body && req.body.proof) || null;
+  if (!contact) {
+    return res.status(400).json({
+      error: 'Enter the email address or mobile number used to book.'
+    });
+  }
+  if (proof && (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(proof)
+      || proof.length > MAX_PROOF_CHARS)) {
+    return res.status(400).json({
+      error: 'Attach a photo of the receipt (PNG, JPG, WebP or GIF, up to 1 MB).'
+    });
+  }
   if (!Number.isFinite(amount) || amount <= 0) {
     return res.status(400).json({ error: 'The deposit amount must be greater than zero.' });
   }
@@ -691,12 +748,25 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
     if (row.status !== 'PENDING' && row.status !== 'CONFIRMED') {
       return res.status(409).json({ error: `This booking is ${String(row.status).toLowerCase()} and cannot accept a deposit claim.` });
     }
+    const total = Number(row.total);
+    const claimed = Math.round(amount * 100) / 100;
+    const minimum = Math.round(total * 50) / 100;
+    if (claimed < minimum) {
+      return res.status(400).json({
+        error: `A downpayment of at least ${peso(minimum)} (50% of the total) is required to hold the room.`
+      });
+    }
+    if (claimed > total) {
+      return res.status(400).json({
+        error: `The downpayment cannot be more than the total of ${peso(total)}.`
+      });
+    }
     let result;
     try {
       [result] = await pool.query(
         `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
          VALUES (?, ?, ?, ?, ?)`,
-        [row.id, Math.round(amount * 100) / 100, method, reference, proof]
+        [row.id, claimed, method, reference, proof]
       );
     } catch (insertErr) {
       const msg = String(insertErr && insertErr.message || '').toLowerCase();
@@ -706,7 +776,7 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
       [result] = await pool.query(
         `INSERT INTO deposit_claims (reservation_id, amount, method, reference)
          VALUES (?, ?, ?, ?)`,
-        [row.id, Math.round(amount * 100) / 100, method, reference]
+        [row.id, claimed, method, reference]
       );
     }
     return res.status(201).json({ claimId: result.insertId });

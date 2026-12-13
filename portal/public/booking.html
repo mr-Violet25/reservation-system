@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="style.css?v=5" />
   <link rel="stylesheet" href="coastline.css?v=9" />
-  <link rel="stylesheet" href="booking.css?v=6" />
+  <link rel="stylesheet" href="booking.css?v=8" />
 </head>
 <body class="booking-page">
   <header class="site-header booking-header">
@@ -38,14 +38,22 @@
     <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
     <h1 class="booking-title">Find your booking</h1>
     <p class="booking-lead">
-      Enter the reference from your confirmation email. You can view, print or cancel it here.
+      Enter the reference from your confirmation email and the email address or mobile number
+      you booked with. You can view, print, pay a downpayment or cancel it here.
     </p>
 
     <form class="booking-lookup" id="lookup-form" novalidate>
-      <div class="booking-lookup__field">
-        <label for="lookup-reference">Booking reference</label>
-        <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
-               autocomplete="off" spellcheck="false" maxlength="20" required />
+      <div class="booking-lookup__fields">
+        <div class="booking-lookup__field">
+          <label for="lookup-reference">Booking reference</label>
+          <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
+                 autocomplete="off" spellcheck="false" maxlength="20" required />
+        </div>
+        <div class="booking-lookup__field">
+          <label for="lookup-contact">Email or mobile used to book</label>
+          <input type="text" id="lookup-contact" name="contact" maxlength="100"
+                 autocomplete="email" required />
+        </div>
       </div>
       <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
     </form>
@@ -110,6 +118,42 @@
         </button>
       </div>
       <p class="booking-policy" id="cancel-policy"></p>
+
+      <form class="booking-claim" id="claim-form" hidden novalidate>
+        <h2 class="booking-claim__title">Paid a downpayment?</h2>
+        <p class="booking-claim__lead">
+          Declare your GCash, Maya or bank transfer so the front desk can verify it. At least
+          50% of the total is required to hold the room.
+        </p>
+        <div class="booking-claim__grid">
+          <div class="booking-lookup__field">
+            <label for="claim-amount">Amount (PHP)</label>
+            <input type="number" id="claim-amount" min="1" step="0.01" required />
+          </div>
+          <div class="booking-lookup__field">
+            <label for="claim-method">Paid via</label>
+            <select id="claim-method" required>
+              <option value="GCASH">GCash</option>
+              <option value="MAYA">Maya</option>
+              <option value="BANK_TRANSFER">Bank transfer</option>
+              <option value="CARD">Card</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+          <div class="booking-lookup__field">
+            <label for="claim-reference">Deposit reference</label>
+            <input type="text" id="claim-reference" maxlength="60" required />
+          </div>
+          <div class="booking-lookup__field">
+            <label for="claim-proof">Receipt photo (optional, up to 1 MB)</label>
+            <input type="file" id="claim-proof"
+                   accept="image/png,image/jpeg,image/webp,image/gif" />
+          </div>
+        </div>
+        <p class="booking-error" id="claim-error" role="alert" hidden></p>
+        <p class="booking-card__note" id="claim-note" hidden></p>
+        <button type="submit" class="btn btn-primary" id="claim-submit">Submit downpayment</button>
+      </form>
     </section>
 
     <p class="booking-back"><a href="index.html">&larr; Back to the website</a></p>
@@ -120,6 +164,6 @@
     <p><a href="privacy.html">Privacy notice</a></p>
   </footer>
 
-  <script src="booking.js?v=6"></script>
+  <script src="booking.js?v=7"></script>
 </body>
 </html>

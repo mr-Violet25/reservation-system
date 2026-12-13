@@ -98,7 +98,7 @@ INSERT INTO settings VALUES
   ('check_out_time','12:00'),
   -- Hours an unpaid ONLINE booking may hold its room before the portal cancels it.
   -- 0 keeps online bookings until the front desk acts on them.
-  ('online_hold_hours','48');
+  ('online_hold_hours','0');
 
 CREATE TABLE audit_log (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -205,51 +205,6 @@ CREATE TABLE room_site_content (
   sort_order  INT NOT NULL DEFAULT 0,
   CONSTRAINT fk_room_site_room FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE
 );
-
-INSERT IGNORE INTO room_site_content
-  (room_id, display_tag, beds, highlights, amenities, sort_order)
-SELECT id, 'Standard',
-       '1 Double/Full Bed • Private Bathroom',
-       'Air-conditioned, flat-screen TV, refrigerator, free Wi-Fi. Ideal for couples or solo travelers heading to Kalanggaman Island.',
-       'Air conditioning, Flat-screen TV, Refrigerator, Free Wi-Fi, Private bathroom',
-       10
-FROM rooms WHERE name = 'Standard Double Room';
-
-INSERT IGNORE INTO room_site_content
-  (room_id, display_tag, beds, highlights, amenities, sort_order)
-SELECT id, 'Deluxe',
-       '1 Queen Bed • Private Bathroom (~161 sq ft)',
-       'Upgraded space with queen bedding, air conditioning, refrigerator, flat-screen TV, and free Wi-Fi.',
-       'Air conditioning, Queen bed, Flat-screen TV, Refrigerator, Free Wi-Fi, Private bathroom',
-       20
-FROM rooms WHERE name = 'Deluxe Queen Room';
-
-INSERT IGNORE INTO room_site_content
-  (room_id, display_tag, beds, highlights, amenities, sort_order)
-SELECT id, 'Quad',
-       '2 Bunk Beds • Private Bathroom',
-       'Budget-friendly setup for small groups or barkadas, equipped with A/C, refrigerator, TV, and free Wi-Fi.',
-       'Air conditioning, 2 bunk beds, Flat-screen TV, Refrigerator, Free Wi-Fi, Private bathroom',
-       30
-FROM rooms WHERE name = 'Classic Quadruple Room';
-
-INSERT IGNORE INTO room_site_content
-  (room_id, display_tag, beds, highlights, amenities, sort_order)
-SELECT id, 'Family',
-       '2 Queen Beds + 4 Single/Twin Beds + 1 Futon • Private Bathroom (~538 sq ft)',
-       'Spacious family suite with air conditioning, refrigerator, TV, and easy access to the beach.',
-       'Air conditioning, 2 queen beds, 4 twin beds, 1 futon, Flat-screen TV, Refrigerator, Free Wi-Fi, Private bathroom',
-       40
-FROM rooms WHERE name = 'Family Room';
-
-INSERT IGNORE INTO room_site_content
-  (room_id, display_tag, beds, highlights, amenities, sort_order)
-SELECT id, 'Villa',
-       '4 Full Beds • Shared Bathroom (~1,615 sq ft)',
-       'Private balcony with sea view, dedicated dining area, refrigerator, A/C, and room for large reunions or company outings.',
-       'Air conditioning, 4 full beds, Shared bathroom, Private balcony, Sea view, Dedicated dining area, Refrigerator, Free Wi-Fi',
-       50
-FROM rooms WHERE name = 'Four-Bedroom Beach House / Villa';
 
 CREATE TABLE site_gallery (
   id         INT AUTO_INCREMENT PRIMARY KEY,

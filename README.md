@@ -42,21 +42,24 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON sergis_resort.*
 FLUSH PRIVILEGES;
 ```
 
-Then load the schema as that account (it creates the database, all tables, settings
-and the sample room list) — a single file:
+Then apply every schema file in order. V1 creates the database, the core tables, the
+settings and the sample rooms; the later files add the rest (booking references,
+notifications, maintenance blocks, housekeeping, deposit claims and the chat assistant
+columns). The Windows installer does this automatically on a new database.
 
 ```bash
-mysql -u sergis_app -p < sql/V1__schema.sql
+for file in $(ls sql/V*.sql | sort -V); do mysql -u root -p < "$file"; done
 ```
 
-The whole schema lives in that one file, so a new machine only needs this single
-script. It is safe to run once; do not re-run it on a database that already has data.
+V1 is safe to run once; do not re-run it on a database that already has data. Every
+later file either uses `IF NOT EXISTS`, checks whether its change is already present,
+or is safe to re-run.
 
-A database created before the guest lookup indexes existed only needs the small
-migration `sql/V2__online_bookings.sql`, which adds them and the `online_hold_hours`
-setting. It is safe to re-run.
+> **V1 alone is not a complete installation.** A portal built from V1 without V3 fails
+> on the first online booking (no booking reference, charges or notifications table),
+> and one built without V7 fails on the first chat message (no assistant columns).
 
-Then apply `sql/V3__trust_and_operations.sql` **once**, as a MySQL administrator (not
+Apply `sql/V3__trust_and_operations.sql` **once**, as a MySQL administrator (not
 `sergis_app`, which deliberately has no `ALTER` right):
 
 ```bash
@@ -102,6 +105,25 @@ mysql -u root -p < sql/V6__terms_acceptance.sql
 V6 creates `user_terms_acceptance`, where each account's accepted terms version and time are
 recorded. Without it the console still asks at sign-in but cannot save the acceptance. The
 file uses `IF NOT EXISTS`, so it is safe to re-run.
+
+Databases that predate the professional chat columns (intent, confidence, metadata,
+handoff reason, priority) also need `sql/V7__chat_professional.sql`, as a MySQL
+administrator:
+
+```bash
+mysql -u root -p < sql/V7__chat_professional.sql
+```
+
+V7 adds the assistant columns, `chat_knowledge`, `chat_feedback` and `chat_events`, and
+the chat settings. The portal now checks for these columns and switches chat off with a
+log line if they are missing, instead of accepting messages it cannot store.
+
+`sql/V8__pending_downpayment.sql` repairs databases created before PENDING reservations
+and deposit proofs; it checks for each change first, so it is safe to run after V3 and
+safe to re-run. `sql/V9__merge_admin_role_into_manager.sql` promotes any leftover ADMIN
+account and drops that enum value; it does nothing when the database already uses the
+two-role enum. The installer skips both on a fresh database, and running them is
+harmless.
 
 Databases that predate per-reservation check-in and check-out times also need
 `sql/V10__reservation_times.sql`, which adds `check_in_time` and `check_out_time` to
@@ -265,18 +287,20 @@ portal refuses to load or post to a conversation whose token does not match, so 
 conversation number cannot read anyone else's messages. Staff replies are only made in the
 desktop app, which writes to MySQL directly.
 
-The chat access columns are created by `sql/V1__schema.sql` (the single schema file).
-Apply that file before starting the portal; until its chat columns exist the portal turns
-the chat off (with a log line naming the script) instead of falling back to
-unauthenticated reads.
+The chat security columns are created by `sql/V1__schema.sql` and the assistant columns
+by `sql/V7__chat_professional.sql`. Apply both before starting the portal; until every
+column exists the portal turns the chat off (with a log line naming the scripts) instead
+of accepting messages it cannot store.
 
 Every online booking is recorded in the audit trail as user `ONLINE`, alongside the
 front-desk changes. Online bookings for future stays are otherwise held until the front
 desk acts on them. To expire them automatically, set `online_hold_hours` in the
 `settings` table (or `ONLINE_HOLD_HOURS` in `portal/.env`) to a positive number of hours:
-the portal then cancels an ONLINE, CONFIRMED booking that has no payments and whose stay
-has not started, once it is older than that. Each cancellation is audited as `ONLINE`.
-The default `0` turns this off, because no email is sent when a booking expires.
+the portal then cancels an ONLINE PENDING or CONFIRMED booking that has no posted
+payment, no downpayment claim waiting for verification, and whose stay has not started,
+once it is older than that. It emails the guest and audits each cancellation as
+`ONLINE`. The default `0` turns expiry off; `48` matches the 50% downpayment deadline;
+48 hours is also commonly used to release rooms held by guests who never paid.
 
 ### Website tab (CMS)
 
@@ -336,10 +360,13 @@ departure and in-house tables show total, paid and balance, so the desk sees who
 money without leaving the screen.
 
 A guest can open **My booking** on the website with that reference **and** the email or
-mobile number used to book, then view, print or cancel it. The contact check happens on the
-server, the booking page masks the stored email, and a wrong contact is answered exactly
-like an unknown reference, so codes cannot be enumerated. Online cancellation stops
-`online_cancel_hours` before check-in (default 24).
+mobile number used to book, then view, print, declare a downpayment or cancel it. The
+contact check happens on the server for lookup, cancellation and deposit claims; the
+booking page masks the stored email, and a wrong contact is answered exactly like an
+unknown reference, so codes cannot be enumerated. Online cancellation of a confirmed
+booking stops `online_cancel_hours` before check-in (default 24). A pending booking can
+be released any time before its arrival instant. Once the stay has started, neither can
+be cancelled online.
 
 The booking form requires agreement to the privacy notice (`privacy.html`), which follows
 the Philippine Data Privacy Act (RA 10173); the consent time and notice version are stored
@@ -364,10 +391,13 @@ on the guest record.
 
 ### Online deposits
 
-An online booking may declare a GCash, Maya or bank deposit with its reference. That is a
-**claim**, not a payment: nothing touches the ledger until **Online deposits** on the
-Reservations tab verifies it. Accepting posts the payment and audits it; refusing records
-the reason.
+An online booking may declare a GCash, Maya or bank deposit with its reference (and an
+optional receipt photo). That is a **claim**, not a payment: nothing touches the ledger
+until **Online deposits** on the Reservations tab verifies it. Accepting posts the payment
+and audits it; refusing records the reason. The claim form is on the booking page, so a
+guest can add it after booking. A claim must cover at least 50% of the total, and the
+front desk cannot confirm a pending booking until at least 50% has been posted as a
+payment.
 
 ### Cash report, calendar feed and auto-lock
 
@@ -543,7 +573,9 @@ src/main/java/com/sergis/resort/
 sql/              schema (V1__schema.sql) and migrations (V2__online_bookings.sql,
                   V3__trust_and_operations.sql, V4__staff_chat.sql,
                   V5__site_content.sql, V6__terms_acceptance.sql,
-                  V10__reservation_times.sql), demo data
+                  V7__chat_professional.sql, V8__pending_downpayment.sql,
+                  V9__merge_admin_role_into_manager.sql, V10__reservation_times.sql),
+                  demo data
 portal/           public website (Express API + static site)
 portal/public/uploads/  website photos uploaded from the desktop app
 installer/        per-user Windows installer and uninstaller
@@ -566,4 +598,6 @@ start, this file names the cause (usually a missing or wrong `db.properties`).
 | The last Manager cannot be deactivated/demoted | Intentional: create or promote another active Manager first. |
 | Reports export shows `???` in Excel | Open the CSV with UTF-8, or use Excel's "Data → From Text" — the file already contains a BOM. |
 | An "Unexpected error" dialog keeps appearing, or Staff chat says messages could not be loaded | The database predates the staff chat table. Run `sql/V4__staff_chat.sql` as a MySQL administrator, then press Refresh. |
+| The portal chat says it is disabled | The database is missing the V1 access-token columns or the V7 assistant columns. Apply `sql/V1__schema.sql` and `sql/V7__chat_professional.sql`, then restart the portal. |
+| Every online booking fails with a database error | The database predates V3. Apply `sql/V3__trust_and_operations.sql` as a MySQL administrator. |
 | Sign-in says "Database schema out of date" | The per-account terms table is missing. Run `sql/V6__terms_acceptance.sql` as a MySQL administrator, then sign in again. |

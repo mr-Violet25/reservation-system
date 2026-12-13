@@ -11,8 +11,15 @@ const errorEl = document.getElementById('lookup-error');
 const card = document.getElementById('booking-card');
 const cancelButton = document.getElementById('cancel-booking');
 const lookupModal = document.getElementById('booking-lookup-modal');
+const contactInput = document.getElementById('lookup-contact');
+const claimForm = document.getElementById('claim-form');
+const claimError = document.getElementById('claim-error');
+const claimNote = document.getElementById('claim-note');
+const claimButton = document.getElementById('claim-submit');
+const MAX_PROOF_BYTES = 1024 * 1024;
 
 let currentBooking = null;
+let currentContact = '';
 let lookupTrigger = null;
 
 function money(value) {
@@ -100,11 +107,35 @@ function render(booking) {
     cancelButton.hidden = true;
     setText('cancel-policy', booking.cancelReason || '');
   }
+
+  // A pending or confirmed booking may still need its downpayment declared.
+  const claimable = (booking.status === 'PENDING' || booking.status === 'CONFIRMED')
+    && Number(pricing.balance) > 0;
+  if (claimForm) {
+    claimForm.hidden = !claimable;
+    if (claimError) claimError.hidden = true;
+    if (claimable) {
+      const amountInput = document.getElementById('claim-amount');
+      const minimum = Math.round(Number(pricing.total) * 50) / 100;
+      if (amountInput && !amountInput.value) {
+        amountInput.value = minimum.toFixed(2);
+      }
+    }
+  }
+  if (claimNote && claimable) {
+    claimNote.hidden = true;
+    claimNote.textContent = '';
+  }
 }
 
-async function lookup(reference) {
+async function lookup(reference, contact) {
   clearError();
-  const params = new URLSearchParams({ reference });
+  const trimmed = String(contact == null ? '' : contact).trim();
+  if (!trimmed) {
+    throw new Error('Enter the email address or mobile number used to book.');
+  }
+  // The reference is not enough on its own: the server also checks the contact.
+  const params = new URLSearchParams({ reference, contact: trimmed });
   const response = await fetch(
     `/api/reservations/lookup?${params.toString()}`,
     { headers: { Accept: 'application/json' } }
@@ -114,6 +145,7 @@ async function lookup(reference) {
     card.hidden = true;
     throw new Error(data.error || 'We could not find that booking.');
   }
+  currentContact = trimmed;
   render(data.booking);
 }
 
@@ -124,13 +156,19 @@ form.addEventListener('submit', async (event) => {
     showError('Enter your booking reference.');
     return;
   }
+  const contact = contactInput ? contactInput.value.trim() : '';
+  if (!contact) {
+    showError('Enter the email address or mobile number used to book.');
+    contactInput?.focus();
+    return;
+  }
 
   const button = document.getElementById('lookup-submit');
   button.disabled = true;
   const label = button.textContent;
   button.textContent = 'Looking up…';
   try {
-    await lookup(reference);
+    await lookup(reference, contact);
   } catch (err) {
     showError(err.message);
   } finally {
@@ -159,7 +197,7 @@ cancelButton.addEventListener('click', async () => {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({})
+        body: JSON.stringify({ contact: currentContact })
       }
     );
     const data = await response.json().catch(() => ({}));
@@ -177,6 +215,100 @@ cancelButton.addEventListener('click', async () => {
     cancelButton.textContent = 'Cancel booking';
   }
 });
+
+/* ── Downpayment claim ───────────────────────────────────────────────── */
+
+function showClaimError(message) {
+  if (!claimError) return;
+  claimError.textContent = message;
+  claimError.hidden = false;
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Could not read that photo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+if (claimForm) {
+  claimForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!currentBooking || !currentContact) return;
+
+    if (claimError) claimError.hidden = true;
+    const amountInput = document.getElementById('claim-amount');
+    const methodInput = document.getElementById('claim-method');
+    const referenceInput = document.getElementById('claim-reference');
+    const proofInput = document.getElementById('claim-proof');
+    const amount = Number(amountInput && amountInput.value);
+    const method = methodInput ? methodInput.value : '';
+    const reference = referenceInput ? referenceInput.value.trim() : '';
+    const proofFile = proofInput && proofInput.files ? proofInput.files[0] : null;
+    const total = Number((currentBooking.pricing || {}).total);
+    const minimum = Math.round(total * 50) / 100;
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showClaimError('Enter the amount you paid.');
+      return;
+    }
+    if (amount < minimum) {
+      showClaimError(`Enter at least ${money(minimum)} (50% of the total) to hold the room.`);
+      return;
+    }
+    if (amount > total) {
+      showClaimError(`The downpayment cannot be more than the total of ${money(total)}.`);
+      return;
+    }
+    if (!reference) {
+      showClaimError('Enter the GCash, Maya or bank reference number.');
+      return;
+    }
+
+    let proof = null;
+    if (proofFile) {
+      if (proofFile.size > MAX_PROOF_BYTES) {
+        showClaimError('That photo is over 1 MB. Please choose a smaller image.');
+        return;
+      }
+      try {
+        proof = await readAsDataUrl(proofFile);
+      } catch (err) {
+        showClaimError('That photo could not be read. Try another image.');
+        return;
+      }
+    }
+
+    claimButton.disabled = true;
+    claimButton.textContent = 'Sending…';
+    try {
+      const response = await fetch(
+        `/api/reservations/${encodeURIComponent(currentBooking.reference)}/deposit-claim`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ contact: currentContact, amount, method, reference, proof })
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || 'The downpayment could not be submitted.');
+      }
+      claimForm.hidden = true;
+      if (claimNote) {
+        claimNote.textContent = 'Downpayment sent. The front desk will verify it and confirm your booking.';
+        claimNote.hidden = false;
+      }
+    } catch (err) {
+      showClaimError(err.message);
+    } finally {
+      claimButton.disabled = false;
+      claimButton.textContent = 'Submit downpayment';
+    }
+  });
+}
 
 document.getElementById('print-booking').addEventListener('click', printBooking);
 
@@ -212,17 +344,9 @@ const params = new URLSearchParams(window.location.search);
 const prefilledReference = params.get('ref');
 if (prefilledReference) {
   document.getElementById('lookup-reference').value = prefilledReference;
-}
-if (prefilledReference) {
-  // One lookup serves both the prefilled view and the print link; calling it
-  // twice raced the two renders and spent the rate limit twice.
-  lookup(prefilledReference)
-    .then(() => {
-      if (params.get('print') === '1') {
-        window.print();
-      }
-    })
-    .catch((err) => showError(err.message));
+  // The reference alone is not enough: the guest must also enter the contact
+  // they booked with before the booking can be loaded.
+  contactInput?.focus();
 }
 
 /* ── Modal presentation on the main site ────────────────────────────── */
@@ -241,21 +365,24 @@ function openLookupModal(trigger) {
   document.getElementById('nav-toggle')?.setAttribute('aria-expanded', 'false');
 
   const reference = trigger?.dataset.bookingRef || '';
+  const email = trigger?.dataset.bookingEmail || '';
 
   if (reference) document.getElementById('lookup-reference').value = reference;
+  if (email && contactInput && !contactInput.value) contactInput.value = email;
   clearError();
 
   lookupModal.classList.add('open');
   lookupModal.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
 
+  const contact = contactInput ? contactInput.value.trim() : '';
   const focusTarget = !reference
     ? document.getElementById('lookup-reference')
-    : document.getElementById('lookup-submit');
+    : (!contact ? contactInput : document.getElementById('lookup-submit'));
   focusTarget?.focus({ preventScroll: true });
 
-  if (reference) {
-    lookup(reference)
+  if (reference && contact) {
+    lookup(reference, contact)
       .then(() => {
         if (trigger?.hasAttribute('data-booking-lookup-print')) printBooking();
       })

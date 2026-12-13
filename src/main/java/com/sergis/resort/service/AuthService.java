@@ -31,6 +31,9 @@ public final class AuthService {
     public static final String LOGIN_FAILED = "LOGIN_FAILED";
     public static final String PASSWORD_CHANGED = "PASSWORD_CHANGED";
 
+    /** Cap on usernames tracked for lockout, so junk attempts cannot grow forever. */
+    private static final int MAX_TRACKED_USERNAMES = 1_000;
+
     private final UserRepository users;
     private final AuditService audit;
     private final PasswordHasher hasher;
@@ -80,6 +83,7 @@ public final class AuthService {
         String key = attempted.toLowerCase(Locale.ROOT);
         LocalDateTime now = LocalDateTime.now(clock);
 
+        pruneAttempts(now);
         Attempts state = attempts.computeIfAbsent(key, ignored -> new Attempts());
         synchronized (state) {
             if (state.isLocked(now)) {
@@ -138,6 +142,30 @@ public final class AuthService {
 
         users.updatePasswordHash(actor.id(), hasher.hash(newPassword));
         audit.record(actor, PASSWORD_CHANGED, "USER", actor.id(), "Changed own password");
+    }
+
+    /**
+     * Keeps the lockout map bounded. Cleared attempts go first; under a flood of
+     * distinct usernames, unlocked entries are dropped and active lockouts stay.
+     */
+    private void pruneAttempts(LocalDateTime now) {
+        if (attempts.size() <= MAX_TRACKED_USERNAMES) {
+            return;
+        }
+        attempts.entrySet().removeIf(entry -> {
+            Attempts state = entry.getValue();
+            synchronized (state) {
+                return !state.isLocked(now) && state.failures == 0;
+            }
+        });
+        if (attempts.size() > MAX_TRACKED_USERNAMES) {
+            attempts.entrySet().removeIf(entry -> {
+                Attempts state = entry.getValue();
+                synchronized (state) {
+                    return !state.isLocked(now);
+                }
+            });
+        }
     }
 
     private void registerFailure(Attempts state, LocalDateTime now) {

@@ -77,6 +77,12 @@ async function expireUnpaidOnlineBookings(pool, hours, now = new Date()) {
           AND r.created_at < ?
           AND r.check_in > CURDATE()
           AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.reservation_id = r.id)
+          -- A guest who declared a GCash/Maya/bank deposit is waiting for the
+          -- desk to verify it; cancelling that booking would take a paid room.
+          AND NOT EXISTS (
+            SELECT 1 FROM deposit_claims c
+             WHERE c.reservation_id = r.id AND c.status = 'PENDING'
+          )
         ORDER BY r.id
         FOR UPDATE`,
       [cutoff]

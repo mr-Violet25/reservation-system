@@ -36,9 +36,9 @@ jobs:
       # tests only mean something against a real server, so CI provides one.
       - name: Load every released migration
         run: |
-          for file in V1__schema.sql V3__trust_and_operations.sql V4__staff_chat.sql \
-                      V5__site_content.sql V6__terms_acceptance.sql; do
-            mysql -h 127.0.0.1 -uroot -proot < "sql/$file"
+          for file in $(ls sql/V*.sql | sort -V); do
+            echo "Applying $file"
+            mysql -h 127.0.0.1 -uroot -proot < "$file"
           done
 
       - name: Point the tests at the CI database
@@ -98,9 +98,9 @@ jobs:
       - name: Load every released migration
         working-directory: .
         run: |
-          for file in V1__schema.sql V3__trust_and_operations.sql V4__staff_chat.sql \
-                      V5__site_content.sql V6__terms_acceptance.sql; do
-            mysql -h 127.0.0.1 -uroot -proot < "sql/$file"
+          for file in $(ls sql/V*.sql | sort -V); do
+            echo "Applying $file"
+            mysql -h 127.0.0.1 -uroot -proot < "$file"
           done
 
       - run: npm ci

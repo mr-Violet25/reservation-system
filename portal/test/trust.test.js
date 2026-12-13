@@ -181,12 +181,15 @@ test('the confirmation carries the reserved times, not just the dates', () => {
   assert.match(mail.body, /until 11:30/);
 });
 
-test('the confirmation carries the reference, the totals and the manage link', () => {
+test('the receipt carries the reference, the totals and the manage link', () => {
   const mail = confirmationEmail(booking);
   assert.match(mail.subject, /SBR-ABCD2345/);
+  assert.match(mail.subject, /received/i);
   assert.match(mail.body, /SBR-ABCD2345/);
   assert.match(mail.body, /Room 101/);
   assert.match(mail.body, /5,000\.00/);
+  assert.match(mail.body, /not confirmed yet/);
+  assert.match(mail.body, /2,500\.00/); // the 50% downpayment
   assert.match(mail.body, /booking\.html\?ref=SBR-ABCD2345/);
   assert.doesNotMatch(mail.body, /undefined/);
 });

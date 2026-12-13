@@ -402,3 +402,84 @@
     border: 1px solid #999;
   }
 }
+
+.booking-lookup__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.booking-lookup__field select {
+  font: inherit;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--shell);
+  color: var(--ink);
+}
+
+.booking-claim {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+.booking-claim__title {
+  font-size: 1.15rem;
+  margin-bottom: 0.35rem;
+}
+
+.booking-claim__lead {
+  color: var(--muted);
+  margin-bottom: 1rem;
+  max-width: 60ch;
+}
+
+.booking-claim__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.booking-claim__grid .booking-lookup__field {
+  margin: 0;
+}
+
+.booking-claim .btn {
+  margin-top: 0.5rem;
+}
+
+/* Native inputs, especially type=file, have a wide intrinsic width. Let the grid
+   tracks shrink and the controls fill them, or the claim form overflows the card
+   on a phone. */
+.booking-lookup__fields,
+.booking-lookup__field,
+.booking-claim__grid {
+  min-width: 0;
+}
+
+.booking-lookup__field input,
+.booking-lookup__field select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  /* The standalone page keeps the button on its own row so it cannot cover the
+     contact field; the dialog already stacks it at every width. */
+  .booking-shell .booking-lookup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .booking-shell .booking-lookup > .btn {
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .booking-lookup__fields,
+  .booking-claim__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

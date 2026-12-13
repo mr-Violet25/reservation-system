@@ -133,6 +133,11 @@ router.get('/', async (req, res, next) => {
   if (outDate <= inDate) {
     return res.status(400).json({ error: 'Check-out must be after check-in.' });
   }
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  if (inDate < startOfToday) {
+    return res.status(400).json({ error: 'Check-in cannot be in the past.' });
+  }
 
   const inStr = isoDate(inDate);
   const outStr = isoDate(outDate);

@@ -288,13 +288,54 @@ async function main() {
       lookup.status === 200 && lookup.body.booking.reference === reservation1.booking_reference,
       `${lookup.status}`);
     const noContact = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`);
-    check('a guest can open the booking with its reference alone',
-      noContact.status === 200 && noContact.body.booking.reference === reservation1.booking_reference,
-      `${noContact.status}`);
+    check('the reference alone is not enough to open a booking',
+      noContact.status === 400, `${noContact.status}`);
     const wrongContact = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`
       + '&contact=nobody%40example.com');
     check('a wrong contact still does not match the booking',
       wrongContact.status === 404, `${wrongContact.status}`);
+
+    const phone = bookingBody(room, dates, 'x').guestPhone;
+    const cancelNoContact = await api(
+      `/api/reservations/${reservation1.booking_reference}/cancel`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      }
+    );
+    check('a guest cannot cancel with the reference alone',
+      cancelNoContact.status === 400, `${cancelNoContact.status}`);
+
+    const claimBase = `/api/reservations/${reservation1.booking_reference}/deposit-claim`;
+    const claimNoContact = await api(claimBase, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: Number(reservation1.total) / 2, method: 'GCASH', reference: 'SMOKE-NC' })
+    });
+    check('a deposit claim needs the guest contact',
+      claimNoContact.status === 400, `${claimNoContact.status}`);
+
+    const lowClaim = await api(claimBase, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contact: phone, amount: 1, method: 'GCASH', reference: 'SMOKE-LOW' })
+    });
+    check('a deposit claim below 50% is rejected',
+      lowClaim.status === 400, `${lowClaim.status}`);
+
+    const goodClaim = await api(claimBase, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contact: phone,
+        amount: Number(reservation1.total) / 2,
+        method: 'GCASH',
+        reference: 'SMOKE-OK'
+      })
+    });
+    check('a 50% deposit claim is accepted',
+      goodClaim.status === 201, `${goodClaim.status} ${goodClaim.body && goodClaim.body.error}`);
   }
 
   const stored = reservation1
@@ -490,11 +531,14 @@ async function main() {
   await new Promise((resolve) => setTimeout(resolve, 2000));
   check('a flood of messages is rate limited', errors > 0, `${errors} errors`);
 
+    // Count guest messages only: each accepted one also stores an AI reply, so the
+  // total row count is about twice the per-socket limit.
   const [storedB] = await pool.query(
-    'SELECT COUNT(*) AS n FROM chat_messages WHERE conversation_id = ?',
-    [joinedB.conversationId]);
+    "SELECT COUNT(*) AS n FROM chat_messages WHERE conversation_id = ? AND sender_type = 'guest'",
+    [joinedB.conversationId]
+  );
   check('the rate-limited socket stops storing messages past the limit',
-    storedB[0].n <= 12, `${storedB[0].n} stored after 15 attempts`);
+    storedB[0].n <= 12, `${storedB[0].n} guest messages stored after 15 attempts`);
 }
 
 main()
