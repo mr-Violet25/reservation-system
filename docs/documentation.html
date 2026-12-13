@@ -1038,7 +1038,7 @@
       <tr><td><code>notifications</code></td><td>Transactional outbox for guest e-mail/SMS notices with attempts, status and last error.</td><td>id</td><td>related_id (logical, by related_type)</td></tr>
       <tr><td><code>conversations</code></td><td>Guest chat threads, status, escalation flag, access token and V7 routing fields (locale, channel, assignee, priority, CSAT).</td><td>id</td><td>reservation_id → reservations.id, assigned_to → users.id</td></tr>
       <tr><td><code>chat_messages</code></td><td>Guest, AI and staff messages in a conversation, with intent/confidence metadata added by V7.</td><td>id</td><td>conversation_id → conversations.id</td></tr>
-      <tr><td><code>staff_chat_messages</code></td><td>Legacy internal message table. Kept so existing rows are not lost; the console no longer offers a staff chat screen.</td><td>id</td><td>sender_id → users.id</td></tr>
+      <tr><td><code>staff_chat_messages</code></td><td>Internal staff chat (Front Desk and Manager), shown as the team thread inside the Messages panel. V4 creates it on databases that predate it; seed_demo clears and reseeds it.</td><td>id</td><td>sender_id → users.id</td></tr>
       <tr><td><code>chat_knowledge</code></td><td>Editable FAQ and policy answers used by the assistant.</td><td>id</td><td>—</td></tr>
       <tr><td><code>chat_feedback</code></td><td>Optional CSAT score and comment per conversation.</td><td>id</td><td>conversation_id → conversations.id</td></tr>
       <tr><td><code>chat_events</code></td><td>Analytics event log (handoff, resolution, etc.).</td><td>id</td><td>conversation_id (nullable)</td></tr>
@@ -1058,7 +1058,7 @@
       <tr><td><code>V1__schema.sql</code></td><td>Complete schema: users, rooms, guests, reservations, payments, settings, audit, conversations, chat, staff chat, CMS tables, indexes and seed rooms/settings. Ends with an optional, commented demo-data block.</td></tr>
       <tr><td><code>V2__online_bookings.sql</code></td><td>Guest lookup indexes and the <code>online_hold_hours</code> setting.</td></tr>
       <tr><td><code>V3__trust_and_operations.sql</code></td><td>Booking reference, consent fields, notification outbox, maintenance blocks, housekeeping, rate rules and deposit claims.</td></tr>
-      <tr><td><code>V4__staff_chat.sql</code></td><td>Legacy internal staff chat table.</td></tr>
+      <tr><td><code>V4__staff_chat.sql</code></td><td>Internal staff chat table, for databases that predate it.</td></tr>
       <tr><td><code>V5__site_content.sql</code></td><td>Seeds real resort photography into room listings and the gallery.</td></tr>
       <tr><td><code>V6__terms_acceptance.sql</code></td><td>Per-account terms acceptance table.</td></tr>
       <tr><td><code>V7__chat_professional.sql</code></td><td>Chat routing fields, intent metadata, knowledge base, CSAT feedback, chat events and chat settings.</td></tr>

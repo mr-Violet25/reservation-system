@@ -89,10 +89,9 @@ Databases created before the internal staff chat existed also need
 mysql -u root -p < sql/V4__staff_chat.sql
 ```
 
-V4 creates the legacy `staff_chat_messages` table that `sql/seed_demo.sql` clears and older
-databases still carry. The console no longer has a Staff chat tab; the table is kept so
-existing data and older installations remain valid. The file uses `IF NOT EXISTS`, so it is
-safe to re-run.
+V4 creates the `staff_chat_messages` table that backs the team thread in the Messages
+panel (Front Desk and Manager). Older databases still need it once. `sql/seed_demo.sql`
+clears and reseeds it. The file uses `IF NOT EXISTS`, so it is safe to re-run.
 
 Databases created before the public site had real photos also need
 `sql/V5__site_content.sql` once. This one only writes content, so the application account
