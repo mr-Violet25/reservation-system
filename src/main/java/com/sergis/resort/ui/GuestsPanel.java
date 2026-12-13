@@ -170,7 +170,7 @@ public final class GuestsPanel extends JPanel implements Refreshable {
     }
 
     private void refresh() {
-        Async.run(this, () -> services.guests().search(actor, searchField.getText()),
+        Async.runQuietly(() -> services.guests().search(actor, searchField.getText()),
                 guests -> {
                     model.setRows(guests);
                     countLabel.setText(guests.isEmpty() ? "No guests found"
@@ -179,6 +179,8 @@ public final class GuestsPanel extends JPanel implements Refreshable {
                         table.setRowSelectionInterval(0, 0);
                     }
                     updateButtons();
+                },
+                error -> {
                 });
     }
 

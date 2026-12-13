@@ -145,9 +145,11 @@ public final class AuditPanel extends JPanel implements Refreshable {
 
     private void load() {
         int requestedPage = pageIndex;
-        Async.run(this, () -> services.audit().page(actor, fromPicker.getDate(),
+        Async.runQuietly(() -> services.audit().page(actor, fromPicker.getDate(),
                 toPicker.getDate(), userField.getText(), actionField.getText(),
-                requestedPage, PAGE_SIZE), result -> render(requestedPage, result));
+                requestedPage, PAGE_SIZE), result -> render(requestedPage, result),
+                error -> {
+                });
     }
 
     private void render(int requestedPage, AuditPage result) {

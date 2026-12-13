@@ -95,7 +95,7 @@ public final class UsersPanel extends JPanel implements Refreshable {
     }
 
     private void refresh() {
-        Async.run(this, () -> services.users().list(actor), users -> {
+        Async.runQuietly(() -> services.users().list(actor), users -> {
             model.setRows(users);
             long active = users.stream().filter(User::active).count();
             countLabel.setText(users.size() + (users.size() == 1 ? " account" : " accounts")
@@ -103,6 +103,7 @@ public final class UsersPanel extends JPanel implements Refreshable {
             if (!users.isEmpty() && table.getSelectedRow() < 0) {
                 table.setRowSelectionInterval(0, 0);
             }
+        }, error -> {
         });
     }
 

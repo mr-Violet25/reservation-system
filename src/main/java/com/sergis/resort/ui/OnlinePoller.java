@@ -19,7 +19,7 @@ import javax.swing.Timer;
 public final class OnlinePoller {
 
     private static final Logger LOG = Logger.getLogger(OnlinePoller.class.getName());
-    private static final int POLL_INTERVAL_MS = 30_000;
+    private static final int POLL_INTERVAL_MS = 5_000;
     /** Online bookings this recent count as unread when the app first starts. */
     private static final int RECENT_MINUTES = 10;
 

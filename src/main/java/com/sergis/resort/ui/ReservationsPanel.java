@@ -347,20 +347,37 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         LocalDate from = fromPicker.getDate();
         LocalDate to = toPicker.getDate();
 
-        Async.run(this, () -> services.reservations().search(actor, text, status, from, to), rows -> {
+        // Preserve the selected reservation across the quiet auto-refresh so the desk
+        // does not lose its place every five seconds.
+        ReservationListItem previouslySelected = selectedRow();
+        Integer previousId = previouslySelected == null ? null : previouslySelected.id();
+        Async.runQuietly(() -> services.reservations().search(actor, text, status, from, to),
+                rows -> {
             List<ReservationListItem> active = rows.stream()
                     .filter(row -> row.status() != ReservationStatus.CANCELLED)
                     .toList();
-            table.clearSelection();
             model.setRows(active);
             resultLabel.setText(active.isEmpty() ? "No reservations match these filters."
                     : active.size() + (active.size() == 1 ? " reservation" : " reservations"));
             updateNewBadge();
-            if (!active.isEmpty()) {
+            int targetRow = -1;
+            if (previousId != null) {
+                for (int i = 0; i < active.size(); i++) {
+                    if (active.get(i).id() == previousId) {
+                        targetRow = i;
+                        break;
+                    }
+                }
+            }
+            if (targetRow >= 0 && targetRow < table.getRowCount()) {
+                table.setRowSelectionInterval(targetRow, targetRow);
+            } else if (!active.isEmpty() && table.getSelectedRow() < 0) {
                 table.setRowSelectionInterval(0, 0);
             }
             updateButtons();
-        });
+        },
+                error -> {
+                });
     }
 
     private void newReservation() {

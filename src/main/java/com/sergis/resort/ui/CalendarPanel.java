@@ -363,11 +363,12 @@ public final class CalendarPanel extends JPanel implements Refreshable {
     private void load() {
         LocalDate from = start;
         LocalDate to = start.plusDays(DAYS);
-        Async.run(this, () -> {
+        Async.runQuietly(() -> {
             List<Room> rooms = services.rooms().list(actor).stream().filter(Room::active).toList();
             List<ReservationListItem> reservations = services.reservations().calendar(actor, from, to);
             return new Data(rooms, reservations);
-        }, data -> render(from, data));
+        }, data -> render(from, data), error -> {
+        });
     }
 
     private void render(LocalDate requestedStart, Data data) {

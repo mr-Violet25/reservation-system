@@ -312,7 +312,8 @@ public final class SettingsPanel extends JPanel implements Refreshable {
     }
 
     private void load() {
-        Async.run(this, () -> services.systemSettings().load(actor), this::apply);
+        Async.runQuietly(() -> services.systemSettings().load(actor), this::apply, error -> {
+        });
         refreshBackupStatus();
         refreshApplicationInfo();
     }

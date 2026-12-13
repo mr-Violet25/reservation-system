@@ -230,7 +230,7 @@ public final class ChatPanel extends JPanel implements Refreshable {
 
         setPreferredSize(new Dimension(1000, 560));
 
-        poller = new Timer(30_000, e -> refresh());
+        poller = new Timer(5_000, e -> refresh());
         poller.setRepeats(true);
         poller.start();
 
@@ -244,7 +244,7 @@ public final class ChatPanel extends JPanel implements Refreshable {
 
     public void refresh() {
         // guest conversations
-        Async.run(this, () -> {
+        Async.runQuietly(() -> {
             List<ChatConversation> list = "All".equals(filterCombo.getSelectedItem())
                     ? services.chat().allConversations(actor)
                     : services.chat().waitingConversations(actor);
@@ -271,6 +271,7 @@ public final class ChatPanel extends JPanel implements Refreshable {
                     loadGuestThread(selectedGuest);
                 }
             }
+        }, error -> {
         });
 
         // team messages

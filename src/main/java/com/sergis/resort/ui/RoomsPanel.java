@@ -108,7 +108,7 @@ public final class RoomsPanel extends JPanel implements Refreshable {
     }
 
     private void refresh() {
-        Async.run(this, () -> services.rooms().list(actor), rooms -> {
+        Async.runQuietly(() -> services.rooms().list(actor), rooms -> {
             model.setRows(rooms);
             long active = rooms.stream().filter(Room::active).count();
             countLabel.setText(rooms.size() + (rooms.size() == 1 ? " room" : " rooms")
@@ -117,6 +117,7 @@ public final class RoomsPanel extends JPanel implements Refreshable {
                 table.setRowSelectionInterval(0, 0);
             }
             updateButtons();
+        }, error -> {
         });
     }
 

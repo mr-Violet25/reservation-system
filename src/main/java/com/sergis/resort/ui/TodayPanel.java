@@ -38,6 +38,8 @@ public final class TodayPanel extends JPanel implements Refreshable {
 
     private final Services services;
     private final User actor;
+    /** Reservation to keep selected across the five-second auto-refresh. */
+    private Integer selectedStayId;
 
     private final JLabel arrivalsValue = new JLabel("—");
     private final JLabel departuresValue = new JLabel("—");
@@ -181,13 +183,14 @@ public final class TodayPanel extends JPanel implements Refreshable {
 
     /** Reloads arrivals, departures, in-house guests and tonight's availability. */
     public void refresh() {
-        Async.run(this, () -> services.reservations().today(actor), this::render);
+        ReservationListItem selected = selected();
+        selectedStayId = selected == null ? null : selected.id();
+        Async.runQuietly(() -> services.reservations().today(actor), this::render,
+                error -> {
+                });
     }
 
     private void render(TodaySnapshot snapshot) {
-        arrivalsTable.clearSelection();
-        departuresTable.clearSelection();
-        inHouseTable.clearSelection();
         arrivalsModel.setRows(snapshot.arrivals());
         departuresModel.setRows(snapshot.departures());
         inHouseModel.setRows(snapshot.inHouse());
@@ -198,7 +201,27 @@ public final class TodayPanel extends JPanel implements Refreshable {
         setSectionTitle(arrivalsTitle, "Arrivals today", snapshot.arrivals().size());
         setSectionTitle(departuresTitle, "Departures today", snapshot.departures().size());
         setSectionTitle(inHouseTitle, "In house", snapshot.inHouse().size());
-        selectFirstRow();
+
+        // Keep the desk's current selection when the row is still present.
+        boolean reselected = false;
+        if (selectedStayId != null) {
+            for (JTable table : new JTable[] { arrivalsTable, departuresTable, inHouseTable }) {
+                StayTableModel model = (StayTableModel) table.getModel();
+                for (int row = 0; row < model.getRowCount(); row++) {
+                    if (model.get(row).id() == selectedStayId) {
+                        table.setRowSelectionInterval(row, row);
+                        reselected = true;
+                        break;
+                    }
+                }
+                if (reselected) {
+                    break;
+                }
+            }
+        }
+        if (!reselected) {
+            selectFirstRow();
+        }
         updateButtons();
     }
 

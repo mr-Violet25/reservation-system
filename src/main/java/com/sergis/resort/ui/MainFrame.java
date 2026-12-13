@@ -171,12 +171,21 @@ public final class MainFrame extends JFrame {
                         reservationsPanel.refresh();
                         if (!"Reservations".equals(currentKey)) {
                             unreadOnlineReservations += count;
+                            javax.swing.JOptionPane.showMessageDialog(MainFrame.this,
+                                    count + " new online reservation" + (count == 1 ? "" : "s")
+                                            + " received.",
+                                    "New online booking", javax.swing.JOptionPane.INFORMATION_MESSAGE);
                         }
                         refreshReservationBadge();
                     }) : null,
                     chatPanel != null ? () -> SwingUtilities.invokeLater(() -> {
                         chatPanel.refresh();
                         refreshChatBadge();
+                        if (!"Chat".equals(currentKey)) {
+                            javax.swing.JOptionPane.showMessageDialog(MainFrame.this,
+                                    "A new guest message arrived.",
+                                    "New message", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+                        }
                     }) : null);
             poller.start();
         } else {
@@ -185,8 +194,11 @@ public final class MainFrame extends JFrame {
 
         // The rail keeps a live count of unread messages and pending work until it is handled.
         if (!navItems.isEmpty()) {
-            badgeTimer = new Timer(30_000, e -> refreshBadges());
-            badgeTimer.setInitialDelay(1_500);
+            badgeTimer = new Timer(5_000, e -> {
+                refreshBadges();
+                autoRefreshCurrent();
+            });
+            badgeTimer.setInitialDelay(1_000);
             badgeTimer.start();
             refreshBadges();
         }
@@ -717,6 +729,17 @@ public final class MainFrame extends JFrame {
         if (component instanceof Refreshable refreshable) {
             refreshable.onShown();
         }
+    }
+
+    /**
+     * Quiet five-second refresh used by the realtime timer: skips the website editor so
+     * an auto-refresh cannot wipe out half-typed content, and otherwise behaves like F5.
+     */
+    private void autoRefreshCurrent() {
+        if ("Website".equals(currentKey)) {
+            return;
+        }
+        refreshCurrent();
     }
 
     private void checkDatabase() {
