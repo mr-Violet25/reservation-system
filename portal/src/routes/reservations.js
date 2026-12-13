@@ -6,6 +6,7 @@ const pool = require('../db');
 const { KeyedRateLimiter } = require('../lib/rateLimiter');
 const { normalizeReference, insertWithReference } = require('../lib/references');
 const { isoDate, toDateOnly, parseDate, quoteStay } = require('../lib/pricing');
+const { timeText, parseClock } = require('../lib/stayTimes');
 const { isSellable, unavailableMessage } = require('../lib/housekeeping');
 const {
   POLICY_VERSION,
@@ -46,6 +47,18 @@ function today() {
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
+}
+
+/** The standard arrival/departure instants a new online booking inherits. */
+async function loadStayTimes(connection) {
+  const [rows] = await connection.query(
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('check_in_time','check_out_time')"
+  );
+  const values = Object.fromEntries(rows.map((row) => [row.setting_key, row.setting_value]));
+  return {
+    checkInTime: timeText(values.check_in_time, '14:00'),
+    checkOutTime: timeText(values.check_out_time, '12:00')
+  };
 }
 
 function maskEmail(email) {
@@ -94,8 +107,11 @@ const NOT_BLOCKED = `NOT EXISTS (
 /**
  * POST /api/reservations
  * Body: { guestName, guestPhone, guestEmail, roomId, checkIn, checkOut,
- *         numGuests, notes?, consent, depositAmount?, depositMethod?,
- *         depositReference? }
+ *         checkInTime?, checkOutTime?, numGuests, notes?, consent,
+ *         depositAmount?, depositMethod?, depositReference? }
+ *
+ * The guest may choose the arrival and departure times; when they are omitted
+ * the house standard times from settings are used.
  *
  * Creates a guest (or reuses one by email/phone) and books a room with
  * booking_source = 'ONLINE'. Prices the stay with the same rate rules and
@@ -111,7 +127,7 @@ router.post('/', async (req, res, next) => {
 
   const {
     guestName, guestPhone, guestEmail,
-    roomId, checkIn, checkOut, numGuests, notes,
+    roomId, checkIn, checkOut, checkInTime, checkOutTime, numGuests, notes,
     consent, depositAmount, depositMethod, depositReference
   } = req.body || {};
 
@@ -146,6 +162,16 @@ router.post('/', async (req, res, next) => {
   }
   if (inDate < today()) {
     return res.status(400).json({ error: 'Check-in cannot be in the past.' });
+  }
+
+  // Times are optional; an empty value means "use the house standard". A value
+  // that cannot be parsed is a typo and must not silently become 14:00.
+  const inClockRaw = text(checkInTime);
+  const outClockRaw = text(checkOutTime);
+  const inClock = inClockRaw ? parseClock(inClockRaw) : '';
+  const outClock = outClockRaw ? parseClock(outClockRaw) : '';
+  if ((inClockRaw && !inClock) || (outClockRaw && !outClock)) {
+    return res.status(400).json({ error: 'Invalid check-in or check-out time (use HH:mm).' });
   }
 
   const guestsCount = Number(numGuests);
@@ -231,14 +257,21 @@ router.post('/', async (req, res, next) => {
       });
     }
 
-    // Check for blocking overlaps (CONFIRMED or CHECKED_IN)
+    const houseTimes = await loadStayTimes(connection);
+    const stayTimes = {
+      checkInTime: inClock || houseTimes.checkInTime,
+      checkOutTime: outClock || houseTimes.checkOutTime
+    };
+
+    // Check for blocking overlaps on the exact instants. Same-day turnover works
+    // when the earlier stay checks out before the new one arrives.
     const [conflicts] = await connection.query(
       `SELECT id FROM reservations
        WHERE room_id = ?
          AND status IN ('PENDING','CONFIRMED','CHECKED_IN')
-         AND check_in < ?
-         AND check_out > ?`,
-      [roomId, checkOutStr, checkInStr]
+         AND TIMESTAMP(check_in, check_in_time) < TIMESTAMP(?, ?)
+         AND TIMESTAMP(?, ?) < TIMESTAMP(check_out, check_out_time)`,
+      [roomId, checkOutStr, stayTimes.checkOutTime, checkInStr, stayTimes.checkInTime]
     );
     if (conflicts.length > 0) {
       await connection.rollback();
@@ -293,14 +326,14 @@ router.post('/', async (req, res, next) => {
     const { reference, result } = await insertWithReference(connection, (bookingReference) =>
       connection.query(
         `INSERT INTO reservations
-           (guest_id, room_id, check_in, check_out, num_guests, subtotal,
-            discount_percent, total, status, notes, booking_source, created_by,
-            booking_reference, service_charge, tax_amount)
-         VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'PENDING', ?, 'ONLINE', NULL, ?, ?, ?)`,
+           (guest_id, room_id, check_in, check_out, check_in_time, check_out_time,
+            num_guests, subtotal, discount_percent, total, status, notes,
+            booking_source, created_by, booking_reference, service_charge, tax_amount)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'PENDING', ?, 'ONLINE', NULL, ?, ?, ?)`,
         [
-          guestId, roomId, checkInStr, checkOutStr, guestsCount,
-          quote.nightlyTotal, quote.total, note, bookingReference,
-          quote.serviceCharge, quote.tax
+          guestId, roomId, checkInStr, checkOutStr, stayTimes.checkInTime,
+          stayTimes.checkOutTime, guestsCount, quote.nightlyTotal, quote.total,
+          note, bookingReference, quote.serviceCharge, quote.tax
         ]
       )
     );
@@ -321,7 +354,8 @@ router.post('/', async (req, res, next) => {
     await connection.query(
       `INSERT INTO audit_log (user_id, username, action, entity, entity_id, details)
        VALUES (NULL, 'ONLINE', 'RESERVATION_CREATED', 'RESERVATION', ?, ?)`,
-      [reservationId, `${room.name}, ${checkInStr} to ${checkOutStr}, online booking ${reference}`]
+      [reservationId, `${room.name}, ${checkInStr} ${stayTimes.checkInTime} to `
+          + `${checkOutStr} ${stayTimes.checkOutTime}, online booking ${reference}`]
     );
 
     // Queue the confirmation inside the same transaction, so the guest never
@@ -332,6 +366,8 @@ router.post('/', async (req, res, next) => {
       roomName: room.name,
       checkIn: checkInStr,
       checkOut: checkOutStr,
+      checkInTime: stayTimes.checkInTime,
+      checkOutTime: stayTimes.checkOutTime,
       numGuests: guestsCount,
       nightlyTotal: quote.nightlyTotal,
       serviceCharge: quote.serviceCharge,
@@ -342,7 +378,8 @@ router.post('/', async (req, res, next) => {
       'RESERVATION', reservationId);
 
     const [created] = await connection.query(
-      `SELECT r.id, r.guest_id, r.room_id, r.check_in, r.check_out, r.num_guests,
+      `SELECT r.id, r.guest_id, r.room_id, r.check_in, r.check_out,
+              r.check_in_time, r.check_out_time, r.num_guests,
               r.subtotal, r.discount_percent, r.total, r.status, r.notes,
               r.booking_source, r.created_at, r.booking_reference,
               r.service_charge, r.tax_amount, g.full_name AS guest_name
@@ -388,12 +425,13 @@ async function cancelWindowHours() {
  */
 async function findBooking(reference, contact) {
   const normalized = normalizeReference(reference);
-  if (!normalized || !contact) {
+  if (!normalized) {
     return null;
   }
-  const contactValue = String(contact).trim();
-  const [rows] = await pool.query(
-    `SELECT r.id, r.booking_reference, r.check_in, r.check_out, r.num_guests,
+  const contactValue = contact ? String(contact).trim() : null;
+  const params = [normalized];
+  let sql = `SELECT r.id, r.booking_reference, r.check_in, r.check_out,
+            r.check_in_time, r.check_out_time, r.num_guests,
             r.subtotal, r.discount_percent, r.total, r.status, r.notes,
             r.service_charge, r.tax_amount, r.created_at, r.room_id,
             rm.name AS room_name, rm.type AS room_type,
@@ -403,16 +441,18 @@ async function findBooking(reference, contact) {
        FROM reservations r
        JOIN rooms rm ON rm.id = r.room_id
        JOIN guests g ON g.id = r.guest_id
-      WHERE r.booking_reference = ?
-        AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))
-      LIMIT 1`,
-    [normalized, contactValue, contactValue]
-  );
+      WHERE r.booking_reference = ?`;
+  if (contactValue) {
+    sql += `\n        AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
+    params.push(contactValue, contactValue);
+  }
+  sql += `\n      LIMIT 1`;
+  const [rows] = await pool.query(sql, params);
   return rows[0] || null;
 }
 
 function parseCheckInTime(value) {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value == null ? '' : value).trim());
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(value == null ? '' : value).trim());
   if (!match) {
     return { hours: 14, minutes: 0 };
   }
@@ -425,9 +465,11 @@ function parseCheckInTime(value) {
   return { hours, minutes };
 }
 
-function bookingView(row, cancelHours, now = new Date(), checkInTime = '14:00') {
+function bookingView(row, cancelHours, now = new Date()) {
   const day = toDateOnly(row.check_in);
   const parts = day.split('-').map(Number);
+  const checkInTime = timeText(row.check_in_time, '14:00');
+  const checkOutTime = timeText(row.check_out_time, '12:00');
   const { hours, minutes } = parseCheckInTime(checkInTime);
   const checkInDate = (parts.length === 3 && parts.every(Number.isFinite))
     ? new Date(parts[0], parts[1] - 1, parts[2], hours, minutes, 0)
@@ -449,6 +491,8 @@ function bookingView(row, cancelHours, now = new Date(), checkInTime = '14:00') 
     roomType: row.room_type,
     checkIn: toDateOnly(row.check_in),
     checkOut: toDateOnly(row.check_out),
+    checkInTime,
+    checkOutTime,
     numGuests: row.num_guests,
     status: row.status,
     notes: row.notes,
@@ -482,22 +526,18 @@ router.get('/lookup', async (req, res, next) => {
     return res.status(429).json({ error: 'Too many lookups. Please try again later.' });
   }
   const { reference, contact } = req.query;
-  if (!reference || !contact) {
-    return res.status(400).json({ error: 'Enter your booking reference and the email or phone number you booked with.' });
+  if (!reference) {
+    return res.status(400).json({ error: 'Enter your booking reference.' });
   }
   try {
     const row = await findBooking(reference, contact);
     if (!row) {
       return res.status(404).json({
-        error: 'We could not find a booking with that reference and contact detail.'
+        error: 'We could not find a booking with that reference.'
       });
     }
     const hours = await cancelWindowHours();
-    const [timeRows] = await pool.query(
-      "SELECT setting_value FROM settings WHERE setting_key = 'check_in_time'"
-    );
-    const checkInTime = (timeRows[0] && timeRows[0].setting_value) || '14:00';
-    return res.json({ booking: bookingView(row, hours, new Date(), checkInTime) });
+    return res.json({ booking: bookingView(row, hours, new Date()) });
   } catch (err) {
     return next(err);
   }
@@ -515,42 +555,37 @@ router.post('/:reference/cancel', async (req, res, next) => {
   }
   const { reference } = req.params;
   const contact = text(req.body && req.body.contact);
-  if (!contact) {
-    return res.status(400).json({ error: 'Enter the email or phone number you booked with.' });
-  }
+  // Contact is optional: the reservation reference alone is enough.
 
   let connection;
   try {
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
-    const [rows] = await connection.query(
-      `SELECT r.id, r.status, r.check_in, r.check_out, r.total,
-              r.booking_reference, r.created_at, rm.name AS room_name,
+    const cancelParams = [normalizeReference(reference)];
+    let cancelSql = `SELECT r.id, r.status, r.check_in, r.check_out, r.check_in_time, r.check_out_time,
+              r.total, r.booking_reference, r.created_at, rm.name AS room_name,
               g.full_name AS guest_name, g.email AS guest_email
          FROM reservations r
          JOIN rooms rm ON rm.id = r.room_id
          JOIN guests g ON g.id = r.guest_id
-        WHERE r.booking_reference = ?
-          AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))
-        LIMIT 1
-        FOR UPDATE`,
-      [normalizeReference(reference), contact, contact]
-    );
+        WHERE r.booking_reference = ?`;
+    if (contact) {
+      cancelSql += `\n          AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
+      cancelParams.push(contact, contact);
+    }
+    cancelSql += `\n        LIMIT 1\n        FOR UPDATE`;
+    const [rows] = await connection.query(cancelSql, cancelParams);
     if (rows.length === 0) {
       await connection.rollback();
       return res.status(404).json({
-        error: 'We could not find a booking with that reference and contact detail.'
+        error: 'We could not find a booking with that reference.'
       });
     }
 
     const booking = rows[0];
     const hours = await cancelWindowHours();
-    const [timeRows] = await connection.query(
-      "SELECT setting_value FROM settings WHERE setting_key = 'check_in_time'"
-    );
-    const checkInTime = (timeRows[0] && timeRows[0].setting_value) || '14:00';
-    const parsedTime = parseCheckInTime(checkInTime);
+    const parsedTime = parseCheckInTime(timeText(booking.check_in_time, '14:00'));
     const day = toDateOnly(booking.check_in).split('-').map(Number);
     const checkInDate = (day.length === 3 && day.every(Number.isFinite))
       ? new Date(day[0], day[1] - 1, day[2], parsedTime.hours, parsedTime.minutes, 0)
@@ -598,7 +633,9 @@ router.post('/:reference/cancel', async (req, res, next) => {
         guestName: booking.guest_name,
         roomName: booking.room_name,
         checkIn: toDateOnly(booking.check_in),
-        checkOut: toDateOnly(booking.check_out)
+        checkOut: toDateOnly(booking.check_out),
+        checkInTime: timeText(booking.check_in_time, '14:00'),
+        checkOutTime: timeText(booking.check_out_time, '12:00')
       },
       'you'
     );
@@ -608,7 +645,7 @@ router.post('/:reference/cancel', async (req, res, next) => {
     await connection.commit();
 
     const view = await findBooking(booking.booking_reference, contact);
-    return res.json({ booking: bookingView(view, hours, new Date(), checkInTime) });
+    return res.json({ booking: bookingView(view, hours, new Date()) });
   } catch (err) {
     if (connection) {
       await connection.rollback().catch(() => { /* ignore rollback errors */ });
@@ -632,9 +669,7 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
     return res.status(429).json({ error: 'Too many attempts. Please try again later.' });
   }
   const contact = text(req.body && req.body.contact);
-  if (!contact) {
-    return res.status(400).json({ error: 'Enter the email or phone number you booked with.' });
-  }
+  // Contact is optional: the reservation reference alone is enough.
   const amount = Number(req.body && req.body.amount);
   const method = text(req.body && req.body.method).toUpperCase();
   const reference = text(req.body && req.body.reference);
@@ -651,7 +686,7 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
   try {
     const row = await findBooking(req.params.reference, contact);
     if (!row) {
-      return res.status(404).json({ error: 'We could not find a booking with that reference and contact detail.' });
+      return res.status(404).json({ error: 'We could not find a booking with that reference.' });
     }
     if (row.status !== 'PENDING' && row.status !== 'CONFIRMED') {
       return res.status(409).json({ error: `This booking is ${String(row.status).toLowerCase()} and cannot accept a deposit claim.` });
@@ -683,6 +718,7 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
 module.exports = router;
 module.exports.findBooking = findBooking;
 module.exports.bookingView = bookingView;
+module.exports.timeText = timeText;
 module.exports.parseCheckInTime = parseCheckInTime;
 module.exports.maskPhone = maskPhone;
 module.exports.cancelWindowHours = cancelWindowHours;

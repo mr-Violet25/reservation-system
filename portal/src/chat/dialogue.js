@@ -175,8 +175,8 @@ const ANSWERS = {
   policies: 'For our full stay policies (pets, smoking, children, cancellation, deposits), please see the policy section on our website or ask the front desk to confirm the details for your booking.',
   accessibility: 'Please let us know your accessibility needs and I will check with the front desk. Some rooms are on the ground floor.',
   weather: 'Leyte has a tropical climate. Please check a reliable forecast close to your travel date; sea conditions can affect island trips.',
-  booking_status: 'I can check your booking status. Please share your reference and the email or phone used.',
-  payment_status: 'I can check your payment balance. Please share your reference and the email or phone used.',
+  booking_status: 'I can check your booking status. Please share your booking reference.',
+  payment_status: 'I can check your payment balance. Please share your booking reference.',
   group_event: 'For weddings and group events, please share the event type, preferred date, number of guests and your contact details and I will pass this to the front desk.',
   modify_booking: 'Changes to an existing booking are handled by the front desk. Please share your reference and what you would like to change.',
   booking_problem: 'I am sorry to hear that. Please share your reference and details and I will connect you with the front desk right away.'
@@ -433,11 +433,8 @@ async function processMessage({ conversationId, message, pool }) {
     if (parsedSlots.contact) state.slots.contact = parsedSlots.contact;
     const ref = state.slots.reference;
     const contact = state.slots.contact;
-    if (!ref || !contact) {
-      const asks = [];
-      if (!ref) asks.push('your booking reference (e.g. SBR-...)');
-      if (!contact) asks.push('the email or phone you booked with');
-      const answer = `To look up your booking, please share ${asks.join(' and ')}.`;
+    if (!ref) {
+      const answer = 'To look up your booking, please share your booking reference (e.g. SBR-...).';
       const result = {
         intent: 'lookup_booking',
         confidence: confidence || 0.9,
@@ -455,7 +452,7 @@ async function processMessage({ conversationId, message, pool }) {
     }
     const { booking, error } = await lookupSkill.lookupBooking(ref, contact);
     if (error || !booking) {
-      const answer = error || 'We could not find a booking with that reference and contact detail.';
+      const answer = error || 'We could not find a booking with that reference.';
       const result = {
         intent: 'lookup_booking',
         confidence: confidence || 0.9,
@@ -471,7 +468,7 @@ async function processMessage({ conversationId, message, pool }) {
       };
       return withIntent(result, nlu);
     }
-    const answer = `Found it — ${booking.roomName}, ${booking.checkIn} to ${booking.checkOut}, ${booking.status}. Total ₱${booking.pricing.total}, paid ₱${booking.pricing.paid}, balance ₱${booking.pricing.balance}.`;
+    const answer = `Found it — ${booking.roomName}, ${booking.checkIn} ${booking.checkInTime} to ${booking.checkOut} ${booking.checkOutTime}, ${booking.status}. Total ₱${booking.pricing.total}, paid ₱${booking.pricing.paid}, balance ₱${booking.pricing.balance}.`;
     const lookupMessages = [replies.text(answer),
       replies.quickReplies('What would you like to do?', [
         { label: 'Cancel this booking', action: 'cancel_booking', payload: ref },

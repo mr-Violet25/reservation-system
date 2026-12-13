@@ -87,8 +87,8 @@ public final class JdbcUserRepository implements UserRepository {
     }
 
     @Override
-    public int countActiveAdmins() {
-        return scalarCount("SELECT COUNT(*) FROM users WHERE role = 'ADMIN' AND active = TRUE");
+    public int countActiveManagers() {
+        return scalarCount("SELECT COUNT(*) FROM users WHERE role = 'MANAGER' AND active = TRUE");
     }
 
     @Override

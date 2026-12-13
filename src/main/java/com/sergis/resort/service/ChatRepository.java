@@ -12,6 +12,12 @@ public interface ChatRepository {
     /** Conversations a staff member should look at: waiting for a human reply. */
     List<ChatConversation> waitingConversations();
 
+    /** All conversations, newest activity first (for the "All" filter). */
+    List<ChatConversation> allConversations();
+
+    /** Assign a conversation to a staff member (null unassigns). */
+    void assignConversation(int conversationId, Integer userId);
+
     /** Message history for one conversation, oldest first. */
     List<ChatMessage> messagesFor(int conversationId);
 

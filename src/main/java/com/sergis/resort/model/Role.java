@@ -7,6 +7,9 @@ import java.util.Set;
 /**
  * Staff role and the permissions it grants. The matrix is fixed by the plan:
  * roles are the only source of permissions, there is no per-user override.
+ *
+ * <p>Only two roles exist: {@link #FRONT_DESK} and {@link #MANAGER}. The former manager
+ * and administrator roles have been merged, so a manager holds every permission.
  */
 public enum Role {
 
@@ -25,26 +28,6 @@ public enum Role {
             Permission.DISCOUNT_LIMITED),
 
     MANAGER(
-            Permission.VIEW_ROOMS,
-            Permission.VIEW_GUESTS,
-            Permission.VIEW_RESERVATIONS,
-            Permission.VIEW_TODAY,
-            Permission.VIEW_CALENDAR,
-            Permission.MANAGE_GUESTS,
-            Permission.CREATE_RESERVATION,
-            Permission.EDIT_RESERVATION,
-            Permission.CANCEL_RESERVATION,
-            Permission.CHECK_IN_OUT,
-            Permission.RECORD_PAYMENT,
-            Permission.DISCOUNT_LIMITED,
-            Permission.DISCOUNT_ANY,
-            Permission.REFUND_PAYMENT,
-            Permission.MANAGE_ROOMS,
-            Permission.VIEW_REPORTS,
-            Permission.EXPORT_DATA,
-            Permission.MANAGE_WEBSITE),
-
-    ADMIN(
             Permission.VIEW_ROOMS,
             Permission.VIEW_GUESTS,
             Permission.VIEW_RESERVATIONS,

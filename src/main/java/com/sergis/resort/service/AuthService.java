@@ -64,7 +64,7 @@ public final class AuthService {
         String cleanFullName = requireText(fullName, "Full name", 100);
         PasswordPolicy.validate(password);
 
-        int id = users.insert(cleanUsername, cleanFullName, hasher.hash(password), Role.ADMIN);
+        int id = users.insert(cleanUsername, cleanFullName, hasher.hash(password), Role.MANAGER);
         User admin = users.findById(id)
                 .orElseThrow(() -> new IllegalStateException("The new administrator could not be read back"));
 

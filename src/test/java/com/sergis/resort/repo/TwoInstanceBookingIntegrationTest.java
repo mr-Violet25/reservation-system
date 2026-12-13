@@ -72,7 +72,7 @@ class TwoInstanceBookingIntegrationTest {
 
         // The actor is built directly, so the test does not depend on a password.
         JdbcUserRepository users = new JdbcUserRepository(databaseA);
-        actor = users.findById(users.insert(TEST_USER, "Integration Test", "unused-hash", Role.ADMIN))
+        actor = users.findById(users.insert(TEST_USER, "Integration Test", "unused-hash", Role.MANAGER))
                 .orElseThrow();
         JdbcGuestRepository guests = new JdbcGuestRepository(databaseA);
         guest = guests.findById(guests.insert(TEST_GUEST, null, null, null)).orElseThrow();
@@ -123,7 +123,8 @@ class TwoInstanceBookingIntegrationTest {
         return () -> {
             barrier.await();
             try {
-                service.create(actor, guest.id(), room.id(), checkIn, checkOut, 2, null,
+                service.create(actor, guest.id(), room.id(), checkIn, java.time.LocalTime.of(14, 0),
+                        checkOut, java.time.LocalTime.of(12, 0), 2, null,
                         "two-instance race", null);
                 return true;
             } catch (BookingException | AccessDeniedException expected) {

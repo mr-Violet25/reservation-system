@@ -166,12 +166,20 @@ const booking = {
   roomName: 'Room 101',
   checkIn: '2027-01-10',
   checkOut: '2027-01-12',
+  checkInTime: '14:00',
+  checkOutTime: '11:30',
   numGuests: 2,
   nightlyTotal: 5000,
   serviceCharge: 0,
   tax: 0,
   total: 5000
 };
+
+test('the confirmation carries the reserved times, not just the dates', () => {
+  const mail = confirmationEmail(booking);
+  assert.match(mail.body, /from 14:00/);
+  assert.match(mail.body, /until 11:30/);
+});
 
 test('the confirmation carries the reference, the totals and the manage link', () => {
   const mail = confirmationEmail(booking);

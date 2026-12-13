@@ -2,6 +2,8 @@ package com.sergis.resort.ui;
 
 import com.github.lgooddatepicker.components.DatePicker;
 import com.github.lgooddatepicker.components.DatePickerSettings;
+import com.github.lgooddatepicker.components.TimePicker;
+import com.github.lgooddatepicker.components.TimePickerSettings;
 import com.sergis.resort.Services;
 import com.sergis.resort.model.Guest;
 import com.sergis.resort.model.PaymentMethod;
@@ -44,6 +46,7 @@ import java.awt.SystemColor;
 import java.awt.Window;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 /**
  * Creates or edits a reservation. Room choices come from the service (only free rooms), the
@@ -61,6 +64,8 @@ public final class ReservationDialog extends JDialog {
     private final JButton newGuestButton = new JButton("New guest…");
     private final DatePicker checkInPicker;
     private final DatePicker checkOutPicker;
+    private final TimePicker checkInTimePicker;
+    private final TimePicker checkOutTimePicker;
     private final JSpinner guestCountSpinner = new JSpinner(new SpinnerNumberModel(1, 1, 20, 1));
     private final JComboBox<Room> roomCombo = new JComboBox<>();
     private final JTextField discountField = new JTextField("0", 6);
@@ -99,6 +104,8 @@ public final class ReservationDialog extends JDialog {
 
         checkInPicker = datePicker();
         checkOutPicker = datePicker();
+        checkInTimePicker = timePicker();
+        checkOutTimePicker = timePicker();
 
         quoteTimer = new Timer(250, e -> refreshQuote());
         quoteTimer.setRepeats(false);
@@ -110,6 +117,18 @@ public final class ReservationDialog extends JDialog {
             LocalDate start = initialCheckIn == null ? LocalDate.now() : initialCheckIn;
             checkInPicker.setDate(start);
             checkOutPicker.setDate(start.plusDays(1));
+            checkInTimePicker.setTime(LocalTime.of(14, 0));
+            checkOutTimePicker.setTime(LocalTime.of(12, 0));
+            Async.runQuietly(() -> services.reservations().defaultCheckInTime(), time -> {
+                if (existing == null && LocalTime.of(14, 0).equals(checkInTimePicker.getTime())) {
+                    checkInTimePicker.setTime(time);
+                }
+            }, error -> { /* keep the standard fallback */ });
+            Async.runQuietly(() -> services.reservations().defaultCheckOutTime(), time -> {
+                if (existing == null && LocalTime.of(12, 0).equals(checkOutTimePicker.getTime())) {
+                    checkOutTimePicker.setTime(time);
+                }
+            }, error -> { /* keep the standard fallback */ });
         }
 
         loadGuests("");
@@ -160,8 +179,15 @@ public final class ReservationDialog extends JDialog {
         guestPicker.add(newGuestButton);
         addRow(form, constraints, 0, "Guest *", guestPicker);
 
-        addRow(form, constraints, 1, "Check-in *", checkInPicker);
-        addRow(form, constraints, 2, "Check-out *", checkOutPicker);
+        JPanel checkInPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        checkInPanel.add(checkInPicker);
+        checkInPanel.add(checkInTimePicker);
+        addRow(form, constraints, 1, "Check-in *", checkInPanel);
+
+        JPanel checkOutPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        checkOutPanel.add(checkOutPicker);
+        checkOutPanel.add(checkOutTimePicker);
+        addRow(form, constraints, 2, "Check-out *", checkOutPanel);
         addRow(form, constraints, 3, "Guests *", guestCountSpinner);
         addRow(form, constraints, 4, "Room *", roomCombo);
 
@@ -279,6 +305,20 @@ public final class ReservationDialog extends JDialog {
                 scheduleQuote();
             }
         });
+        checkInTimePicker.addTimeChangeListener(event -> {
+            if (!populating) {
+                loadRooms();
+                scheduleQuote();
+                updateSaveEnabled();
+            }
+        });
+        checkOutTimePicker.addTimeChangeListener(event -> {
+            if (!populating) {
+                loadRooms();
+                scheduleQuote();
+                updateSaveEnabled();
+            }
+        });
         roomCombo.addActionListener(e -> {
             if (!populating) {
                 applyRoomCapacity();
@@ -332,6 +372,8 @@ public final class ReservationDialog extends JDialog {
                 try {
                     checkInPicker.setDate(reservation.checkIn());
                     checkOutPicker.setDate(reservation.checkOut());
+                    checkInTimePicker.setTime(reservation.checkInTime());
+                    checkOutTimePicker.setTime(reservation.checkOutTime());
                     guestCountSpinner.setValue(reservation.numGuests());
                     discountField.setText(reservation.discountPercent().stripTrailingZeros().toPlainString());
                     notesArea.setText(reservation.notes() == null ? "" : reservation.notes());
@@ -406,6 +448,8 @@ public final class ReservationDialog extends JDialog {
     private void loadRooms() {
         LocalDate in = checkInPicker.getDate();
         LocalDate out = checkOutPicker.getDate();
+        LocalTime inTime = checkInTimePicker.getTime();
+        LocalTime outTime = checkOutTimePicker.getTime();
         if (in == null || out == null || !out.isAfter(in)) {
             roomCombo.removeAllItems();
             return;
@@ -414,7 +458,10 @@ public final class ReservationDialog extends JDialog {
         Integer keep = pendingRoomId != null ? pendingRoomId : selectedRoomId();
         int generation = ++availabilityGeneration;
 
-        Async.run(roomCombo, () -> services.reservations().availableRooms(actor, in, out, excludeId), rooms -> {
+        Async.run(roomCombo, () -> inTime == null || outTime == null
+                        ? services.reservations().availableRooms(actor, in, out, excludeId)
+                        : services.reservations().availableRooms(actor, in, inTime, out, outTime,
+                        excludeId), rooms -> {
             if (generation != availabilityGeneration) {
                 return; // A newer date was chosen; this answer is stale.
             }
@@ -513,16 +560,22 @@ public final class ReservationDialog extends JDialog {
         Room room = selectedRoom();
         LocalDate in = checkInPicker.getDate();
         LocalDate out = checkOutPicker.getDate();
+        LocalTime inTime = checkInTimePicker.getTime();
+        LocalTime outTime = checkOutTimePicker.getTime();
 
         if (guest == null) {
             Ui.info(this, "Choose the guest, or add a new one.");
             return;
         }
-        if (in == null || out == null) {
-            Ui.info(this, "Choose the check-in and check-out dates.");
+        if (in == null || out == null || inTime == null || outTime == null) {
+            Ui.info(this, "Choose the check-in and check-out dates and times.");
             return;
         }
         if (!out.isAfter(in)) {
+            Ui.info(this, "Check-out must be after check-in.");
+            return;
+        }
+        if (!out.atTime(outTime).isAfter(in.atTime(inTime))) {
             Ui.info(this, "Check-out must be after check-in.");
             return;
         }
@@ -559,10 +612,10 @@ public final class ReservationDialog extends JDialog {
         InitialDeposit finalDeposit = deposit;
 
         Async.run(saveButton, () -> existing == null
-                        ? services.reservations().create(actor, guest.id(), room.id(), in, out, guests,
-                        discount, notes, finalDeposit)
-                        : services.reservations().update(actor, existing.id(), room.id(), in, out,
-                        guests, discount, notes),
+                        ? services.reservations().create(actor, guest.id(), room.id(), in, inTime,
+                        out, outTime, guests, discount, notes, finalDeposit)
+                        : services.reservations().update(actor, existing.id(), room.id(), in, inTime,
+                        out, outTime, guests, discount, notes),
                 saved -> {
                     onSaved.run();
                     dispose();
@@ -576,11 +629,19 @@ public final class ReservationDialog extends JDialog {
     private void updateSaveEnabled() {
         boolean valid = selectedGuest() != null
                 && selectedRoom() != null
-                && checkInPicker.getDate() != null
-                && checkOutPicker.getDate() != null
-                && checkOutPicker.getDate().isAfter(checkInPicker.getDate())
+                && stayValid()
                 && discountParses();
         saveButton.setEnabled(valid);
+    }
+
+    private boolean stayValid() {
+        LocalDate in = checkInPicker.getDate();
+        LocalDate out = checkOutPicker.getDate();
+        LocalTime inTime = checkInTimePicker.getTime();
+        LocalTime outTime = checkOutTimePicker.getTime();
+        return in != null && out != null && inTime != null && outTime != null
+                && out.isAfter(in)
+                && out.atTime(outTime).isAfter(in.atTime(inTime));
     }
 
     private boolean discountParses() {
@@ -641,6 +702,17 @@ public final class ReservationDialog extends JDialog {
                 return this;
             }
         };
+    }
+
+    private static TimePicker timePicker() {
+        TimePickerSettings settings = new TimePickerSettings();
+        settings.use24HourClockFormat();
+        settings.setDisplaySpinnerButtons(true);
+        settings.generatePotentialMenuTimes(TimePickerSettings.TimeIncrement.FifteenMinutes,
+                LocalTime.of(0, 0), LocalTime.of(23, 45));
+        TimePicker picker = new TimePicker(settings);
+        picker.setPreferredSize(new Dimension(110, 26));
+        return picker;
     }
 
     private static DatePicker datePicker() {

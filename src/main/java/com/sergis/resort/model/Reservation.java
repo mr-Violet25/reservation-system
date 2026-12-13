@@ -3,6 +3,7 @@ package com.sergis.resort.model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 
 /**
@@ -18,6 +19,8 @@ public record Reservation(
         int roomId,
         LocalDate checkIn,
         LocalDate checkOut,
+        LocalTime checkInTime,
+        LocalTime checkOutTime,
         int numGuests,
         BigDecimal subtotal,
         BigDecimal discountPercent,
@@ -35,6 +38,15 @@ public record Reservation(
 
     public DateRange dateRange() {
         return new DateRange(checkIn, checkOut);
+    }
+
+    /** The exact moment the room is promised, not just the day. */
+    public LocalDateTime checkInAt() {
+        return checkIn.atTime(checkInTime);
+    }
+
+    public LocalDateTime checkOutAt() {
+        return checkOut.atTime(checkOutTime);
     }
 
     /** The room total after the discount, before service charge and tax. */

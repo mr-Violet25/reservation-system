@@ -28,6 +28,7 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * The front-desk dashboard: today's four numbers, then arrivals, departures and in-house
@@ -148,7 +149,7 @@ public final class TodayPanel extends JPanel implements Refreshable {
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {160, 120, 95, 95, 55, 100, 100, 100, 110};
+        int[] widths = {160, 120, 130, 130, 55, 100, 100, 100, 110};
         for (int column = 0; column < widths.length; column++) {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
@@ -233,14 +234,16 @@ public final class TodayPanel extends JPanel implements Refreshable {
         if (selected == null) {
             return;
         }
+        LocalDateTime now = LocalDateTime.now();
         final String reason;
-        if (LocalDate.now().isBefore(selected.checkIn())) {
+        if (now.isBefore(selected.checkInAt())) {
+            String due = Ui.date(selected.checkIn()) + " " + Ui.time(selected.checkInTime());
             if (actor.role() == Role.FRONT_DESK) {
-                Ui.info(this, "This guest is not due until " + Ui.date(selected.checkIn()) + ".");
+                Ui.info(this, "This guest is not due until " + due + ".");
                 return;
             }
             String entered = Ui.prompt(this,
-                    "This guest is not due until " + Ui.date(selected.checkIn())
+                    "This guest is not due until " + due
                             + ". Enter the reason for checking in early:",
                     "Early check-in");
             if (entered == null) {

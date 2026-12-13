@@ -158,6 +158,86 @@ class ReservationServiceTest {
     }
 
     @Test
+    void aNewBookingUsesTheStandardTimesFromSettings() throws Exception {
+        settings.setCheckInTime(java.time.LocalTime.of(15, 0));
+
+        Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(3), 2, null);
+
+        assertEquals(java.time.LocalTime.of(15, 0), created.checkInTime());
+        assertEquals(java.time.LocalTime.of(12, 0), created.checkOutTime());
+    }
+
+    @Test
+    void timesDoNotChangeNightsOrThePrice() throws Exception {
+        Reservation morning = service.create(frontDesk, guest.id(), room101.id(),
+                TODAY.plusDays(1), java.time.LocalTime.of(9, 0),
+                TODAY.plusDays(3), java.time.LocalTime.of(8, 0), 2, null, null, null);
+        Reservation evening = service.create(frontDesk, guest.id(), villa.id(),
+                TODAY.plusDays(1), java.time.LocalTime.of(18, 0),
+                TODAY.plusDays(3), java.time.LocalTime.of(23, 0), 2, null, null, null);
+
+        assertEquals(morning.nights(), evening.nights());
+        assertEquals(new BigDecimal("5000.00"), morning.subtotal());
+        assertEquals(new BigDecimal("24000.00"), evening.subtotal());
+    }
+
+    @Test
+    void theSameDayIsAllowedWhenTheEarlierGuestLeavesInTime() throws Exception {
+        service.create(frontDesk, guest.id(), room101.id(), TODAY.plusDays(1),
+                java.time.LocalTime.of(14, 0), TODAY.plusDays(4),
+                java.time.LocalTime.of(12, 0), 2, null, null, null);
+
+        Reservation second = service.create(frontDesk, guest.id(), room101.id(),
+                TODAY.plusDays(4), java.time.LocalTime.of(14, 0), TODAY.plusDays(6),
+                java.time.LocalTime.of(12, 0), 2, null, null, null);
+
+        assertEquals(TODAY.plusDays(4), second.checkIn());
+    }
+
+    @Test
+    void aLateCheckoutBlocksAnEarlierSameDayArrival() throws Exception {
+        service.create(frontDesk, guest.id(), room101.id(), TODAY.plusDays(1),
+                java.time.LocalTime.of(14, 0), TODAY.plusDays(4),
+                java.time.LocalTime.of(15, 0), 2, null, null, null);
+
+        BookingException error = assertThrows(BookingException.class,
+                () -> service.create(frontDesk, guest.id(), room101.id(), TODAY.plusDays(4),
+                        java.time.LocalTime.of(14, 0), TODAY.plusDays(6),
+                        java.time.LocalTime.of(12, 0), 2, null, null, null));
+        assertTrue(error.getMessage().contains("already booked"));
+    }
+
+    @Test
+    void timeAwareAvailabilityHidesARoomWithALateCheckout() throws Exception {
+        service.create(frontDesk, guest.id(), room101.id(), TODAY.plusDays(1),
+                java.time.LocalTime.of(14, 0), TODAY.plusDays(4),
+                java.time.LocalTime.of(15, 0), 2, null, null, null);
+
+        List<Room> tooEarly = service.availableRooms(frontDesk, TODAY.plusDays(4),
+                java.time.LocalTime.of(14, 0), TODAY.plusDays(6),
+                java.time.LocalTime.of(12, 0), null);
+        List<Room> afterCheckout = service.availableRooms(frontDesk, TODAY.plusDays(4),
+                java.time.LocalTime.of(16, 0), TODAY.plusDays(6),
+                java.time.LocalTime.of(12, 0), null);
+
+        assertTrue(tooEarly.stream().noneMatch(room -> room.id() == room101.id()));
+        assertTrue(afterCheckout.stream().anyMatch(room -> room.id() == room101.id()));
+    }
+
+    @Test
+    void checkInBeforeTheScheduledTimeNeedsAManagerOverride() throws Exception {
+        Reservation created = create(room101, TODAY, TODAY.plusDays(2), 2, null);
+        payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test",
+                frontDesk.id());
+
+        assertThrows(BookingException.class, () -> service.checkIn(frontDesk, created.id(), null));
+        service.checkIn(manager, created.id(), "Guest arrived early");
+
+        assertEquals(ReservationStatus.CHECKED_IN,
+                reservations.findById(created.id()).orElseThrow().status());
+    }
+
+    @Test
     void backToBackStaysAreAllowed() throws Exception {
         create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
         Reservation second = create(room101, TODAY.plusDays(4), TODAY.plusDays(6), 2, null);
@@ -176,7 +256,7 @@ class ReservationServiceTest {
     @Test
     void checkedOutStaysDoNotBlockTheRoom() throws Exception {
         Reservation first = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(first.id(), first.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
         service.checkIn(frontDesk, first.id(), null);
         service.checkOut(frontDesk, first.id());
@@ -207,7 +287,7 @@ class ReservationServiceTest {
     @Test
     void editingAnInHouseStayCannotMoveTheRoom() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
         service.checkIn(frontDesk, created.id(), null);
 
@@ -218,7 +298,7 @@ class ReservationServiceTest {
     @Test
     void frontDeskCannotChangeAnInHouseStaysDates() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
         service.checkIn(frontDesk, created.id(), null);
 
@@ -229,7 +309,7 @@ class ReservationServiceTest {
     @Test
     void managerCanShortenAnInHouseStay() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
         service.checkIn(frontDesk, created.id(), null);
 
@@ -241,9 +321,26 @@ class ReservationServiceTest {
     }
 
     @Test
+    void aManagerCanShortenAnInHouseStayToAnEarlierCheckoutTime() throws Exception {
+        Reservation created = create(room101, TODAY, TODAY.plusDays(3), 2, null);
+        clock.advance(Duration.ofHours(7));
+        payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test",
+                frontDesk.id());
+        service.checkIn(frontDesk, created.id(), null);
+
+        Reservation shortened = service.update(manager, created.id(), room101.id(), TODAY,
+                java.time.LocalTime.of(14, 0), TODAY.plusDays(3),
+                java.time.LocalTime.of(10, 0), 2, null, null);
+
+        assertTrue(shortened.checkOutAt().isBefore(created.checkOutAt()));
+        assertEquals(created.total(), shortened.total());
+        assertEquals(ReservationStatus.CHECKED_IN, shortened.status());
+    }
+
+    @Test
     void anInHouseStayCannotBeExtended() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
         service.checkIn(frontDesk, created.id(), null);
 
@@ -254,7 +351,7 @@ class ReservationServiceTest {
     @Test
     void inHouseGuestsCannotBeCancelled() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
         service.checkIn(frontDesk, created.id(), null);
 
@@ -304,8 +401,21 @@ class ReservationServiceTest {
     @Test
     void checkingInOnTheArrivalDayNeedsNoOverride() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
+        service.checkIn(frontDesk, created.id(), null);
+
+        assertEquals(ReservationStatus.CHECKED_IN,
+                reservations.findById(created.id()).orElseThrow().status());
+    }
+
+    @Test
+    void anArrivalAfterTheScheduledTimeChecksInWithoutAnOverride() throws Exception {
+        Reservation created = create(room101, TODAY, TODAY.plusDays(2), 2, null);
+        clock.advance(Duration.ofHours(7));
+        payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test",
+                frontDesk.id());
+
         service.checkIn(frontDesk, created.id(), null);
 
         assertEquals(ReservationStatus.CHECKED_IN,
@@ -346,7 +456,7 @@ class ReservationServiceTest {
     @Test
     void theLifecycleIsAudited() throws Exception {
         Reservation created = create(room101, TODAY.plusDays(1), TODAY.plusDays(4), 2, null);
-        clock.advance(Duration.ofDays(1));
+        clock.advance(Duration.ofDays(1).plusHours(7));
         payments.insert(created.id(), created.total(), PaymentMethod.CASH, "OR", "test", frontDesk.id());
         service.checkIn(frontDesk, created.id(), null);
         service.checkOut(frontDesk, created.id());

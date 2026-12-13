@@ -33,16 +33,12 @@ class PermissionMatrixTest {
 
     @Test
     void managerAddsSupervisoryPermissions() {
-        Set<Permission> expected = EnumSet.copyOf(SHARED);
-        expected.addAll(EnumSet.of(Permission.DISCOUNT_ANY, Permission.REFUND_PAYMENT,
-                Permission.MANAGE_ROOMS, Permission.VIEW_REPORTS, Permission.EXPORT_DATA,
-                Permission.MANAGE_WEBSITE));
-        assertEquals(expected, Role.MANAGER.permissions());
+        assertEquals(EnumSet.allOf(Permission.class), Role.MANAGER.permissions());
     }
 
     @Test
-    void adminHasEveryPermission() {
-        assertEquals(EnumSet.allOf(Permission.class), Role.ADMIN.permissions());
+    void managerHasEveryPermission() {
+        assertEquals(EnumSet.allOf(Permission.class), Role.MANAGER.permissions());
     }
 
     @Test
@@ -57,13 +53,7 @@ class PermissionMatrixTest {
         assertFalse(Role.FRONT_DESK.has(Permission.MANAGE_SETTINGS));
     }
 
-    @Test
-    void managerLacksAdminOnlyPermissions() {
-        assertFalse(Role.MANAGER.has(Permission.MANAGE_USERS));
-        assertFalse(Role.MANAGER.has(Permission.VIEW_AUDIT_LOG));
-        assertFalse(Role.MANAGER.has(Permission.MANAGE_SETTINGS));
-        assertTrue(Role.MANAGER.has(Permission.REFUND_PAYMENT));
-    }
+
 
     @Test
     void permissionSetsCannotBeMutated() {
@@ -85,7 +75,7 @@ class PermissionMatrixTest {
     @Test
     void authzRejectsADeactivatedAccount() {
         assertThrows(AccessDeniedException.class,
-                () -> Authz.require(user(Role.ADMIN, false), Permission.MANAGE_USERS));
+                () -> Authz.require(user(Role.MANAGER, false), Permission.MANAGE_USERS));
     }
 
     @Test

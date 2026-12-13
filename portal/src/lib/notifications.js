@@ -126,7 +126,8 @@ function expiryEmail(booking) {
     body: [
       `Hello ${booking.guestName},`,
       '',
-      `Your online booking ${booking.reference} (${booking.roomName}, ${prettyDate(booking.checkIn)})`,
+      `Your online booking ${booking.reference} (${booking.roomName}, ${prettyDate(booking.checkIn)}`
+        + `${booking.checkInTime ? ` from ${String(booking.checkInTime).slice(0, 5)}` : ''})`,
       'was released because no deposit reached us within the hold period.',
       '',
       'You can book again here: ' + publicUrl(),

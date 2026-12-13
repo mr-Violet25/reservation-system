@@ -13,7 +13,6 @@ const cancelButton = document.getElementById('cancel-booking');
 const lookupModal = document.getElementById('booking-lookup-modal');
 
 let currentBooking = null;
-let currentContact = '';
 let lookupTrigger = null;
 
 function money(value) {
@@ -28,6 +27,11 @@ function prettyDate(iso) {
   return new Date(year, month - 1, day).toLocaleDateString('en-PH', {
     weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'
   });
+}
+
+function prettyTime(value) {
+  const match = /^(\d{1,2}:\d{2})/.exec(String(value == null ? '' : value));
+  return match ? match[1] : '';
 }
 
 function setText(id, value) {
@@ -54,8 +58,10 @@ function render(booking) {
   setText('card-reference', booking.reference);
   setText('card-room', booking.roomName);
   setText('card-guest', booking.guestName);
-  setText('card-checkin', prettyDate(booking.checkIn));
-  setText('card-checkout', prettyDate(booking.checkOut));
+  setText('card-checkin', [prettyDate(booking.checkIn), prettyTime(booking.checkInTime)]
+    .filter(Boolean).join(' · '));
+  setText('card-checkout', [prettyDate(booking.checkOut), prettyTime(booking.checkOutTime)]
+    .filter(Boolean).join(' · '));
   setText('card-guests', `${booking.numGuests} guest${booking.numGuests === 1 ? '' : 's'}`);
   setText('card-contact', [booking.guestEmail, booking.guestPhone].filter(Boolean).join(' · '));
 
@@ -96,10 +102,11 @@ function render(booking) {
   }
 }
 
-async function lookup(reference, contact) {
+async function lookup(reference) {
   clearError();
+  const params = new URLSearchParams({ reference });
   const response = await fetch(
-    `/api/reservations/lookup?reference=${encodeURIComponent(reference)}&contact=${encodeURIComponent(contact)}`,
+    `/api/reservations/lookup?${params.toString()}`,
     { headers: { Accept: 'application/json' } }
   );
   const data = await response.json().catch(() => ({}));
@@ -107,16 +114,14 @@ async function lookup(reference, contact) {
     card.hidden = true;
     throw new Error(data.error || 'We could not find that booking.');
   }
-  currentContact = contact;
   render(data.booking);
 }
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const reference = document.getElementById('lookup-reference').value.trim();
-  const contact = document.getElementById('lookup-contact').value.trim();
-  if (!reference || !contact) {
-    showError('Enter both your booking reference and the email or mobile number you booked with.');
+  if (!reference) {
+    showError('Enter your booking reference.');
     return;
   }
 
@@ -125,7 +130,7 @@ form.addEventListener('submit', async (event) => {
   const label = button.textContent;
   button.textContent = 'Looking up…';
   try {
-    await lookup(reference, contact);
+    await lookup(reference);
   } catch (err) {
     showError(err.message);
   } finally {
@@ -135,7 +140,7 @@ form.addEventListener('submit', async (event) => {
 });
 
 cancelButton.addEventListener('click', async () => {
-  if (!currentBooking || !currentContact) {
+  if (!currentBooking) {
     return;
   }
   const confirmed = window.confirm(
@@ -154,7 +159,7 @@ cancelButton.addEventListener('click', async () => {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ contact: currentContact })
+        body: JSON.stringify({})
       }
     );
     const data = await response.json().catch(() => ({}));
@@ -205,17 +210,13 @@ function printBooking() {
 // email) prefilled, so the page can look up immediately.
 const params = new URLSearchParams(window.location.search);
 const prefilledReference = params.get('ref');
-const prefilledEmail = params.get('email');
 if (prefilledReference) {
   document.getElementById('lookup-reference').value = prefilledReference;
 }
-if (prefilledEmail) {
-  document.getElementById('lookup-contact').value = prefilledEmail;
-}
-if (prefilledReference && prefilledEmail) {
+if (prefilledReference) {
   // One lookup serves both the prefilled view and the print link; calling it
   // twice raced the two renders and spent the rate limit twice.
-  lookup(prefilledReference, prefilledEmail)
+  lookup(prefilledReference)
     .then(() => {
       if (params.get('print') === '1') {
         window.print();
@@ -240,10 +241,8 @@ function openLookupModal(trigger) {
   document.getElementById('nav-toggle')?.setAttribute('aria-expanded', 'false');
 
   const reference = trigger?.dataset.bookingRef || '';
-  const email = trigger?.dataset.bookingEmail || '';
 
   if (reference) document.getElementById('lookup-reference').value = reference;
-  if (email) document.getElementById('lookup-contact').value = email;
   clearError();
 
   lookupModal.classList.add('open');
@@ -252,13 +251,11 @@ function openLookupModal(trigger) {
 
   const focusTarget = !reference
     ? document.getElementById('lookup-reference')
-    : !email
-      ? document.getElementById('lookup-contact')
-      : document.getElementById('lookup-submit');
+    : document.getElementById('lookup-submit');
   focusTarget?.focus({ preventScroll: true });
 
-  if (reference && email) {
-    lookup(reference, email)
+  if (reference) {
+    lookup(reference)
       .then(() => {
         if (trigger?.hasAttribute('data-booking-lookup-print')) printBooking();
       })

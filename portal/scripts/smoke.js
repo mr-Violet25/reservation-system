@@ -61,8 +61,21 @@ function isoDate(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** The standard instants a date-only search assumes, from the shared settings. */
+async function stayTimes() {
+  const [rows] = await pool.query(
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('check_in_time','check_out_time')"
+  );
+  const values = Object.fromEntries(rows.map((row) => [row.setting_key, row.setting_value]));
+  return {
+    checkInTime: String(values.check_in_time || '14:00').slice(0, 5),
+    checkOutTime: String(values.check_out_time || '12:00').slice(0, 5)
+  };
+}
+
 /** A two-night stay for one room that no blocking reservation overlaps. */
 async function freeDates(roomId) {
+  const times = await stayTimes();
   for (let offset = 120; offset < 300; offset += 2) {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
@@ -71,9 +84,10 @@ async function freeDates(roomId) {
     end.setDate(end.getDate() + 2);
     const [[conflict]] = await pool.query(
       `SELECT COUNT(*) AS n FROM reservations
-        WHERE room_id = ? AND status IN ('CONFIRMED','CHECKED_IN')
-          AND check_in < ? AND check_out > ?`,
-      [roomId, isoDate(end), isoDate(start)]
+        WHERE room_id = ? AND status IN ('PENDING','CONFIRMED','CHECKED_IN')
+          AND TIMESTAMP(check_in, check_in_time) < TIMESTAMP(?, ?)
+          AND TIMESTAMP(?, ?) < TIMESTAMP(check_out, check_out_time)`,
+      [roomId, isoDate(end), times.checkOutTime, isoDate(start), times.checkInTime]
     );
     if (conflict.n === 0) {
       return { checkIn: isoDate(start), checkOut: isoDate(end) };
@@ -82,8 +96,8 @@ async function freeDates(roomId) {
   throw new Error('no free dates found within the next 300 days');
 }
 
-function bookingBody(room, dates, name) {
-  return {
+function bookingBody(room, dates, name, times) {
+  const body = {
     guestName: name,
     guestPhone: '+63 900 000 0000',
     roomId: room.id,
@@ -93,6 +107,11 @@ function bookingBody(room, dates, name) {
     notes: 'Smoke test booking',
     consent: true
   };
+  if (times) {
+    body.checkInTime = times.checkInTime;
+    body.checkOutTime = times.checkOutTime;
+  }
+  return body;
 }
 
 async function cleanup() {
@@ -141,9 +160,17 @@ async function main() {
       && list.body.rooms.every((r) => r.id && r.name && r.rate_per_night !== undefined),
     `${list.status}, ${list.body && list.body.rooms ? list.body.rooms.length : 0} rooms`);
 
+  check('GET /api/rooms exposes the standard arrival and departure times',
+    /^\d{2}:\d{2}$/.test(list.body.checkInTime || '') && /^\d{2}:\d{2}$/.test(list.body.checkOutTime || ''),
+    `${list.body.checkInTime} to ${list.body.checkOutTime}`);
+
   const badDates = await api('/api/rooms?checkIn=2026-06-10&checkOut=2026-06-09');
   check('GET /api/rooms rejects a backwards date range',
     badDates.status === 400, `${badDates.status}`);
+
+  const badTimes = await api('/api/rooms?checkIn=2026-06-10&checkOut=2026-06-12&checkInTime=25:00');
+  check('GET /api/rooms rejects an impossible arrival time',
+    badTimes.status === 400, `${badTimes.status}`);
 
   // Book a room housekeeping has cleared: dirty and out-of-order rooms are
   // deliberately absent from the availability list, so the marketing list alone
@@ -166,6 +193,15 @@ async function main() {
     availability.status === 200 && Array.isArray(availability.body.rooms)
       && availability.body.rooms.some((r) => r.id === room.id),
     `${availability.body && availability.body.rooms ? availability.body.rooms.length : 0} rooms free`);
+
+  const customTimes = await api(
+    `/api/rooms?checkIn=${dates.checkIn}&checkOut=${dates.checkOut}`
+    + '&checkInTime=15:30&checkOutTime=11:15&guests=1');
+  check('GET /api/rooms searches the times the guest chose',
+    customTimes.status === 200 && customTimes.body.checkInTime === '15:30'
+      && customTimes.body.checkOutTime === '11:15'
+      && customTimes.body.rooms.some((r) => r.id === room.id),
+    `${customTimes.body && customTimes.body.checkInTime} to ${customTimes.body && customTimes.body.checkOutTime}`);
 
   // A room housekeeping has not cleared must stay off the booking page and be refused.
   const [[outOfOrder]] = await pool.query(
@@ -224,10 +260,11 @@ async function main() {
   check('a booking without privacy consent is rejected', noConsent.status === 400,
     `${noConsent.status}`);
 
+  const chosenTimes = { checkInTime: '15:30', checkOutTime: '11:15' };
   const created1 = await api('/api/reservations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(bookingBody(room, dates, `Smoke Guest ${Date.now()}`))
+    body: JSON.stringify(bookingBody(room, dates, `Smoke Guest ${Date.now()}`, chosenTimes))
   });
   const reservation1 = created1.body && created1.body.reservation;
   if (reservation1) {
@@ -238,7 +275,9 @@ async function main() {
   check('POST /api/reservations creates an online booking',
     created1.status === 201 && reservation1 && reservation1.booking_source === 'ONLINE'
       && /^SBR-[2-9A-Z]{8}$/.test(reservation1.booking_reference || '')
-      && reservation1.status === 'CONFIRMED' && Number(reservation1.discount_percent) === 0
+      && reservation1.status === 'PENDING' && Number(reservation1.discount_percent) === 0
+      && String(reservation1.check_in_time).startsWith(chosenTimes.checkInTime)
+      && String(reservation1.check_out_time).startsWith(chosenTimes.checkOutTime)
       && Number(reservation1.total) === Math.round(Number(room.rate_per_night) * nights * 100) / 100,
     `#${reservation1 && reservation1.id}, ref ${reservation1 && reservation1.booking_reference}, total ${reservation1 && reservation1.total}`);
 
@@ -248,9 +287,13 @@ async function main() {
     check('a guest can open the booking with its reference and phone',
       lookup.status === 200 && lookup.body.booking.reference === reservation1.booking_reference,
       `${lookup.status}`);
+    const noContact = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`);
+    check('a guest can open the booking with its reference alone',
+      noContact.status === 200 && noContact.body.booking.reference === reservation1.booking_reference,
+      `${noContact.status}`);
     const wrongContact = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`
       + '&contact=nobody%40example.com');
-    check('a booking reference alone does not reveal the booking',
+    check('a wrong contact still does not match the booking',
       wrongContact.status === 404, `${wrongContact.status}`);
   }
 
@@ -261,7 +304,7 @@ async function main() {
     : null;
   check('the online booking is stored in MySQL with the same price',
     stored && stored.booking_source === 'ONLINE' && stored.created_by === null
-      && Number(stored.total) === Number(reservation1.total) && stored.status === 'CONFIRMED',
+      && Number(stored.total) === Number(reservation1.total) && stored.status === 'PENDING',
     stored ? `${stored.booking_source}, created_by=${stored.created_by}` : 'not stored');
 
   const duplicate = await api('/api/reservations', {
@@ -300,9 +343,11 @@ async function main() {
 
   const [[doubleBooked]] = await pool.query(
     `SELECT COUNT(*) AS n FROM reservations
-      WHERE room_id = ? AND status IN ('CONFIRMED','CHECKED_IN')
-        AND check_in < ? AND check_out > ?`,
-    [room.id, raceDates.checkOut, raceDates.checkIn]
+      WHERE room_id = ? AND status IN ('PENDING','CONFIRMED','CHECKED_IN')
+        AND TIMESTAMP(check_in, check_in_time) < TIMESTAMP(?, ?)
+        AND TIMESTAMP(?, ?) < TIMESTAMP(check_out, check_out_time)`,
+    [room.id, raceDates.checkOut, (await stayTimes()).checkOutTime,
+      raceDates.checkIn, (await stayTimes()).checkInTime]
   );
   check('the database holds only one winner for those dates',
     doubleBooked.n === 1, `${doubleBooked.n} blocking reservations`);
@@ -376,13 +421,18 @@ async function main() {
   const watermarkBefore = (await pool.query(
     'SELECT MAX(updated_at) AS latest FROM conversations'))[0][0].latest;
 
-  const escalateId = uuid();
-  a.emit('message', {
-    conversationId: joinedA.conversationId,
-    message: 'Do you host weddings next June?',
-    clientId: escalateId
-  });
-  const escalated = await once(a, 'message');
+  // The oversized message above already counts as miss 1, so two more unknowns
+  // reach the third miss that hands off to a human.
+  let escalated = null;
+  for (let i = 0; i < 2; i++) {
+    const escalateId = uuid();
+    a.emit('message', {
+      conversationId: joinedA.conversationId,
+      message: 'Do you host weddings next June?',
+      clientId: escalateId
+    });
+    escalated = await once(a, 'message');
+  }
   const [convRow] = await pool.query(
     'SELECT status, needs_human, updated_at FROM conversations WHERE id = ?',
     [joinedA.conversationId]);

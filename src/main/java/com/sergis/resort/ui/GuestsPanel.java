@@ -117,7 +117,7 @@ public final class GuestsPanel extends JPanel implements Refreshable {
     private JSplitPane buildContent() {
         Ui.styleTable(historyTable);
         historyTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {150, 110, 110, 70, 120, 120};
+        int[] widths = {150, 140, 140, 70, 120, 120};
         for (int column = 0; column < widths.length; column++) {
             historyTable.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }

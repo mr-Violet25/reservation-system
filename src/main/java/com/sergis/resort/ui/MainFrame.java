@@ -69,7 +69,6 @@ public final class MainFrame extends JFrame {
 
     private final ReservationsPanel reservationsPanel;
     private final ChatPanel chatPanel;
-    private final StaffChatPanel staffChatPanel;
     private final OnlinePoller poller;
 
     private final CardLayout cardLayout = new CardLayout();
@@ -110,12 +109,6 @@ public final class MainFrame extends JFrame {
         }
         chatPanel = cp;
 
-        StaffChatPanel scp = null;
-        if (user.role() == Role.FRONT_DESK || user.role() == Role.MANAGER) {
-            scp = new StaffChatPanel(services, user);
-        }
-        staffChatPanel = scp;
-
         content.setBackground(Theme.CANVAS);
         content.setBorder(BorderFactory.createEmptyBorder());
 
@@ -124,10 +117,8 @@ public final class MainFrame extends JFrame {
                 () -> new TodayPanel(services, user), user.role().has(Permission.VIEW_TODAY));
         addCard("Reservations", "Reservations", "FRONT DESK",
                 () -> reservationsPanel, reservationsPanel != null);
-        addCard("Chat", "Chat", "GUEST MESSAGES",
+        addCard("Chat", "Messages", "GUEST MESSAGES",
                 () -> chatPanel, chatPanel != null);
-        addCard("Staff chat", "Staff chat", "GUEST MESSAGES",
-                () -> staffChatPanel, staffChatPanel != null);
         addCard("Calendar", "Calendar", "FRONT DESK",
                 () -> new CalendarPanel(services, user), user.role().has(Permission.VIEW_CALENDAR));
         addCard("Guests", "Guests", "FRONT DESK",
@@ -240,7 +231,6 @@ public final class MainFrame extends JFrame {
     private void refreshBadges() {
         refreshReservationBadge();
         refreshChatBadge();
-        refreshStaffChatBadge();
     }
 
     /**
@@ -606,11 +596,6 @@ public final class MainFrame extends JFrame {
             unreadOnlineReservations = 0;
             refreshReservationBadge();
         }
-        if ("Staff chat".equals(key)) {
-            staffChatSeen = LocalDateTime.now();
-            refreshStaffChatBadge();
-        }
-
         JComponent component = cards.get(key);
         if (component instanceof Refreshable refreshable) {
             refreshable.onShown();

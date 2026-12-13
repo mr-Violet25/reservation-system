@@ -26,6 +26,20 @@ public final class ChatService {
         return chat.waitingConversations();
     }
 
+    /** All conversations, newest activity first. */
+    public List<ChatConversation> allConversations(User actor)
+            throws AccessDeniedException {
+        requireChatAccess(actor);
+        return chat.allConversations();
+    }
+
+    /** Assign a conversation to a staff member (null unassigns). */
+    public void assignConversation(User actor, int conversationId, Integer userId)
+            throws AccessDeniedException {
+        requireChatAccess(actor);
+        chat.assignConversation(conversationId, userId);
+    }
+
     /** Message history for one conversation, oldest first. */
     public List<ChatMessage> conversationMessages(User actor, int conversationId)
             throws AccessDeniedException {

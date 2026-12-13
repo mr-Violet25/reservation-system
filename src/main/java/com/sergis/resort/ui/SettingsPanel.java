@@ -1,5 +1,7 @@
 package com.sergis.resort.ui;
 
+import com.github.lgooddatepicker.components.TimePicker;
+import com.github.lgooddatepicker.components.TimePickerSettings;
 import com.sergis.resort.Services;
 import com.sergis.resort.model.User;
 import com.sergis.resort.service.SystemSettings;
@@ -31,6 +33,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.Optional;
@@ -51,6 +54,8 @@ public final class SettingsPanel extends JPanel implements Refreshable {
     private final JSpinner discountSpin = new JSpinner(new SpinnerNumberModel(10, 0, 100, 1));
     private final JSpinner cancelSpin = new JSpinner(new SpinnerNumberModel(24, 0, 720, 1));
     private final JSpinner idleSpin = new JSpinner(new SpinnerNumberModel(10, 0, 240, 1));
+    private final TimePicker checkInTimePicker = timePicker();
+    private final TimePicker checkOutTimePicker = timePicker();
     private final JTextField tokenField = new JTextField();
     private String currentToken = "";
     private final JLabel backupLabel = Ui.pageSubtitle("Checking backups…");
@@ -140,6 +145,11 @@ public final class SettingsPanel extends JPanel implements Refreshable {
         JPanel form = new JPanel(new GridBagLayout());
         form.setOpaque(false);
         int row = 0;
+        row = addRow(form, row, "Standard check-in time", checkInTimePicker,
+                "Offered on every new booking and used by the website for its availability "
+                        + "check and cancellation cutoff.");
+        row = addRow(form, row, "Standard check-out time", checkOutTimePicker,
+                "The time a stay is expected to end. Pricing still counts whole nights.");
         row = addRow(form, row, "Online cancellation window", cancelSpin,
                 "Hours before check-in a guest may still cancel on the website. 0 closes online cancellation.");
         row = addRow(form, row, "Lock this screen after", idleSpin,
@@ -276,6 +286,18 @@ public final class SettingsPanel extends JPanel implements Refreshable {
         return row + 1;
     }
 
+    private static TimePicker timePicker() {
+        TimePickerSettings settings = new TimePickerSettings();
+        settings.use24HourClockFormat();
+        settings.setDisplaySpinnerButtons(true);
+        settings.generatePotentialMenuTimes(TimePickerSettings.TimeIncrement.FifteenMinutes,
+                LocalTime.of(0, 0), LocalTime.of(23, 45));
+        TimePicker picker = new TimePicker(settings);
+        picker.setPreferredSize(new Dimension(110, 30));
+        picker.setMaximumSize(new Dimension(110, 30));
+        return picker;
+    }
+
     private static JSpinner percentSpinner() {
         JSpinner spinner = new JSpinner(new SpinnerNumberModel(0.0, 0.0, 100.0, 0.5));
         spinner.setEditor(new JSpinner.NumberEditor(spinner, "0.00"));
@@ -301,6 +323,8 @@ public final class SettingsPanel extends JPanel implements Refreshable {
         discountSpin.setValue(settings.frontDeskMaxDiscountPercent());
         cancelSpin.setValue(settings.onlineCancelHours());
         idleSpin.setValue(settings.desktopIdleMinutes());
+        checkInTimePicker.setTime(settings.checkInTime());
+        checkOutTimePicker.setTime(settings.checkOutTime());
         currentToken = settings.icalToken();
         tokenField.setText(currentToken.isBlank() ? "(not set)" : currentToken);
     }
@@ -312,7 +336,9 @@ public final class SettingsPanel extends JPanel implements Refreshable {
                 (Integer) cancelSpin.getValue(),
                 (Integer) idleSpin.getValue(),
                 (Integer) discountSpin.getValue(),
-                currentToken);
+                currentToken,
+                checkInTimePicker.getTime(),
+                checkOutTimePicker.getTime());
         Async.run(saveButton, () -> services.systemSettings().save(actor, next), saved -> {
             apply(saved);
             Ui.info(this, "Settings saved. New quotes and bookings use them immediately.");

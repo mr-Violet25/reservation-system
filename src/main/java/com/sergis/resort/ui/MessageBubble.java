@@ -61,7 +61,16 @@ public final class MessageBubble {
         } else {
             JPanel left = new JPanel(new BorderLayout(8, 0));
             left.setOpaque(false);
-            left.add(avatar(avatarInitials), BorderLayout.WEST);
+            if (avatarInitials != null && !avatarInitials.isBlank()) {
+                left.add(avatar(avatarInitials), BorderLayout.WEST);
+            } else {
+                JPanel spacer = new JPanel();
+                spacer.setOpaque(false);
+                spacer.setPreferredSize(new Dimension(34, 34));
+                spacer.setMinimumSize(new Dimension(34, 34));
+                spacer.setMaximumSize(new Dimension(34, 34));
+                left.add(spacer, BorderLayout.WEST);
+            }
 
             JPanel column = new JPanel();
             column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));

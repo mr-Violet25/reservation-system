@@ -18,6 +18,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -25,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -82,7 +84,7 @@ class DoubleBookingIntegrationTest {
                 audit, new JdbcTransactionRunner(database), Clock.systemDefaultZone(),
                 new com.sergis.resort.repo.JdbcHousekeepingRepository(database));
 
-        actor = users.findById(users.insert(TEST_USER, "Integration Test", "unused-hash", Role.ADMIN))
+        actor = users.findById(users.insert(TEST_USER, "Integration Test", "unused-hash", Role.MANAGER))
                 .orElseThrow();
         guest = guests.findById(guests.insert(TEST_GUEST, null, null, null)).orElseThrow();
         // Far enough away that real demo data is untouched.
@@ -110,8 +112,8 @@ class DoubleBookingIntegrationTest {
             Callable<Boolean> attempt = () -> {
                 start.await();
                 try {
-                    service.create(actor, guest.id(), room.id(), checkIn, checkOut, 2,
-                            null, "race", null);
+                    service.create(actor, guest.id(), room.id(), checkIn, LocalTime.of(14, 0),
+                            checkOut, LocalTime.of(12, 0), 2, null, "race", null);
                     return true;
                 } catch (BookingException | AccessDeniedException expected) {
                     assertTrue(expected.getMessage().contains("already booked"),
@@ -137,9 +139,26 @@ class DoubleBookingIntegrationTest {
         // its connection, which is exactly the bug this guards against.
         for (int i = 0; i < 8; i++) {
             LocalDate start = checkIn.plusDays(i * 5L);
-            service.create(actor, guest.id(), room.id(), start, start.plusDays(2), 2, null, null, null);
+            service.create(actor, guest.id(), room.id(), start, LocalTime.of(14, 0),
+                    start.plusDays(2), LocalTime.of(12, 0), 2, null, null, null);
         }
         assertEquals(8, countBookings());
+    }
+
+    @Test
+    void sameDayTurnoverComparesTheStoredTimes() throws Exception {
+        service.create(actor, guest.id(), room.id(), checkIn, LocalTime.of(14, 0),
+                checkIn.plusDays(2), LocalTime.of(15, 0), 2, null, null, null);
+
+        // The room is still occupied at 14:00 on the departure day.
+        assertThrows(BookingException.class, () -> service.create(actor, guest.id(), room.id(),
+                checkIn.plusDays(2), LocalTime.of(14, 0), checkIn.plusDays(4),
+                LocalTime.of(12, 0), 2, null, null, null));
+
+        // A later arrival fits after the 15:00 checkout.
+        service.create(actor, guest.id(), room.id(), checkIn.plusDays(2), LocalTime.of(16, 0),
+                checkIn.plusDays(4), LocalTime.of(12, 0), 2, null, null, null);
+        assertEquals(2, countBookings());
     }
 
     private int countBookings() {

@@ -14,5 +14,8 @@ public record ChatConversation(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String lastMessage,
-        LocalDateTime lastMessageAt) {
+        LocalDateTime lastMessageAt,
+        Integer assignedTo,       // user id of the staff member who claimed it, or null
+        String handoffReason,     // why it was handed to a human, or null
+        int priority) {           // 2 = payment/booking problem, 1 = group event, 0 = other
 }

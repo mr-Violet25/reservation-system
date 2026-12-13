@@ -1,6 +1,6 @@
 # Sergi's Beach Resort — Entity Relationship Diagram (ERD)
 
-Database: `sergis_resort` (MySQL 8, utf8mb4). Schema source: `sql/V1__schema.sql`, `sql/V2__online_bookings.sql`, `sql/V3__trust_and_operations.sql`, `sql/V4__staff_chat.sql`, `sql/V5__site_content.sql`, `sql/V6__terms_acceptance.sql`. Both the Java desktop app and the Node portal read/write these same tables.
+Database: `sergis_resort` (MySQL 8, utf8mb4). Schema source: `sql/V1__schema.sql`, `sql/V2__online_bookings.sql`, `sql/V3__trust_and_operations.sql`, `sql/V4__staff_chat.sql`, `sql/V5__site_content.sql`, `sql/V6__terms_acceptance.sql`, `sql/V10__reservation_times.sql`. Both the Java desktop app and the Node portal read/write these same tables.
 
 A room is sellable only while its `room_housekeeping.status` is `CLEAN` or `INSPECTED`; `DIRTY` and `OUT_OF_ORDER` rooms are excluded from availability and refused at booking time in both clients.
 
@@ -19,7 +19,7 @@ A room is sellable only while its `room_housekeeping.status` is `CLEAN` or `INSP
 | username | VARCHAR(50) | NOT NULL, UQ |
 | full_name | VARCHAR(100) | NOT NULL |
 | password_hash | VARCHAR(100) | NOT NULL |
-| role | ENUM('FRONT_DESK','MANAGER','ADMIN') | NOT NULL, DEFAULT 'FRONT_DESK' |
+| role | ENUM('FRONT_DESK','MANAGER') | NOT NULL, DEFAULT 'FRONT_DESK' |
 | active | BOOLEAN | NOT NULL, DEFAULT TRUE |
 | created_at | TIMESTAMP | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | last_login | TIMESTAMP | NULL |
@@ -80,6 +80,8 @@ Indexes: `idx_guest_name(full_name)`, `idx_guest_email(email)`, `idx_guest_phone
 | room_id | INT | FK → rooms.id, NOT NULL |
 | check_in | DATE | NOT NULL |
 | check_out | DATE | NOT NULL, CHECK (check_out > check_in) |
+| check_in_time | TIME | NOT NULL, DEFAULT '14:00:00' (V10) |
+| check_out_time | TIME | NOT NULL, DEFAULT '12:00:00' (V10) |
 | num_guests | INT | NOT NULL, CHECK (>0) |
 | subtotal | DECIMAL(10,2) | NOT NULL (rate × nights, before discount) |
 | discount_percent | DECIMAL(5,2) | NOT NULL, DEFAULT 0, CHECK (0..100) |
@@ -94,6 +96,8 @@ Indexes: `idx_guest_name(full_name)`, `idx_guest_email(email)`, `idx_guest_phone
 | tax_amount | DECIMAL(10,2) | NOT NULL, DEFAULT 0 (V3) |
 
 Indexes: `idx_room_dates(room_id, check_in, check_out)`, `idx_status_dates(status, check_in, check_out)`, `uq_reservations_reference(booking_reference)`.
+
+A stay occupies the instant interval `[check_in + check_in_time, check_out + check_out_time)`. The overlap predicate compares `TIMESTAMP(check_in, check_in_time)` and `TIMESTAMP(check_out, check_out_time)`, so a 12:00 checkout and a 14:00 check-in on the same date are compatible while overlapping times are not. Pricing, occupancy and reports still count the whole nights between the two DATE columns; times never change the amount.
 
 ---
 
@@ -140,7 +144,7 @@ Index: `idx_claim_status(status)`.
 | setting_value | VARCHAR(200) | NOT NULL |
 
 Seeded keys (V1/V3): `front_desk_max_discount_percent`, `check_in_time`, `check_out_time`, `online_hold_hours`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `desktop_idle_minutes`, `ical_token`.
-Consumed: desktop reads `front_desk_max_discount_percent`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `desktop_idle_minutes`, `ical_token`; portal reads `online_hold_hours`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `ical_token`. `check_in_time`/`check_out_time` are seeded defaults (notifications fall back to 14:00/12:00) but not read by key in the current code.
+Consumed: desktop reads `front_desk_max_discount_percent`, `check_in_time`, `check_out_time`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `desktop_idle_minutes`, `ical_token`; portal reads `online_hold_hours`, `check_in_time`, `check_out_time`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `ical_token`. The two time keys are the defaults for a new booking and for availability searches that do not name times; the guest may pick other times in the portal, and each reservation stores the times it was actually sold with.
 
 ---
 

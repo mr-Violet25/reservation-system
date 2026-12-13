@@ -38,7 +38,7 @@ class WebsiteServiceTest {
         repository = new InMemoryWebsiteRepository();
         audit = new InMemoryAuditRepository();
         service = new WebsiteService(repository, new AuditService(audit));
-        admin = new User(1, "admin", "Admin", Role.ADMIN, true, LocalDateTime.now(), null);
+        admin = new User(1, "admin", "Admin", Role.MANAGER, true, LocalDateTime.now(), null);
         frontDesk = new User(2, "desk", "Desk", Role.FRONT_DESK, true, LocalDateTime.now(), null);
     }
 

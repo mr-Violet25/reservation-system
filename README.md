@@ -103,6 +103,10 @@ V6 creates `user_terms_acceptance`, where each account's accepted terms version 
 recorded. Without it the console still asks at sign-in but cannot save the acceptance. The
 file uses `IF NOT EXISTS`, so it is safe to re-run.
 
+Databases that predate per-reservation check-in and check-out times also need
+`sql/V10__reservation_times.sql`, which adds `check_in_time` and `check_out_time` to
+`reservations` and backfills them from the standard settings. It is safe to re-run.
+
 ### Changing the terms
 
 1. Edit `AppInfo.TERMS_TEXT` and `AppInfo.PRIVACY_TEXT` in
@@ -276,7 +280,7 @@ The default `0` turns this off, because no email is sent when a booking expires.
 
 ### Website tab (CMS)
 
-Managers and Admins get a **Website** tab that edits the public page without touching code
+Managers get a **Website** tab that edits the public page without touching code
 or redeploying. It writes the same MySQL rows the portal reads, so saved changes appear on
 the site at the next page load.
 
@@ -356,7 +360,7 @@ on the guest record.
   the price they were sold at.
 - Tax and service charge add those amounts after the discount. Both default to 0; set tax
   only if the resort is VAT-registered. Reports show room revenue, service charge and tax
-  separately. Admins change them in **Settings**, not in SQL.
+  separately. Managers change them in **Settings**, not in SQL.
 
 ### Online deposits
 
@@ -375,7 +379,7 @@ the reason.
   Agoda or a phone calendar.
 - The desktop locks itself after the idle minutes set in **Settings** (default 10, `0`
   disables) of no keyboard or mouse activity and returns to the sign-in screen.
-- **Settings** (Management, Admin only) also holds the online cancellation window, the Front
+- **Settings** (Management, Manager only) also holds the online cancellation window, the Front
   Desk discount cap, the calendar feed token (copy or rotate it) and the date of the newest
   database dump. Values apply to new quotes and bookings; sold stays keep their price. An
   Application card shows the version, the signed-in admin's terms acceptance and the log
@@ -384,9 +388,9 @@ the reason.
 ### First run
 
 With an empty `users` table the app opens a three-step **setup wizard**: it confirms the
-database connection, creates the first Admin (username, full name and a password entered
+database connection, creates the first Manager (username, full name and a password entered
 twice, minimum 8 characters) and asks for acceptance of the Terms of Use and the Privacy
-notice. There is no default password. The first Admin's acceptance is stored against that
+notice. There is no default password. The first Manager's acceptance is stored against that
 account in `user_terms_acceptance`, and every other staff account accepts the current terms
 once at its own first sign-in (and again whenever the terms version changes). After that,
 every launch starts at the sign-in screen.
@@ -399,17 +403,17 @@ Terms of Use, the Privacy notice, and **About** — version, live database statu
 
 ### Roles
 
-| | Front Desk | Manager | Admin |
-|---|:-:|:-:|:-:|
-| Today, Reservations, Calendar, Guests, Rooms | ✓ | ✓ | ✓ |
-| Book, edit, cancel, check in/out, take payment | ✓ | ✓ | ✓ |
-| Discounts beyond the front-desk limit | | ✓ | ✓ |
-| Refunds | | ✓ | ✓ |
-| Rooms and rates | | ✓ | ✓ |
-| Website content and photos | | ✓ | ✓ |
-| Reports and CSV export | | ✓ | ✓ |
-| Staff accounts | | | ✓ |
-| Audit log | | | ✓ |
+| | Front Desk | Manager |
+|---|:-:|:-:|
+| Today, Reservations, Calendar, Guests, Rooms | ✓ | ✓ |
+| Book, edit, cancel, check in/out, take payment | ✓ | ✓ |
+| Discounts beyond the front-desk limit | | ✓ |
+| Refunds | | ✓ |
+| Rooms and rates | | ✓ |
+| Website content and photos | | ✓ |
+| Reports and CSV export | | ✓ |
+| Staff accounts | | ✓ |
+| Audit log | | ✓ |
 
 Tabs the signed-in user cannot use are not shown at all. The front-desk discount limit
 (default 10%) lives in the `settings` table.
@@ -459,11 +463,11 @@ fails is not a backup.
 
 ## 5. Demo data
 
-For a client demo, after the first Admin exists:
+For a client demo, after the first Manager exists:
 
 The optional demo data lives in a commented block at the end of `sql/V1__schema.sql`.
 Uncomment and run that block (as `sergis_app` against `sergis_resort`) only after the
-first Admin exists:
+first Manager exists:
 
 ```bash
 mysql -u sergis_app -p sergis_resort < sql/V1__schema.sql
@@ -516,7 +520,7 @@ alone with `./mvnw test -Dintegration=true -Dtest=TwoInstanceBookingIntegrationT
 2. Full lifecycle: book with a deposit → check in → add a payment → check out. Then book
    again, cancel, and refund the deposit (Manager). Balances and status read
    UNPAID / PARTIAL / PAID correctly throughout.
-3. Sign in as Front Desk, Manager and Admin in turn: each sees exactly the tabs and
+3. Sign in as Front Desk and Manager in turn: each sees exactly the tabs and
    buttons in the table above. Confirm a Front Desk user cannot discount above 10% and
    cannot issue a refund.
 4. Stop MySQL while the app is open: screens show a clear error instead of freezing.
@@ -538,7 +542,8 @@ src/main/java/com/sergis/resort/
 └── ui/           Swing screens and dialogs
 sql/              schema (V1__schema.sql) and migrations (V2__online_bookings.sql,
                   V3__trust_and_operations.sql, V4__staff_chat.sql,
-                  V5__site_content.sql, V6__terms_acceptance.sql), demo data
+                  V5__site_content.sql, V6__terms_acceptance.sql,
+                  V10__reservation_times.sql), demo data
 portal/           public website (Express API + static site)
 portal/public/uploads/  website photos uploaded from the desktop app
 installer/        per-user Windows installer and uninstaller
@@ -558,7 +563,7 @@ start, this file names the cause (usually a missing or wrong `db.properties`).
 | "Access denied for user" | Wrong password in `db.properties`, or the grant in step 1 was not applied. |
 | Dates or accents look wrong | Keep `?characterEncoding=UTF-8` in `db.url` and load the schema without changing the client charset. |
 | Login says "invalid username or password" | Deliberately generic. After 5 failed attempts the username is locked for 5 minutes. |
-| The last Admin cannot be deactivated/demoted | Intentional: create or promote another active Admin first. |
+| The last Manager cannot be deactivated/demoted | Intentional: create or promote another active Manager first. |
 | Reports export shows `???` in Excel | Open the CSV with UTF-8, or use Excel's "Data → From Text" — the file already contains a BOM. |
 | An "Unexpected error" dialog keeps appearing, or Staff chat says messages could not be loaded | The database predates the staff chat table. Run `sql/V4__staff_chat.sql` as a MySQL administrator, then press Refresh. |
 | Sign-in says "Database schema out of date" | The per-account terms table is missing. Run `sql/V6__terms_acceptance.sql` as a MySQL administrator, then sign in again. |

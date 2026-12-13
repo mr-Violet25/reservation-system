@@ -6,6 +6,7 @@ import com.sergis.resort.model.ReservationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 
 /**
@@ -18,6 +19,8 @@ public record ReservationListItem(
         String roomName,
         LocalDate checkIn,
         LocalDate checkOut,
+        LocalTime checkInTime,
+        LocalTime checkOutTime,
         int numGuests,
         BigDecimal subtotal,
         BigDecimal serviceCharge,
@@ -31,6 +34,14 @@ public record ReservationListItem(
 
     public long nights() {
         return ChronoUnit.DAYS.between(checkIn, checkOut);
+    }
+
+    public LocalDateTime checkInAt() {
+        return checkIn.atTime(checkInTime);
+    }
+
+    public LocalDateTime checkOutAt() {
+        return checkOut.atTime(checkOutTime);
     }
 
     public BigDecimal balance() {

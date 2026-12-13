@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -18,8 +19,8 @@ class SettingsServiceTest {
 
     private final InMemorySettingsRepository settings = new InMemorySettingsRepository();
     private final InMemoryAuditRepository audit = new InMemoryAuditRepository();
-    private final User admin = user(Role.ADMIN);
-    private final User manager = user(Role.MANAGER);
+    private final User admin = user(Role.MANAGER);
+    private final User manager = user(Role.FRONT_DESK);
 
     private SettingsService service;
 
@@ -31,7 +32,7 @@ class SettingsServiceTest {
     @Test
     void savingStoresOnlyWhatChangedAndAuditsIt() throws Exception {
         SystemSettings next = new SystemSettings(new BigDecimal("12"), BigDecimal.ZERO,
-                24, 10, 10, settings.icalToken());
+                24, 10, 10, settings.icalToken(), LocalTime.of(14, 0), LocalTime.of(12, 0));
 
         SystemSettings saved = service.save(admin, next);
 
@@ -53,15 +54,35 @@ class SettingsServiceTest {
     }
 
     @Test
+    void standardCheckInAndOutTimesAreStored() throws Exception {
+        SystemSettings current = service.load(admin);
+        SystemSettings next = new SystemSettings(current.taxPercent(),
+                current.serviceChargePercent(), current.onlineCancelHours(),
+                current.desktopIdleMinutes(), current.frontDeskMaxDiscountPercent(),
+                current.icalToken(), LocalTime.of(15, 0), LocalTime.of(11, 0));
+
+        SystemSettings saved = service.save(admin, next);
+
+        assertEquals(LocalTime.of(15, 0), saved.checkInTime());
+        assertEquals(LocalTime.of(11, 0), saved.checkOutTime());
+        assertEquals(java.util.Set.of("check_in_time", "check_out_time"),
+                settings.updates().keySet());
+    }
+
+    @Test
     void impossibleValuesAreRejected() {
         assertThrows(BookingException.class, () -> service.save(admin,
-                new SystemSettings(new BigDecimal("101"), BigDecimal.ZERO, 24, 10, 10, "")));
+                new SystemSettings(new BigDecimal("101"), BigDecimal.ZERO, 24, 10, 10, "",
+                        LocalTime.of(14, 0), LocalTime.of(12, 0))));
         assertThrows(BookingException.class, () -> service.save(admin,
-                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 721, 10, 10, "")));
+                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 721, 10, 10, "",
+                        LocalTime.of(14, 0), LocalTime.of(12, 0))));
         assertThrows(BookingException.class, () -> service.save(admin,
-                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 24, 241, 10, "")));
+                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 24, 241, 10, "",
+                        LocalTime.of(14, 0), LocalTime.of(12, 0))));
         assertThrows(BookingException.class, () -> service.save(admin,
-                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 24, 10, 101, "")));
+                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 24, 10, 101, "",
+                        LocalTime.of(14, 0), LocalTime.of(12, 0))));
         assertTrue(settings.updates().isEmpty());
     }
 
@@ -69,7 +90,8 @@ class SettingsServiceTest {
     void onlyAnAdminMayReadOrChangeSettings() {
         assertThrows(AccessDeniedException.class, () -> service.load(manager));
         assertThrows(AccessDeniedException.class, () -> service.save(manager,
-                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 24, 10, 10, "")));
+                new SystemSettings(BigDecimal.ZERO, BigDecimal.ZERO, 24, 10, 10, "",
+                        LocalTime.of(14, 0), LocalTime.of(12, 0))));
     }
 
     @Test

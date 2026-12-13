@@ -75,7 +75,7 @@ public final class UserService {
             throw new AccessDeniedException("You cannot change your own role.");
         }
         if (isDemotingLastAdmin(target, newRole)) {
-            throw new BookingException("The last active administrator cannot be demoted.");
+            throw new BookingException("The last active manager cannot be demoted.");
         }
 
         users.updateProfile(userId, cleanFullName, newRole);
@@ -105,8 +105,8 @@ public final class UserService {
         if (!active && target.id() == actor.id()) {
             throw new AccessDeniedException("You cannot deactivate your own account.");
         }
-        if (!active && target.role() == Role.ADMIN && users.countActiveAdmins() <= 1) {
-            throw new BookingException("The last active administrator cannot be deactivated.");
+        if (!active && target.role() == Role.MANAGER && users.countActiveManagers() <= 1) {
+            throw new BookingException("The last active manager cannot be deactivated.");
         }
 
         users.setActive(userId, active);
@@ -116,9 +116,9 @@ public final class UserService {
 
     private boolean isDemotingLastAdmin(User target, Role newRole) {
         return target.active()
-                && target.role() == Role.ADMIN
-                && newRole != Role.ADMIN
-                && users.countActiveAdmins() <= 1;
+                && target.role() == Role.MANAGER
+                && newRole != Role.MANAGER
+                && users.countActiveManagers() <= 1;
     }
 
     private User requireTarget(int userId) throws BookingException {

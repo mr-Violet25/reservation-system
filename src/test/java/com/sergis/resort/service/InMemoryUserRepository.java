@@ -18,7 +18,7 @@ final class InMemoryUserRepository implements UserRepository {
     private final Map<Integer, String> passwordHashes = new LinkedHashMap<>();
     private int nextId = 1;
     /** Test hook: simulates a race where the active-admin count changed under the service. */
-    private int forcedActiveAdminCount = -1;
+    private int forcedActiveManagerCount = -1;
 
     User seed(String username, String fullName, Role role, boolean active) {
         return seed(username, fullName, role, active, "seeded-hash");
@@ -62,17 +62,17 @@ final class InMemoryUserRepository implements UserRepository {
         return users.size();
     }
 
-    void forceActiveAdminCount(int count) {
-        this.forcedActiveAdminCount = count;
+    void forceActiveManagerCount(int count) {
+        this.forcedActiveManagerCount = count;
     }
 
     @Override
-    public int countActiveAdmins() {
-        if (forcedActiveAdminCount >= 0) {
-            return forcedActiveAdminCount;
+    public int countActiveManagers() {
+        if (forcedActiveManagerCount >= 0) {
+            return forcedActiveManagerCount;
         }
         return (int) users.values().stream()
-                .filter(user -> user.active() && user.role() == Role.ADMIN)
+                .filter(user -> user.active() && user.role() == Role.MANAGER)
                 .count();
     }
 

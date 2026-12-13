@@ -21,7 +21,7 @@ public interface UserRepository {
 
     int countAll();
 
-    int countActiveAdmins();
+    int countActiveManagers();
 
     /** @return the generated id */
     int insert(String username, String fullName, String passwordHash, Role role);

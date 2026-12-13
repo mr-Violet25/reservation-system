@@ -38,8 +38,7 @@
     <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
     <h1 class="booking-title">Find your booking</h1>
     <p class="booking-lead">
-      Enter the reference from your confirmation email together with the email or mobile
-      number you booked with. You can view, print or cancel it here.
+      Enter the reference from your confirmation email. You can view, print or cancel it here.
     </p>
 
     <form class="booking-lookup" id="lookup-form" novalidate>
@@ -47,11 +46,6 @@
         <label for="lookup-reference">Booking reference</label>
         <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
                autocomplete="off" spellcheck="false" maxlength="20" required />
-      </div>
-      <div class="booking-lookup__field">
-        <label for="lookup-contact">Email or mobile number</label>
-        <input type="text" id="lookup-contact" name="contact"
-               placeholder="you@example.com or +63 9XX XXX XXXX" autocomplete="email" required />
       </div>
       <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
     </form>

@@ -19,9 +19,16 @@ final class InMemoryChatRepository implements ChatRepository {
 
     ChatConversation seed(String guestName, String status, boolean needsHuman,
                           LocalDateTime updatedAt) {
+        return seed(guestName, status, needsHuman, updatedAt, 0, null, null);
+    }
+
+    ChatConversation seed(String guestName, String status, boolean needsHuman,
+                          LocalDateTime updatedAt, int priority,
+                          Integer assignedTo, String handoffReason) {
         int id = nextConversationId++;
         ChatConversation conversation = new ChatConversation(id, guestName, null, null,
-                status, needsHuman, null, updatedAt, updatedAt, null, null);
+                status, needsHuman, null, updatedAt, updatedAt, null, null,
+                assignedTo, handoffReason, priority);
         conversations.put(id, conversation);
         messages.put(id, new ArrayList<>());
         return conversation;
@@ -40,7 +47,8 @@ final class InMemoryChatRepository implements ChatRepository {
                     conversation.id(), conversation.guestName(), conversation.guestEmail(),
                     conversation.guestPhone(), conversation.status(), conversation.needsHuman(),
                     conversation.reservationId(), conversation.createdAt(), conversation.updatedAt(),
-                    message, createdAt));
+                    message, createdAt, conversation.assignedTo(), conversation.handoffReason(),
+                    conversation.priority()));
         }
     }
 
@@ -53,11 +61,44 @@ final class InMemoryChatRepository implements ChatRepository {
             }
         }
         result.sort((a, b) -> {
+            int pc = Integer.compare(b.priority(), a.priority());
+            if (pc != 0) {
+                return pc;
+            }
             LocalDateTime at = a.updatedAt();
             LocalDateTime bt = b.updatedAt();
             return bt == null ? -1 : (at == null ? 1 : bt.compareTo(at));
         });
         return result;
+    }
+
+    @Override
+    public List<ChatConversation> allConversations() {
+        List<ChatConversation> result = new ArrayList<>(conversations.values());
+        result.sort((a, b) -> {
+            int pc = Integer.compare(b.priority(), a.priority());
+            if (pc != 0) {
+                return pc;
+            }
+            LocalDateTime at = a.updatedAt();
+            LocalDateTime bt = b.updatedAt();
+            return bt == null ? -1 : (at == null ? 1 : bt.compareTo(at));
+        });
+        return result;
+    }
+
+    @Override
+    public void assignConversation(int conversationId, Integer userId) {
+        ChatConversation conversation = conversations.get(conversationId);
+        if (conversation == null) {
+            return;
+        }
+        conversations.put(conversationId, new ChatConversation(
+                conversation.id(), conversation.guestName(), conversation.guestEmail(),
+                conversation.guestPhone(), conversation.status(), conversation.needsHuman(),
+                conversation.reservationId(), conversation.createdAt(), conversation.updatedAt(),
+                conversation.lastMessage(), conversation.lastMessageAt(),
+                userId, conversation.handoffReason(), conversation.priority()));
     }
 
     @Override
@@ -96,7 +137,8 @@ final class InMemoryChatRepository implements ChatRepository {
             conversations.put(conversationId, new ChatConversation(
                     conversation.id(), conversation.guestName(), conversation.guestEmail(),
                     conversation.guestPhone(), "RESOLVED", false, conversation.reservationId(),
-                    conversation.createdAt(), now, message, now));
+                    conversation.createdAt(), now, message, now,
+                    conversation.assignedTo(), conversation.handoffReason(), conversation.priority()));
         }
     }
 
@@ -116,4 +158,4 @@ final class InMemoryChatRepository implements ChatRepository {
     public int waitingCount() {
         return waitingConversations().size();
     }
-}
+}

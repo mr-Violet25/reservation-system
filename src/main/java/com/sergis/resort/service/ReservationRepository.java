@@ -5,6 +5,7 @@ import com.sergis.resort.model.ReservationStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,18 @@ public interface ReservationRepository {
      */
     boolean overlapsLocking(int roomId, LocalDate checkIn, LocalDate checkOut,
                             Integer exceptReservationId);
+
+    /**
+     * True when a blocking reservation overlaps the exact instants. Two stays that
+     * merely share a date are compatible when the earlier one checks out before the
+     * later one checks in.
+     */
+    boolean overlapsAt(int roomId, LocalDateTime checkIn, LocalDateTime checkOut,
+                       Integer exceptReservationId);
+
+    /** Same instant test as {@link #overlapsAt}, as a locking read. */
+    boolean overlapsLockingAt(int roomId, LocalDateTime checkIn, LocalDateTime checkOut,
+                              Integer exceptReservationId);
 
     /** True when the room has any blocking stay starting on or after {@code from}. */
     boolean hasBlockingReservationsFrom(int roomId, LocalDate from);

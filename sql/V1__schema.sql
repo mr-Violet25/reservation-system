@@ -21,7 +21,7 @@ CREATE TABLE users (
   username VARCHAR(50) NOT NULL UNIQUE,
   full_name VARCHAR(100) NOT NULL,
   password_hash VARCHAR(100) NOT NULL,
-  role ENUM('FRONT_DESK','MANAGER','ADMIN') NOT NULL DEFAULT 'FRONT_DESK',
+  role ENUM('FRONT_DESK','MANAGER') NOT NULL DEFAULT 'FRONT_DESK',
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_login TIMESTAMP NULL
@@ -55,6 +55,8 @@ CREATE TABLE reservations (
   room_id INT NOT NULL,
   check_in DATE NOT NULL,
   check_out DATE NOT NULL,
+  check_in_time TIME NOT NULL DEFAULT '14:00:00',
+  check_out_time TIME NOT NULL DEFAULT '12:00:00',
   num_guests INT NOT NULL CHECK (num_guests > 0),
   subtotal DECIMAL(10,2) NOT NULL,              -- rate_at_booking * nights
   discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0 CHECK (discount_percent BETWEEN 0 AND 100),
@@ -282,7 +284,7 @@ INSERT INTO site_gallery (title, caption, category, sort_order) VALUES
 /*
 USE sergis_resort;
 
-SET @admin := (SELECT id FROM users WHERE role = 'ADMIN' AND active = 1 ORDER BY id LIMIT 1);
+SET @admin := (SELECT id FROM users WHERE role = 'MANAGER' AND active = 1 ORDER BY id LIMIT 1);
 SELECT IF(@admin IS NULL,
           'No active Admin found. Start the app once and complete first-run setup.',
           'Seeding demo guests and reservations.') AS status;

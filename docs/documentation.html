@@ -344,7 +344,7 @@
       <tr><td>FR-01</td><td>Secure sign-in</td><td>The system authenticates staff with a username and password, stores only a BCrypt hash, and locks a username for five minutes after five consecutive failures.</td><td>M</td></tr>
       <tr><td>FR-02</td><td>First-run setup</td><td>With no users present, a three-step wizard verifies the database connection, creates the first Admin and records acceptance of the terms and privacy notice.</td><td>M</td></tr>
       <tr><td>FR-03</td><td>Role-based access</td><td>Every screen and action is guarded by the role-permission matrix; unauthorized tabs are not displayed and unauthorized service calls are rejected.</td><td>M</td></tr>
-      <tr><td>FR-04</td><td>Availability search</td><td>The system lists only active rooms that are free for the selected half-open date range, not blocked for maintenance and currently clean or inspected.</td><td>M</td></tr>
+      <tr><td>FR-04</td><td>Availability search</td><td>The system lists only active rooms that are free for the selected stay window &mdash; check-in and check-out dates with the arrival and departure times the guest chose &mdash; not blocked for maintenance and currently clean or inspected.</td><td>M</td></tr>
       <tr><td>FR-05</td><td>Create reservation</td><td>Staff can create a booking for an existing guest, choose dates, guests and an available room, apply an allowed discount, add a deposit and save atomically.</td><td>M</td></tr>
       <tr><td>FR-06</td><td>Edit / cancel reservation</td><td>Confirmed reservations can be edited or cancelled with a reason; a checked-in stay may only be shortened, and only by a Manager or Admin.</td><td>M</td></tr>
       <tr><td>FR-07</td><td>Check-in / check-out</td><td>The system moves a stay through CONFIRMED, CHECKED_IN and CHECKED_OUT, validating the transition and recording the acting user.</td><td>M</td></tr>
@@ -389,7 +389,7 @@
   <table>
     <thead><tr><th style="width:8%">ID</th><th style="width:30%">Rule</th><th>Enforcement</th></tr></thead>
     <tbody>
-      <tr><td>BR-01</td><td>Stays use half-open dates</td><td>A reservation occupies <code>[check_in, check_out)</code>; a guest checking out on the same day another checks in does not conflict. Overlap test: <code>check_in &lt; other_out AND other_in &lt; check_out</code>.</td></tr>
+      <tr><td>BR-01</td><td>Stays use half-open instants</td><td>A reservation occupies <code>[check_in + check_in_time, check_out + check_out_time)</code>; a 12:00 checkout and a 14:00 check-in on the same day do not conflict. Overlap test: <code>TIMESTAMP(check_in, check_in_time) &lt; other_out AND other_in &lt; TIMESTAMP(check_out, check_out_time)</code>. Nights and prices stay date-based.</td></tr>
       <tr><td>BR-02</td><td>Room must be sellable</td><td>Active room, no overlapping non-cancelled reservation, no maintenance block covering any night, guest count within capacity, housekeeping status CLEAN or INSPECTED.</td></tr>
       <tr><td>BR-03</td><td>Discount cap</td><td>Front Desk may discount up to <code>front_desk_max_discount_percent</code> (default 10%); Managers and Admins are not capped. Values outside 0–100 are rejected.</td></tr>
       <tr><td>BR-04</td><td>Refunds are privileged</td><td>Only Manager or Admin may post a negative payment.</td></tr>
@@ -719,7 +719,7 @@
 
   <h2>8.1 Design Approach</h2>
   <p>The schema is a normalized (third normal form) relational design in MySQL 8 using InnoDB and <code>utf8mb4</code>. Each entity has a surrogate integer primary key, relationships are enforced with foreign keys, and value rules that the database can check are expressed as <code>CHECK</code> constraints. Operational state is modelled explicitly — reservation status, payment method, housekeeping state, deposit-claim state — rather than inferred from free text, so reports and availability checks can rely on stable values.</p>
-  <p>Three design choices are worth highlighting. First, a reservation occupies the half-open interval <code>[check_in, check_out)</code>, which allows a checkout and a check-in on the same day without a conflict. Second, money is stored as <code>DECIMAL(10,2)</code>, never floating point. Third, a refund is a payment row with a negative amount, which keeps the ledger append-only and makes balances a simple sum.</p>
+  <p>Three design choices are worth highlighting. First, a reservation occupies the half-open instant interval <code>[check_in + check_in_time, check_out + check_out_time)</code>, which allows a same-day checkout and check-in without a conflict while still catching a late checkout. Second, money is stored as <code>DECIMAL(10,2)</code>, never floating point. Third, a refund is a payment row with a negative amount, which keeps the ledger append-only and makes balances a simple sum.</p>
 
   <h2>8.2 Entity Relationship Diagram</h2>
   <p>Figure 8.1 shows the core booking, payment and room-operations entities. Supporting entities (chat, website content, notifications, settings and terms acceptance) are omitted from the drawing for legibility and are documented in Table 8.10.</p>
@@ -778,6 +778,8 @@
       <text class="attr" x="415" y="276"><tspan class="fk">FK</tspan> room_id · INT</text>
       <text class="attr" x="415" y="293">check_in · DATE</text>
       <text class="attr" x="415" y="310">check_out · DATE</text>
+      <text class="attr" x="415" y="327">check_in_time · TIME</text>
+      <text class="attr" x="415" y="344">check_out_time · TIME</text>
       <text class="attr" x="415" y="327">total · DECIMAL(10,2)</text>
       <text class="attr" x="415" y="344">status · ENUM</text>
       <text class="attr" x="415" y="361">booking_source · ENUM</text>
@@ -892,7 +894,7 @@
       <tr><td>username</td><td>VARCHAR(50)</td><td>NOT NULL, UNIQUE</td><td>Sign-in name</td></tr>
       <tr><td>full_name</td><td>VARCHAR(100)</td><td>NOT NULL</td><td>Name shown in the console and audit trail</td></tr>
       <tr><td>password_hash</td><td>VARCHAR(100)</td><td>NOT NULL</td><td>BCrypt hash (cost 12); the plain password is never stored</td></tr>
-      <tr><td>role</td><td>ENUM</td><td>NOT NULL, default FRONT_DESK</td><td>FRONT_DESK, MANAGER or ADMIN</td></tr>
+      <tr><td>role</td><td>ENUM</td><td>NOT NULL, default FRONT_DESK</td><td>FRONT_DESK or MANAGER</td></tr>
       <tr><td>active</td><td>BOOLEAN</td><td>NOT NULL, default TRUE</td><td>Deactivated accounts cannot sign in</td></tr>
       <tr><td>created_at</td><td>TIMESTAMP</td><td>NOT NULL, default now</td><td>Account creation time</td></tr>
       <tr><td>last_login</td><td>TIMESTAMP</td><td>NULL</td><td>Most recent successful sign-in</td></tr>
@@ -936,6 +938,8 @@
       <tr><td>room_id</td><td>INT</td><td>FK → rooms.id, NOT NULL</td><td>Room sold</td></tr>
       <tr><td>check_in</td><td>DATE</td><td>NOT NULL</td><td>First occupied night</td></tr>
       <tr><td>check_out</td><td>DATE</td><td>NOT NULL, CHECK (&gt; check_in)</td><td>Departure date; that night is free</td></tr>
+      <tr><td>check_in_time</td><td>TIME</td><td>NOT NULL, DEFAULT '14:00:00'</td><td>Scheduled arrival instant on the check-in date</td></tr>
+      <tr><td>check_out_time</td><td>TIME</td><td>NOT NULL, DEFAULT '12:00:00'</td><td>Scheduled departure instant on the check-out date</td></tr>
       <tr><td>num_guests</td><td>INT</td><td>NOT NULL, CHECK (&gt; 0)</td><td>Paying guests; must not exceed room capacity</td></tr>
       <tr><td>subtotal</td><td>DECIMAL(10,2)</td><td>NOT NULL</td><td>Rate × nights after seasonal rules, before discount</td></tr>
       <tr><td>discount_percent</td><td>DECIMAL(5,2)</td><td>NOT NULL, CHECK (0–100)</td><td>Discount applied at sale</td></tr>
@@ -1091,7 +1095,7 @@
     <img src="../logs/visual/desktop/08-console-settings.png" alt="Settings screen">
     <div class="caption">Figure 9.3 — Settings (Admin). Money rules, online booking windows, idle auto-lock, calendar token, backup date and application/terms information.</div>
   </div>
-  <p>Settings groups operational policy into short cards. Fields explain their effect beneath the control (for example, "Hours before check-in a guest may still cancel on the website. 0 disables online cancellation."). The calendar token can be copied or rotated, and the Application card shows the installed version, the signed-in Admin's terms acceptance and a shortcut to the log folder.</p>
+  <p>Settings groups operational policy into short cards, including the standard check-in and check-out times offered on new bookings. Fields explain their effect beneath the control (for example, "Hours before check-in a guest may still cancel on the website. 0 disables online cancellation."). The calendar token can be copied or rotated, and the Application card shows the installed version, the signed-in Admin's terms acceptance and a shortcut to the log folder.</p>
 
   <h2>9.3 Public Portal Screens</h2>
 
@@ -1252,33 +1256,39 @@ public &lt;T&gt; T withConnection(ConnectionWork&lt;T&gt; work) {
   <pre><span class="c">// repo/JdbcReservationRepository.java — half-open overlap, index-friendly</span>
 String sql = "SELECT COUNT(*) FROM reservations "
         + "WHERE room_id = ? AND status &lt;&gt; 'CANCELLED' "
-        + "AND check_in &lt; ? AND ? &lt; check_out"
+        + "AND TIMESTAMP(check_in, check_in_time) &lt; TIMESTAMP(?, ?)"
+        + "AND TIMESTAMP(?, ?) &lt; TIMESTAMP(check_out, check_out_time)"
         + (exceptReservationId == null ? "" : " AND id &lt;&gt; ?")
         + (locking ? " FOR UPDATE" : "");   <span class="c">// lock inside the booking transaction</span></pre>
 
   <p>The booking service deliberately checks twice. The first check fails fast and gives a friendly message without a transaction. The second runs after <code>rooms.lock(roomId)</code> and a re-read of the room, so if two requests race, the second waits for the first to commit, sees the new row and is refused. <code>JdbcTransactionRunner</code> commits on success and rolls back on business exceptions, runtime exceptions and SQL errors, always returning the connection to the pool.</p>
 
   <pre><span class="c">// service/ReservationService.java — create (trimmed)</span>
-public Reservation create(User actor, int guestId, int roomId, LocalDate checkIn,
-                          LocalDate checkOut, int numGuests, BigDecimal discountPercent,
+public Reservation create(User actor, int guestId, int roomId,
+                          LocalDate checkIn, LocalTime checkInTime,
+                          LocalDate checkOut, LocalTime checkOutTime,
+                          int numGuests, BigDecimal discountPercent,
                           String notes, InitialDeposit deposit) {
     Authz.require(actor, Permission.CREATE_RESERVATION);
     Room room = requireBookableRoom(roomId);
     requireHousekeepingReady(room);                 <span class="c">// CLEAN or INSPECTED only</span>
-    validateDates(checkIn, checkOut);
+    validateStay(checkIn, checkInTime, checkOut, checkOutTime);
     validateGuests(numGuests, room);
     BigDecimal discount = resolveDiscount(actor, discountPercent);
     requireNotBlocked(room, checkIn, checkOut);
-    if (reservations.overlaps(roomId, checkIn, checkOut, null)) throw conflict(room);
+    LocalDateTime inAt = checkIn.atTime(checkInTime);
+    LocalDateTime outAt = checkOut.atTime(checkOutTime);
+    if (reservations.overlapsAt(roomId, inAt, outAt, null)) throw conflict(room);
 
-    Charges charges = price(room, checkIn, checkOut, discount);
+    Charges charges = price(room, checkIn, checkOut, discount);   <span class="c">// dates only</span>
     ReservationDraft draft = new ReservationDraft(guestId, roomId, checkIn, checkOut,
-            numGuests, charges.subtotal(), discount, charges.serviceCharge(), charges.tax(),
+            checkInTime, checkOutTime, numGuests,
+            charges.subtotal(), discount, charges.serviceCharge(), charges.tax(),
             charges.total(), notes, actor.id());
 
     return transactions.run(() -&gt; {
         rooms.lock(roomId);                         <span class="c">// serialize per room</span>
-        if (reservations.overlapsLocking(roomId, checkIn, checkOut, null))
+        if (reservations.overlapsLockingAt(roomId, inAt, outAt, null))
             throw conflict(room);
         int id = reservations.insert(draft);
         audit.record(actor, RESERVATION_CREATED, "RESERVATION", id, ...);
@@ -1292,7 +1302,7 @@ public Reservation create(User actor, int guestId, int roomId, LocalDate checkIn
     <thead><tr><th style="width:15%">Module</th><th style="width:29%">Create</th><th style="width:24%">Read</th><th style="width:16%">Update</th><th>Delete / state change</th></tr></thead>
     <tbody>
       <tr><td>Guests</td><td><code>INSERT INTO guests (…)</code></td><td>by name, e-mail, phone, id; history joins reservations and payments</td><td>name, contact, notes, consent</td><td>No hard delete; stays preserve history</td></tr>
-      <tr><td>Reservations</td><td><code>INSERT INTO reservations (…)</code></td><td>by id, reference, date range, status, source</td><td>dates, room, guests, totals, notes</td><td>Cancel = status UPDATE with reason; no delete</td></tr>
+      <tr><td>Reservations</td><td><code>INSERT INTO reservations (…)</code></td><td>by id, reference, date range, status, source</td><td>dates and times, room, guests, totals, notes</td><td>Cancel = status UPDATE with reason; no delete</td></tr>
       <tr><td>Payments</td><td><code>INSERT INTO payments (…)</code></td><td>by reservation; <code>SUM(amount)</code> for paid</td><td>Not edited</td><td>Refund = negative INSERT</td></tr>
       <tr><td>Deposit claims</td><td><code>INSERT INTO deposit_claims (…)</code></td><td>PENDING list; by reservation</td><td><code>status</code>, reviewed_by/at</td><td>Accept posts payment; reject stores reason</td></tr>
       <tr><td>Rooms</td><td><code>INSERT INTO rooms (…)</code></td><td>all, active, by id</td><td>name, type, capacity, rate, active</td><td>Deactivate (<code>active = FALSE</code>)</td></tr>
@@ -1355,10 +1365,11 @@ const quote = await quoteStay(connection, room, inDate, outDate);
 const { reference, result } = await insertWithReference(connection, (bookingReference) =&gt;
   connection.query(
     `INSERT INTO reservations
-       (guest_id, room_id, check_in, check_out, num_guests, subtotal,
+       (guest_id, room_id, check_in, check_out, check_in_time, check_out_time,
+        num_guests, subtotal,
         discount_percent, total, status, notes, booking_source, created_by,
         booking_reference, service_charge, tax_amount)
-     VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'CONFIRMED', ?, 'ONLINE', NULL, ?, ?, ?)`, [...]));
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'CONFIRMED', ?, 'ONLINE', NULL, ?, ?, ?)`, [...]));
 
 await connection.query(`INSERT INTO audit_log (...) VALUES (NULL, 'ONLINE', ...)`);
 await connection.commit();</pre>

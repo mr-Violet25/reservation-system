@@ -65,6 +65,10 @@ public final class Ui {
         return value == null ? "" : DATE_FORMAT.format(value);
     }
 
+    public static String time(java.time.LocalTime value) {
+        return value == null ? "" : value.format(DateTimeFormatter.ofPattern("HH:mm"));
+    }
+
     public static String dateTime(java.time.LocalDateTime value) {
         return value == null ? ""
                 : value.format(DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm"));

@@ -56,8 +56,8 @@ public final class StayTableModel extends AbstractTableModel {
         return switch (columnIndex) {
             case 0 -> row.guestName();
             case 1 -> row.roomName();
-            case 2 -> Ui.date(row.checkIn());
-            case 3 -> Ui.date(row.checkOut());
+            case 2 -> Ui.date(row.checkIn()) + "  " + Ui.time(row.checkInTime());
+            case 3 -> Ui.date(row.checkOut()) + "  " + Ui.time(row.checkOutTime());
             case 4 -> row.numGuests();
             case 5 -> row.total();
             case 6 -> row.paid();

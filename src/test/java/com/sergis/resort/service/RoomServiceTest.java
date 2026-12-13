@@ -32,7 +32,7 @@ class RoomServiceTest {
         service = new RoomService(rooms, reservations, new InMemoryRateRuleRepository(),
                 new AuditService(auditRepository),
                 new MutableClock(java.time.Instant.parse("2026-11-30T08:00:00Z")));
-        admin = new User(1, "admin", "Admin", Role.ADMIN, true, LocalDateTime.now(), null);
+        admin = new User(1, "admin", "Admin", Role.MANAGER, true, LocalDateTime.now(), null);
         frontDesk = new User(2, "desk", "Desk", Role.FRONT_DESK, true, LocalDateTime.now(), null);
     }
 

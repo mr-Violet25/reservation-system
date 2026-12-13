@@ -52,8 +52,8 @@ public final class GuestHistoryTableModel extends AbstractTableModel {
         ReservationListItem row = rows.get(rowIndex);
         return switch (columnIndex) {
             case 0 -> row.roomName();
-            case 1 -> Ui.date(row.checkIn());
-            case 2 -> Ui.date(row.checkOut());
+            case 1 -> Ui.date(row.checkIn()) + "  " + Ui.time(row.checkInTime());
+            case 2 -> Ui.date(row.checkOut()) + "  " + Ui.time(row.checkOutTime());
             case 3 -> row.numGuests();
             case 4 -> row.total();
             case 5 -> row.status().name();

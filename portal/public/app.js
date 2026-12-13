@@ -16,6 +16,9 @@ if (prefersReduced) document.body.classList.add('reduced-motion');
 /** Live room records from the shared DB, including the website listing fields. */
 let roomsFromApi = [];
 
+/** House arrival/departure times; the guest may change them in the forms. */
+const standardTimes = { checkInTime: '14:00', checkOutTime: '12:00' };
+
 /** Page copy and gallery tiles maintained in the desktop app's Website tab. */
 let siteContent = {};
 let siteGallery = [];
@@ -52,6 +55,8 @@ async function fetchRooms() {
     if (!res.ok) throw new Error('Unable to load rooms.');
     const data = await res.json();
     roomsFromApi = data.rooms || [];
+    if (normalizeClockInput(data.checkInTime)) standardTimes.checkInTime = normalizeClockInput(data.checkInTime);
+    if (normalizeClockInput(data.checkOutTime)) standardTimes.checkOutTime = normalizeClockInput(data.checkOutTime);
   } catch (err) {
     console.error('Failed to load rooms from API:', err);
     roomsFromApi = [];
@@ -274,6 +279,8 @@ let selectedRoomPricing = null; // API priced total for the stay (rules, charges
 let selectedRoomName = null;   // API room name (source of truth for booking)
 let checkInDate = '';
 let checkOutDate = '';
+let checkInTime = '';           // guest-chosen arrival clock, HH:MM
+let checkOutTime = '';          // guest-chosen departure clock, HH:MM
 let numGuests = 2;
 let estimatedTotal = 0;
 let nights = 0;
@@ -443,16 +450,31 @@ function initAvailabilityModal() {
 
   const checkInField = createDateField({ inputId: 'availability-check-in', pickerId: 'availability-check-in-picker', errorId: 'availability-check-in-error' });
   const checkOutField = createDateField({ inputId: 'availability-check-out', pickerId: 'availability-check-out-picker', errorId: 'availability-check-out-error' });
+  const checkInTimeInput = document.getElementById('availability-check-in-time');
+  const checkOutTimeInput = document.getElementById('availability-check-out-time');
+  const formError = document.getElementById('availability-error');
   const guestsInput = document.getElementById('availability-guests');
   const closeEls = modal.querySelectorAll('[data-availability-close]');
 
   let triggerEl = null;
+  let timeTouched = false;
+  [checkInTimeInput, checkOutTimeInput].forEach(input => {
+    input?.addEventListener('input', () => { timeTouched = true; });
+  });
+
+  const setFormError = (message) => {
+    if (!formError) return;
+    formError.textContent = message || '';
+    formError.classList.toggle('is-visible', Boolean(message));
+  };
 
   const today = toIsoDate(new Date());
   checkInField.picker.min = today;
   checkOutField.picker.min = today;
   if (!checkInField.getIso()) checkInField.setIso(today);
   if (!checkOutField.getIso()) checkOutField.setIso(addDays(today, 2));
+  if (checkInTimeInput && !checkInTimeInput.value) checkInTimeInput.value = standardTimes.checkInTime;
+  if (checkOutTimeInput && !checkOutTimeInput.value) checkOutTimeInput.value = standardTimes.checkOutTime;
 
   const validateOrder = () => {
     const inIso = checkInField.getIso();
@@ -483,8 +505,16 @@ function initAvailabilityModal() {
     const outIso = checkOutField.getIso();
     if (!outIso || outIso <= checkInField.getIso()) checkOutField.setIso(addDays(checkInField.getIso(), 2));
 
+    // The house times may arrive after the modal is first wired, so refresh them
+    // until the guest edits one of the fields.
+    if (!timeTouched) {
+      if (checkInTimeInput) checkInTimeInput.value = standardTimes.checkInTime;
+      if (checkOutTimeInput) checkOutTimeInput.value = standardTimes.checkOutTime;
+    }
+
     checkInField.setError('');
     checkOutField.setError('');
+    setFormError('');
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
@@ -565,11 +595,20 @@ function initAvailabilityModal() {
       return;
     }
 
+    const inTime = checkInTimeInput ? normalizeClockInput(checkInTimeInput.value) : '';
+    const outTime = checkOutTimeInput ? normalizeClockInput(checkOutTimeInput.value) : '';
+    if (!inTime || !outTime) {
+      setFormError('Choose your arrival and departure times.');
+      return;
+    }
+
     const source = triggerEl;
     closeModal();
     openBookingModal(null, source, {
       checkIn,
       checkOut,
+      checkInTime: inTime,
+      checkOutTime: outTime,
       guests: parseInt(guestsInput.value, 10) || 2,
       autoCheck: true
     });
@@ -659,6 +698,19 @@ function formatTypedDate(input) {
   // Stepping past the month keeps "12/" in front of the caret.
   if (formatted[pos] === '/' && digitsBeforeCaret > 0 && digitsBeforeCaret % 2 === 0) pos++;
   input.setSelectionRange(pos, pos);
+}
+
+/**
+ * A native time input already gives "HH:MM"; typed values are tidied the same
+ * way so the API always receives a real clock time. Returns '' when unusable.
+ */
+function normalizeClockInput(value) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(value == null ? '' : value).trim());
+  if (!match) return '';
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return '';
+  return `${String(hours).padStart(2, '0')}:${match[2]}`;
 }
 
 /**
@@ -1984,6 +2036,8 @@ function initBooking() {
   const todayIso = () => toIsoDate(new Date());
   const checkInField = createDateField({ inputId: 'check-in', pickerId: 'check-in-picker', errorId: 'check-in-error' });
   const checkOutField = createDateField({ inputId: 'check-out', pickerId: 'check-out-picker', errorId: 'check-out-error' });
+  const checkInTimeInput = document.getElementById('check-in-time');
+  const checkOutTimeInput = document.getElementById('check-out-time');
 
   const setCheckoutMin = () => {
     if (checkOutField) checkOutField.picker.min = checkInField?.getIso() || todayIso();
@@ -2025,6 +2079,12 @@ function initBooking() {
     checkInField?.setIso(prefill?.checkIn || '');
     checkOutField?.setIso(prefill?.checkOut || '');
     setCheckoutMin();
+    if (checkInTimeInput) {
+      checkInTimeInput.value = normalizeClockInput(prefill?.checkInTime) || standardTimes.checkInTime;
+    }
+    if (checkOutTimeInput) {
+      checkOutTimeInput.value = normalizeClockInput(prefill?.checkOutTime) || standardTimes.checkOutTime;
+    }
     if (prefill?.guests) els.numGuestsInput.value = String(prefill.guests);
 
     // Move focus into modal for accessibility
@@ -2090,8 +2150,18 @@ function initBooking() {
       return;
     }
 
+    const inTime = normalizeClockInput(checkInTimeInput?.value);
+    const outTime = normalizeClockInput(checkOutTimeInput?.value);
+    if (!inTime || !outTime) {
+      showMsg(msg, 'Choose your arrival and departure times.', 'error');
+      (inTime ? checkOutTimeInput : checkInTimeInput)?.focus();
+      return;
+    }
+
     checkInDate = inIso;
     checkOutDate = outIso;
+    checkInTime = inTime;
+    checkOutTime = outTime;
 
     if (numGuests < 1 || numGuests > 14) {
       setFieldError('num-guests', 'Number of guests must be between 1 and 14.');
@@ -2105,7 +2175,7 @@ function initBooking() {
     btn.innerHTML = '<span class="btn-loading" aria-hidden="true"></span> Checking…';
 
     try {
-      const res = await fetch(`${API_BASE}/api/rooms?checkIn=${encodeURIComponent(checkInDate)}&checkOut=${encodeURIComponent(checkOutDate)}&guests=${encodeURIComponent(numGuests)}`, {
+      const res = await fetch(`${API_BASE}/api/rooms?checkIn=${encodeURIComponent(checkInDate)}&checkOut=${encodeURIComponent(checkOutDate)}&checkInTime=${encodeURIComponent(checkInTime)}&checkOutTime=${encodeURIComponent(checkOutTime)}&guests=${encodeURIComponent(numGuests)}`, {
         headers: { 'Accept': 'application/json' }
       });
 
@@ -2287,6 +2357,8 @@ function initBooking() {
       roomId: selectedRoomId,
       checkIn: checkInDate,
       checkOut: checkOutDate,
+      checkInTime: checkInTime || normalizeClockInput(checkInTimeInput?.value) || standardTimes.checkInTime,
+      checkOutTime: checkOutTime || normalizeClockInput(checkOutTimeInput?.value) || standardTimes.checkOutTime,
       numGuests: parseInt(numGuests, 10),
       notes,
       consent: true
@@ -2352,11 +2424,11 @@ function showBookingSuccess(reference, email) {
   }
   if (noteEl) {
     noteEl.textContent = email
-      ? `A confirmation was emailed to ${email}. Not there? Check spam or use the reference above with your email.`
+      ? `A confirmation was emailed to ${email}. Use the reference above to view, print or cancel your booking.`
       : 'Give this reference to the front desk when you arrive.';
   }
   const target = reference
-    ? `booking.html?ref=${encodeURIComponent(reference)}${email ? '&email=' + encodeURIComponent(email) : ''}`
+    ? `booking.html?ref=${encodeURIComponent(reference)}`
     : 'booking.html';
   if (manageLink) {
     manageLink.href = target;
@@ -2377,6 +2449,8 @@ function resetBookingState() {
   selectedRoomName = null;
   checkInDate = '';
   checkOutDate = '';
+  checkInTime = '';
+  checkOutTime = '';
   numGuests = 2;
   estimatedTotal = 0;
   nights = 0;
@@ -2409,8 +2483,9 @@ function updateSummary() {
 
   const formatDate = (d) => new Date(d).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 
-  els.summaryCheckin.textContent = formatDate(checkInDate);
-  els.summaryCheckout.textContent = formatDate(checkOutDate);
+  const timeSuffix = (time) => (time ? ` · ${time}` : '');
+  els.summaryCheckin.textContent = formatDate(checkInDate) + timeSuffix(checkInTime);
+  els.summaryCheckout.textContent = formatDate(checkOutDate) + timeSuffix(checkOutTime);
   els.summaryNights.textContent = `${computedNights} night${computedNights !== 1 ? 's' : ''}`;
   els.summaryGuests.textContent = `${numGuests} guest${numGuests !== 1 ? 's' : ''}`;
   els.summaryRoom.textContent = selectedRoomName || '—';

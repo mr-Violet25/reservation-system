@@ -4,6 +4,8 @@ import com.sergis.resort.service.SettingsRepository;
 
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.sql.ResultSet;
 import java.util.Objects;
 import java.util.logging.Level;
@@ -16,6 +18,8 @@ public final class JdbcSettingsRepository implements SettingsRepository {
     private static final int DEFAULT_FRONT_DESK_DISCOUNT = 10;
     private static final int DEFAULT_IDLE_MINUTES = 10;
     private static final int DEFAULT_ONLINE_CANCEL_HOURS = 24;
+    private static final LocalTime DEFAULT_CHECK_IN_TIME = LocalTime.of(14, 0);
+    private static final LocalTime DEFAULT_CHECK_OUT_TIME = LocalTime.of(12, 0);
 
     private final Database database;
 
@@ -49,6 +53,16 @@ public final class JdbcSettingsRepository implements SettingsRepository {
     }
 
     @Override
+    public LocalTime checkInTime() {
+        return time("check_in_time", DEFAULT_CHECK_IN_TIME);
+    }
+
+    @Override
+    public LocalTime checkOutTime() {
+        return time("check_out_time", DEFAULT_CHECK_OUT_TIME);
+    }
+
+    @Override
     public String icalToken() {
         String value = read("ical_token");
         return value == null ? "" : value.trim();
@@ -76,6 +90,20 @@ public final class JdbcSettingsRepository implements SettingsRepository {
         try {
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
+            LOG.log(Level.WARNING, "Ignoring invalid setting ''{0}'' value ''{1}''", new Object[] {key, value});
+            return fallback;
+        }
+    }
+
+    private LocalTime time(String key, LocalTime fallback) {
+        String value = read(key);
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            // Accept both "14:00" and "14:00:00", the two shapes MySQL and the panel write.
+            return LocalTime.parse(value.trim());
+        } catch (DateTimeParseException e) {
             LOG.log(Level.WARNING, "Ignoring invalid setting ''{0}'' value ''{1}''", new Object[] {key, value});
             return fallback;
         }

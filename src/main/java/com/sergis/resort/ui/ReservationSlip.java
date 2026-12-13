@@ -81,8 +81,10 @@ public final class ReservationSlip {
         slip.append(rule).append('\n');
         slip.append("Guest        : ").append(item.guestName()).append('\n');
         slip.append("Room         : ").append(item.roomName()).append('\n');
-        slip.append("Check-in     : ").append(Ui.date(item.checkIn())).append('\n');
-        slip.append("Check-out    : ").append(Ui.date(item.checkOut())).append('\n');
+        slip.append("Check-in     : ").append(Ui.date(item.checkIn()))
+                .append("  ").append(Ui.time(item.checkInTime())).append('\n');
+        slip.append("Check-out    : ").append(Ui.date(item.checkOut()))
+                .append("  ").append(Ui.time(item.checkOutTime())).append('\n');
         slip.append("Nights       : ").append(item.nights()).append('\n');
         slip.append("Guests       : ").append(item.numGuests()).append('\n');
         slip.append("Status       : ").append(item.status().name().replace('_', ' ')).append('\n');

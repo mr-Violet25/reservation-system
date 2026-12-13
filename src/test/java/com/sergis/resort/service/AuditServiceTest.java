@@ -18,8 +18,8 @@ class AuditServiceTest {
     private final InMemoryAuditRepository repository = new InMemoryAuditRepository();
     private final AuditService service = new AuditService(repository);
 
-    private final User admin = user(1, "admin", Role.ADMIN);
-    private final User manager = user(2, "manager", Role.MANAGER);
+    private final User admin = user(1, "admin", Role.MANAGER);
+    private final User manager = user(2, "manager", Role.FRONT_DESK);
 
     @BeforeEach
     void writeSomeHistory() {

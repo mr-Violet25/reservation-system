@@ -1,5 +1,19 @@
 'use strict';
 
+// Stub the reservations route module before dialogue is loaded so the real
+// MySQL pool (which would keep the test process alive) is never imported.
+const reservationsStub = {
+  findBooking: async () => null,
+  bookingView: (row) => row,
+  cancelWindowHours: async () => 24
+};
+require.cache[require.resolve('../src/routes/reservations')] = {
+  id: require.resolve('../src/routes/reservations'),
+  filename: require.resolve('../src/routes/reservations'),
+  loaded: true,
+  exports: Object.assign(reservationsStub, { default: reservationsStub })
+};
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -29,6 +43,20 @@ test('unknown input triggers the fallback ladder', async () => {
   assert.equal(r2.intent, 'unknown');
   const r3 = await dialogue.processMessage({ conversationId: id, message: 'blorple zzz', pool: fakePool() });
   assert.equal(r3.needsHuman, true);
+});
+
+test('the fallback ladder hands off on the third consecutive miss', async () => {
+  const id = 100;
+  const r1 = await dialogue.processMessage({ conversationId: id, message: 'blorple zzz', pool: fakePool() });
+  assert.equal(r1.intent, 'unknown');
+  assert.equal(r1.needsHuman, false);
+  const r2 = await dialogue.processMessage({ conversationId: id, message: 'blorple zzz', pool: fakePool() });
+  assert.equal(r2.intent, 'unknown');
+  assert.equal(r2.needsHuman, false);
+  const r3 = await dialogue.processMessage({ conversationId: id, message: 'blorple zzz', pool: fakePool() });
+  assert.equal(r3.intent, 'human');
+  assert.equal(r3.needsHuman, true);
+  assert.match(r3.handoffReason, /repeated_misunderstanding/);
 });
 
 test('human command starts a handoff when contact is missing', async () => {

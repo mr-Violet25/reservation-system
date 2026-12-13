@@ -42,7 +42,7 @@ class AuthServiceTest {
     @Test
     void firstRunCreatesAnActiveAdminAndIsAudited() throws Exception {
         User admin = admin();
-        assertEquals(Role.ADMIN, admin.role());
+        assertEquals(Role.MANAGER, admin.role());
         assertTrue(admin.active());
         assertEquals("admin", admin.username());
         assertTrue(auditRepository.hasAction(AuthService.USER_CREATED));

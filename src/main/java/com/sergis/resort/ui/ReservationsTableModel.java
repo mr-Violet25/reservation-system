@@ -115,8 +115,8 @@ public final class ReservationsTableModel extends AbstractTableModel {
             case 0 -> row.id();
             case 1 -> row.guestName();
             case 2 -> row.roomName();
-            case 3 -> Ui.date(row.checkIn());
-            case 4 -> Ui.date(row.checkOut());
+            case 3 -> Ui.date(row.checkIn()) + "  " + Ui.time(row.checkInTime());
+            case 4 -> Ui.date(row.checkOut()) + "  " + Ui.time(row.checkOutTime());
             case 5 -> row.nights();
             case 6 -> row.numGuests();
             case 7 -> row.total();

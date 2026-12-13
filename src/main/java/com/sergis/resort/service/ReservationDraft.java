@@ -2,6 +2,7 @@ package com.sergis.resort.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 /**
  * The fully priced values a new reservation is stored with. Built by
@@ -13,6 +14,8 @@ public record ReservationDraft(
         int roomId,
         LocalDate checkIn,
         LocalDate checkOut,
+        LocalTime checkInTime,
+        LocalTime checkOutTime,
         int numGuests,
         BigDecimal subtotal,
         BigDecimal discountPercent,

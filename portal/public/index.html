@@ -765,9 +765,9 @@
         <p class="kicker"><span class="kicker__num">01</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
         <h2 class="availability-title" id="availability-title">Check availability</h2>
         <p class="availability-note" id="availability-note">
-          Choose your dates and party size &mdash; we will show you the rooms that are still open.
-          Your booking is created as pending. A 50% downpayment is required within 2 days to
-          confirm it; the balance is settled at the resort.
+          Choose your dates, arrival and departure times, and party size &mdash; we will show you
+          the rooms that are still open. Your booking is created as pending. A 50% downpayment
+          is required within 2 days to confirm it; the balance is settled at the resort.
         </p>
       </div>
 
@@ -785,6 +785,10 @@
             <p class="date-field__error" id="availability-check-in-error" aria-live="polite"></p>
           </div>
           <div class="availability-field">
+            <label for="availability-check-in-time">Check in time</label>
+            <input type="time" id="availability-check-in-time" name="checkInTime" step="60" required />
+          </div>
+          <div class="availability-field">
             <label for="availability-check-out">Check out</label>
             <div class="date-field">
               <input class="date-field__input" type="text" id="availability-check-out" name="checkOut" placeholder="MM/DD/YYYY" inputmode="numeric" autocomplete="off" maxlength="10" aria-describedby="availability-check-out-error" required />
@@ -794,6 +798,10 @@
               <input class="date-field__native" type="date" id="availability-check-out-picker" tabindex="-1" aria-hidden="true" />
             </div>
             <p class="date-field__error" id="availability-check-out-error" aria-live="polite"></p>
+          </div>
+          <div class="availability-field">
+            <label for="availability-check-out-time">Check out time</label>
+            <input type="time" id="availability-check-out-time" name="checkOutTime" step="60" required />
           </div>
           <div class="availability-field availability-field--wide">
             <label for="availability-guests">Guests</label>
@@ -862,7 +870,7 @@
         <form id="booking-form" novalidate>
           <div class="booking-step-panel" id="panel-dates">
             <h2 id="booking-title">Choose your dates</h2>
-            <p class="modal-note">Select when you would like to stay with us.</p>
+            <p class="modal-note">Select when you would like to stay with us. Times in between are yours to choose.</p>
 
             <div class="form-row">
               <div class="form-group">
@@ -886,6 +894,17 @@
                   <input class="date-field__native" type="date" id="check-out-picker" tabindex="-1" aria-hidden="true" />
                 </div>
                 <p class="date-field__error" id="check-out-error" aria-live="polite"></p>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="check-in-time">Check-in time</label>
+                <input type="time" id="check-in-time" name="checkInTime" step="60" required />
+              </div>
+              <div class="form-group">
+                <label for="check-out-time">Check-out time</label>
+                <input type="time" id="check-out-time" name="checkOutTime" step="60" required />
               </div>
             </div>
 
@@ -1085,8 +1104,7 @@
         <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
         <h2 class="booking-title" id="booking-lookup-title">Find your booking</h2>
         <p class="booking-lead" id="booking-lookup-lead">
-          Enter the reference from your confirmation email together with the email or mobile
-          number you booked with. You can view, print or cancel it here.
+          Enter the reference from your confirmation email. You can view, print or cancel it here.
         </p>
       </div>
 
@@ -1095,11 +1113,6 @@
           <label for="lookup-reference">Booking reference</label>
           <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
                  autocomplete="off" spellcheck="false" maxlength="20" required />
-        </div>
-        <div class="booking-lookup__field">
-          <label for="lookup-contact">Email or mobile number</label>
-          <input type="text" id="lookup-contact" name="contact"
-                 placeholder="you@example.com or +63 9XX XXX XXXX" autocomplete="email" required />
         </div>
         <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
       </form>

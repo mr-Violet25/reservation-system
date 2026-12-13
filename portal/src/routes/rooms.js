@@ -4,18 +4,24 @@ const pool = require('../db');
 const {
   parseDate, isoDate, priceStay, loadCharges, loadAllRateRules
 } = require('../lib/pricing');
+const { timeText, parseClock } = require('../lib/stayTimes');
 
 /**
  * GET /api/rooms?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD&guests=N
+ *            &checkInTime=HH:mm&checkOutTime=HH:mm
  *
  * Without dates: returns every active room with its rate and the website
  * listing fields maintained in the desktop app (display tag, beds, highlights, amenities,
- * photo, sort order).
+ * photo, sort order), plus the standard arrival/departure times so the
+ * availability form can start on the house defaults.
  *
- * With dates: returns active rooms that have no blocking (CONFIRMED/CHECKED_IN)
- * stay and no maintenance block overlapping the requested half-open range
- * [checkIn, checkOut). Each room carries the priced total for the stay, so the
- * guest sees the same amount here, in the form and in the confirmation.
+ * With dates: returns active rooms that have no blocking (PENDING/CONFIRMED/
+ * CHECKED_IN) stay and no maintenance block overlapping the requested half-open
+ * stay [checkIn + checkInTime, checkOut + checkOutTime). The guest may pick any
+ * times, so a late arrival or an early departure is compared as the exact
+ * instant it starts. Without times the standard ones are assumed. Each room
+ * carries the priced total for the stay, so the guest sees the same amount
+ * here, in the form and in the confirmation.
  *
  * If the website tables have not been installed, the endpoint still answers from
  * the base rooms table so the site keeps working.
@@ -27,12 +33,33 @@ const SITE_FIELDS = `${BASE_FIELDS}, sc.display_tag, sc.beds, sc.highlights,
 const SITE_JOIN = ' LEFT JOIN room_site_content sc ON sc.room_id = r.id';
 const SITE_ORDER = ' ORDER BY (sc.sort_order IS NULL), sc.sort_order, r.name';
 
+/** The standard arrival/departure times the house uses by default. */
+async function loadStayTimes() {
+  const [rows] = await pool.query(
+    "SELECT setting_key, setting_value FROM settings WHERE setting_key IN ('check_in_time','check_out_time')"
+  );
+  const values = Object.fromEntries(rows.map((row) => [row.setting_key, row.setting_value]));
+  return {
+    checkInTime: timeText(values.check_in_time, '14:00'),
+    checkOutTime: timeText(values.check_out_time, '12:00')
+  };
+}
+
+/** Settings when the table is reachable, house defaults when it is not. */
+async function standardStayTimes() {
+  try {
+    return await loadStayTimes();
+  } catch (err) {
+    return { checkInTime: '14:00', checkOutTime: '12:00' };
+  }
+}
+
 const NOT_BLOCKED = ` AND NOT EXISTS (
     SELECT 1 FROM reservations b
      WHERE b.room_id = r.id
        AND b.status IN ('PENDING','CONFIRMED','CHECKED_IN')
-       AND b.check_in < ?
-       AND b.check_out > ?
+       AND TIMESTAMP(b.check_in, b.check_in_time) < TIMESTAMP(?, ?)
+       AND TIMESTAMP(?, ?) < TIMESTAMP(b.check_out, b.check_out_time)
   ) AND NOT EXISTS (
     SELECT 1 FROM room_blocks blk
      WHERE blk.room_id = r.id
@@ -64,12 +91,13 @@ router.get('/', async (req, res, next) => {
 
   // No dates -> public listing of all active rooms.
   if (!checkIn && !checkOut) {
+    const defaults = await standardStayTimes();
     try {
       try {
         const rooms = await query(
           `SELECT ${SITE_FIELDS} FROM rooms r ${SITE_JOIN} WHERE r.active = TRUE${NOT_OUT_OF_ORDER}${SITE_ORDER}`
         );
-        return res.json({ rooms, checkIn: null, checkOut: null });
+        return res.json({ rooms, checkIn: null, checkOut: null, ...defaults });
       } catch (err) {
         if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
         try {
@@ -77,14 +105,14 @@ router.get('/', async (req, res, next) => {
           const rooms = await query(
             `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE${NOT_OUT_OF_ORDER} ORDER BY r.name`
           );
-          return res.json({ rooms, checkIn: null, checkOut: null });
+          return res.json({ rooms, checkIn: null, checkOut: null, ...defaults });
         } catch (legacyErr) {
           if (legacyErr.code !== 'ER_NO_SUCH_TABLE') throw legacyErr;
           // Older than housekeeping itself: show active rooms only.
           const rooms = await query(
             `SELECT ${BASE_FIELDS} FROM rooms r WHERE r.active = TRUE ORDER BY r.name`
           );
-          return res.json({ rooms, checkIn: null, checkOut: null });
+          return res.json({ rooms, checkIn: null, checkOut: null, ...defaults });
         }
       }
     } catch (err) {
@@ -109,6 +137,16 @@ router.get('/', async (req, res, next) => {
   const inStr = isoDate(inDate);
   const outStr = isoDate(outDate);
 
+  // House times unless the guest chose their own. Empty means "not supplied";
+  // a value that cannot be parsed is a typo and gets a clear error instead of
+  // silently searching the wrong window.
+  const requestedInTime = req.query.checkInTime ? parseClock(req.query.checkInTime) : '';
+  const requestedOutTime = req.query.checkOutTime ? parseClock(req.query.checkOutTime) : '';
+  if ((req.query.checkInTime && !requestedInTime)
+      || (req.query.checkOutTime && !requestedOutTime)) {
+    return res.status(400).json({ error: 'Invalid check-in or check-out time (use HH:mm).' });
+  }
+
   // An optional guest count narrows the result to rooms that can actually host the party.
   const guests = Number(req.query.guests);
   const partySize = Number.isInteger(guests) && guests > 0 ? guests : null;
@@ -119,10 +157,15 @@ router.get('/', async (req, res, next) => {
     // it per room would be N+1 round trips on a list the guest waits for. The
     // query has to return room-specific rules too: priceStay filters them by
     // room, so a null room id would silently price every room at the global rate.
-    const [rules, charges] = await Promise.all([
+    const [rules, charges, defaults] = await Promise.all([
       loadAllRateRules(pool, inDate, outDate),
-      loadCharges(pool)
+      loadCharges(pool),
+      loadStayTimes()
     ]);
+    const stayTimes = {
+      checkInTime: requestedInTime || defaults.checkInTime,
+      checkOutTime: requestedOutTime || defaults.checkOutTime
+    };
     const withPricing = (roomList) => roomList.map((room) => {
       const priced = priceStay(room, inDate, outDate, rules, charges);
       return {
@@ -145,9 +188,13 @@ router.get('/', async (req, res, next) => {
       };
     });
 
+    // Compare instants: the stay starts at the chosen arrival time and ends at
+    // the chosen departure time. A late checkout or early arrival stored on
+    // another reservation still blocks correctly because the comparison uses
+    // each reservation's own instant.
     const params = partySize
-      ? [partySize, outStr, inStr, outStr, inStr]
-      : [outStr, inStr, outStr, inStr];
+      ? [partySize, outStr, stayTimes.checkOutTime, inStr, stayTimes.checkInTime, outStr, inStr]
+      : [outStr, stayTimes.checkOutTime, inStr, stayTimes.checkInTime, outStr, inStr];
 
     try {
       const rooms = await query(
@@ -160,6 +207,8 @@ router.get('/', async (req, res, next) => {
         rooms: withPricing(rooms),
         checkIn: inStr,
         checkOut: outStr,
+        checkInTime: stayTimes.checkInTime,
+        checkOutTime: stayTimes.checkOutTime,
         guests: partySize,
         charges
       });
@@ -178,6 +227,8 @@ router.get('/', async (req, res, next) => {
           rooms: withPricing(rooms),
           checkIn: inStr,
           checkOut: outStr,
+          checkInTime: stayTimes.checkInTime,
+          checkOutTime: stayTimes.checkOutTime,
           guests: partySize,
           charges
         });
@@ -194,6 +245,8 @@ router.get('/', async (req, res, next) => {
           rooms: withPricing(rooms),
           checkIn: inStr,
           checkOut: outStr,
+          checkInTime: stayTimes.checkInTime,
+          checkOutTime: stayTimes.checkOutTime,
           guests: partySize,
           charges
         });

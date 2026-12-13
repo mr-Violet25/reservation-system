@@ -7,6 +7,8 @@ import com.sergis.resort.security.Authz;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +24,7 @@ public final class SettingsService {
     public static final String ICAL_TOKEN_ROTATED = "ICAL_TOKEN_ROTATED";
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final SettingsRepository settings;
     private final AuditService audit;
@@ -50,6 +53,8 @@ public final class SettingsService {
         int idleMinutes = range(next.desktopIdleMinutes(), 0, 240, "Idle lock-out");
         int discount = range(next.frontDeskMaxDiscountPercent(), 0, 100,
                 "Front desk discount limit");
+        LocalTime checkIn = time(next.checkInTime(), "Check-in time");
+        LocalTime checkOut = time(next.checkOutTime(), "Check-out time");
 
         List<String> changes = new ArrayList<>();
         if (tax.compareTo(current.taxPercent()) != 0) {
@@ -77,6 +82,16 @@ public final class SettingsService {
             changes.add("front_desk_max_discount_percent "
                     + current.frontDeskMaxDiscountPercent() + " -> " + discount);
         }
+        if (!checkIn.equals(current.checkInTime())) {
+            settings.update("check_in_time", checkIn.format(TIME_FORMAT));
+            changes.add("check_in_time " + current.checkInTime().format(TIME_FORMAT)
+                    + " -> " + checkIn.format(TIME_FORMAT));
+        }
+        if (!checkOut.equals(current.checkOutTime())) {
+            settings.update("check_out_time", checkOut.format(TIME_FORMAT));
+            changes.add("check_out_time " + current.checkOutTime().format(TIME_FORMAT)
+                    + " -> " + checkOut.format(TIME_FORMAT));
+        }
         if (!changes.isEmpty()) {
             audit.record(actor, SETTINGS_UPDATED, "SETTINGS", null, String.join("; ", changes));
         }
@@ -100,7 +115,16 @@ public final class SettingsService {
                 settings.onlineCancelHours(),
                 settings.desktopIdleMinutes(),
                 settings.frontDeskMaxDiscountPercent(),
-                settings.icalToken());
+                settings.icalToken(),
+                settings.checkInTime(),
+                settings.checkOutTime());
+    }
+
+    private static LocalTime time(LocalTime value, String label) throws BookingException {
+        if (value == null) {
+            throw new BookingException(label + " is required.");
+        }
+        return value.withSecond(0).withNano(0);
     }
 
     private static BigDecimal percent(BigDecimal value, String label) throws BookingException {

@@ -19,6 +19,7 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -30,12 +31,14 @@ import java.util.Optional;
 /** JDBC implementation of {@link ReservationRepository}. */
 public final class JdbcReservationRepository implements ReservationRepository {
 
-    private static final String COLUMNS = "id, guest_id, room_id, check_in, check_out, num_guests, "
+    private static final String COLUMNS = "id, guest_id, room_id, check_in, check_out, "
+            + "check_in_time, check_out_time, num_guests, "
             + "subtotal, discount_percent, service_charge, tax_amount, total, status, notes, "
             + "created_by, created_at";
     private static final String BLOCKING = "status IN ('PENDING','CONFIRMED','CHECKED_IN')";
     private static final String LIST_SELECT = "SELECT res.id, g.full_name AS guest_name, "
-            + "r.name AS room_name, res.check_in, res.check_out, res.num_guests, "
+            + "r.name AS room_name, res.check_in, res.check_out, "
+            + "res.check_in_time, res.check_out_time, res.num_guests, "
             + "res.subtotal, res.service_charge, res.tax_amount, res.total, "
             + "res.status, COALESCE(p.paid, 0) AS paid, res.booking_source, res.created_at, "
             + "res.booking_reference "
@@ -74,6 +77,45 @@ public final class JdbcReservationRepository implements ReservationRepository {
     public boolean overlapsLocking(int roomId, LocalDate checkIn, LocalDate checkOut,
                                    Integer exceptReservationId) {
         return overlapCount(roomId, checkIn, checkOut, exceptReservationId, true) > 0;
+    }
+
+    @Override
+    public boolean overlapsAt(int roomId, LocalDateTime checkIn, LocalDateTime checkOut,
+                              Integer exceptReservationId) {
+        return overlapInstantCount(roomId, checkIn, checkOut, exceptReservationId, false) > 0;
+    }
+
+    @Override
+    public boolean overlapsLockingAt(int roomId, LocalDateTime checkIn, LocalDateTime checkOut,
+                                     Integer exceptReservationId) {
+        return overlapInstantCount(roomId, checkIn, checkOut, exceptReservationId, true) > 0;
+    }
+
+    private int overlapInstantCount(int roomId, LocalDateTime checkIn, LocalDateTime checkOut,
+                                    Integer exceptReservationId, boolean locking) {
+        // Compare the full stay instants: a 12:00 checkout and a 14:00 check-in on the
+        // same date do not overlap, but 14:00 and 15:00 do.
+        String sql = "SELECT COUNT(*) FROM reservations "
+                + "WHERE room_id = ? AND " + BLOCKING
+                + " AND TIMESTAMP(check_in, check_in_time) < ?"
+                + " AND ? < TIMESTAMP(check_out, check_out_time)"
+                + (exceptReservationId == null ? "" : " AND id <> ?")
+                + (locking ? " FOR UPDATE" : "");
+
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setInt(1, roomId);
+                statement.setTimestamp(2, Timestamp.valueOf(checkOut));
+                statement.setTimestamp(3, Timestamp.valueOf(checkIn));
+                if (exceptReservationId != null) {
+                    statement.setInt(4, exceptReservationId);
+                }
+                try (ResultSet rs = statement.executeQuery()) {
+                    rs.next();
+                    return rs.getInt(1);
+                }
+            }
+        });
     }
 
     private int overlapCount(int roomId, LocalDate checkIn, LocalDate checkOut,
@@ -123,24 +165,27 @@ public final class JdbcReservationRepository implements ReservationRepository {
             // rather than fail a booking because two codes happened to match.
             for (int attempt = 0; attempt < 5; attempt++) {
                 try (PreparedStatement statement = connection.prepareStatement(
-                        "INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests, "
+                        "INSERT INTO reservations (guest_id, room_id, check_in, check_out, "
+                                + "check_in_time, check_out_time, num_guests, "
                                 + "subtotal, discount_percent, service_charge, tax_amount, total, "
                                 + "status, notes, created_by, booking_reference) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?, ?)",
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?, ?)",
                         Statement.RETURN_GENERATED_KEYS)) {
                     statement.setInt(1, draft.guestId());
                     statement.setInt(2, draft.roomId());
                     statement.setDate(3, Date.valueOf(draft.checkIn()));
                     statement.setDate(4, Date.valueOf(draft.checkOut()));
-                    statement.setInt(5, draft.numGuests());
-                    statement.setBigDecimal(6, draft.subtotal());
-                    statement.setBigDecimal(7, draft.discountPercent());
-                    statement.setBigDecimal(8, draft.serviceCharge());
-                    statement.setBigDecimal(9, draft.taxAmount());
-                    statement.setBigDecimal(10, draft.total());
-                    statement.setString(11, draft.notes());
-                    statement.setInt(12, draft.createdBy());
-                    statement.setString(13, BookingReferences.next());
+                    statement.setObject(5, draft.checkInTime());
+                    statement.setObject(6, draft.checkOutTime());
+                    statement.setInt(7, draft.numGuests());
+                    statement.setBigDecimal(8, draft.subtotal());
+                    statement.setBigDecimal(9, draft.discountPercent());
+                    statement.setBigDecimal(10, draft.serviceCharge());
+                    statement.setBigDecimal(11, draft.taxAmount());
+                    statement.setBigDecimal(12, draft.total());
+                    statement.setString(13, draft.notes());
+                    statement.setInt(14, draft.createdBy());
+                    statement.setString(15, BookingReferences.next());
                     statement.executeUpdate();
                     try (ResultSet keys = statement.getGeneratedKeys()) {
                         if (!keys.next()) {
@@ -164,20 +209,23 @@ public final class JdbcReservationRepository implements ReservationRepository {
     public void update(Reservation reservation) {
         database.withConnection(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
-                    "UPDATE reservations SET room_id = ?, check_in = ?, check_out = ?, num_guests = ?, "
+                    "UPDATE reservations SET room_id = ?, check_in = ?, check_out = ?, "
+                            + "check_in_time = ?, check_out_time = ?, num_guests = ?, "
                             + "subtotal = ?, discount_percent = ?, service_charge = ?, tax_amount = ?, "
                             + "total = ?, notes = ? WHERE id = ?")) {
                 statement.setInt(1, reservation.roomId());
                 statement.setDate(2, Date.valueOf(reservation.checkIn()));
                 statement.setDate(3, Date.valueOf(reservation.checkOut()));
-                statement.setInt(4, reservation.numGuests());
-                statement.setBigDecimal(5, reservation.subtotal());
-                statement.setBigDecimal(6, reservation.discountPercent());
-                statement.setBigDecimal(7, reservation.serviceCharge());
-                statement.setBigDecimal(8, reservation.taxAmount());
-                statement.setBigDecimal(9, reservation.total());
-                statement.setString(10, reservation.notes());
-                statement.setInt(11, reservation.id());
+                statement.setObject(4, reservation.checkInTime());
+                statement.setObject(5, reservation.checkOutTime());
+                statement.setInt(6, reservation.numGuests());
+                statement.setBigDecimal(7, reservation.subtotal());
+                statement.setBigDecimal(8, reservation.discountPercent());
+                statement.setBigDecimal(9, reservation.serviceCharge());
+                statement.setBigDecimal(10, reservation.taxAmount());
+                statement.setBigDecimal(11, reservation.total());
+                statement.setString(12, reservation.notes());
+                statement.setInt(13, reservation.id());
                 statement.executeUpdate();
                 return null;
             }
@@ -235,14 +283,14 @@ public final class JdbcReservationRepository implements ReservationRepository {
     @Override
     public List<ReservationListItem> arrivalsOn(LocalDate date) {
         return queryList(LIST_SELECT + " WHERE res.check_in = ? AND res.status = 'CONFIRMED'"
-                        + " ORDER BY r.name",
+                        + " ORDER BY res.check_in_time, r.name",
                 List.of(Date.valueOf(date)));
     }
 
     @Override
     public List<ReservationListItem> departuresOn(LocalDate date) {
         return queryList(LIST_SELECT + " WHERE res.check_out = ? AND res.status = 'CHECKED_IN'"
-                        + " ORDER BY r.name",
+                        + " ORDER BY res.check_out_time, r.name",
                 List.of(Date.valueOf(date)));
     }
 
@@ -280,6 +328,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                                 rs.getString("room_name"),
                                 rs.getDate("check_in").toLocalDate(),
                                 rs.getDate("check_out").toLocalDate(),
+                                rs.getObject("check_in_time", LocalTime.class),
+                                rs.getObject("check_out_time", LocalTime.class),
                                 rs.getInt("num_guests"),
                                 rs.getBigDecimal("subtotal"),
                                 rs.getBigDecimal("service_charge"),
@@ -478,6 +528,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                 rs.getInt("room_id"),
                 rs.getDate("check_in").toLocalDate(),
                 rs.getDate("check_out").toLocalDate(),
+                rs.getObject("check_in_time", LocalTime.class),
+                rs.getObject("check_out_time", LocalTime.class),
                 rs.getInt("num_guests"),
                 rs.getBigDecimal("subtotal"),
                 rs.getBigDecimal("discount_percent"),

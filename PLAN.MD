@@ -60,7 +60,7 @@ com.sergis.resort
 │   ├── ReservationStatus       // CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED; blocksRoom()
 │   ├── PaymentMethod           // CASH, GCASH, MAYA, BANK_TRANSFER, CARD, OTHER
 │   ├── PaymentStatus           // UNPAID, PARTIAL, PAID (derived, never stored)
-│   ├── Role                    // FRONT_DESK, MANAGER, ADMIN -> Set<Permission>
+│   ├── Role                    // FRONT_DESK, MANAGER -> Set<Permission>
 │   ├── Permission              // see §4
 │   └── DateRange               // overlaps(), nights()
 ├── security
@@ -134,7 +134,7 @@ CREATE TABLE users (
   username VARCHAR(50) NOT NULL UNIQUE,
   full_name VARCHAR(100) NOT NULL,
   password_hash VARCHAR(100) NOT NULL,
-  role ENUM('FRONT_DESK','MANAGER','ADMIN') NOT NULL DEFAULT 'FRONT_DESK',
+  role ENUM('FRONT_DESK','MANAGER') NOT NULL DEFAULT 'FRONT_DESK',
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_login TIMESTAMP NULL
@@ -232,9 +232,9 @@ Notes:
 ## 6. Business rules (implement in the service layer, cover with tests)
  
 **Stays and availability**
-1. A stay is half-open `[check_in, check_out)`. A guest leaving on the 5th does **not** block another arriving on the 5th (same-day turnover allowed).
+1. A stay is the half-open instant interval `[check_in + check_in_time, check_out + check_out_time)`. A guest leaving at 12:00 does **not** block another arriving at 14:00 on the same date (same-day turnover allowed); overlapping times still conflict. Pricing and the number of nights stay date-based.
 2. Two stays overlap iff `aIn < bOut && bIn < aOut`. Only `CONFIRMED` and `CHECKED_IN` reservations block a room.
-3. Dates: both required; check-out strictly after check-in; new check-in not before today (inject a `Clock`).
+3. Dates and times: all four required; check-out strictly after check-in by date (at least one night) and instant; new check-in not before today (inject a `Clock`).
 4. Capacity: `1 ≤ num_guests ≤ room.capacity`. Inactive rooms cannot be booked.
 **Pricing**
 5. `subtotal = room rate × nights` (rate read from the room at booking time).
@@ -242,7 +242,7 @@ Notes:
 7. Discount limits: Front Desk may apply up to `front_desk_max_discount_percent` from settings; Manager and Admin may apply 0–100. Above the actor's limit → `AccessDeniedException` with a message saying a Manager must apply it. Every discount > 0 is audited.
  
 **Status transitions** (anything else is rejected with a clear message)
-- `CONFIRMED → CHECKED_IN` (only on or after the check-in date; Manager/Admin may override with a reason that is audited)
+- `CONFIRMED → CHECKED_IN` (only on or after the scheduled check-in instant; Manager/Admin may override with a reason that is audited)
 - `CHECKED_IN → CHECKED_OUT`
 - `CONFIRMED → CANCELLED`
 - `CHECKED_IN` reservations cannot be cancelled. They must be checked out (early check-out is allowed).
@@ -271,7 +271,7 @@ Notes:
  
 **Reservations tab** — toolbar: New, Edit, Check in, Check out, Cancel (with confirmation), Add payment, search (guest name, room, reservation #), status filter, date-range filter, Refresh. Sortable table: `#, Guest, Room, Check-in, Check-out, Nights, Guests, Total, Paid, Balance, Payment status, Status`. A details area for the selected reservation shows payment history.
  
-**Reservation dialog (new/edit)** — guest picker with search and `New guest…`; check-in/check-out date pickers (defaults today/tomorrow; moving check-in past check-out auto-fixes check-out); guest count; **room dropdown listing only rooms available for those dates**, reloaded on date change; discount % field (disabled/limited per role, message explains the limit); live summary: nights, subtotal, discount, total; optional notes; optional initial deposit (amount, method, reference) recorded as a payment in the same transaction. `Save` disabled until valid. On a conflict error show the message and reload the room list.
+**Reservation dialog (new/edit)** — guest picker with search and `New guest…`; check-in/check-out date pickers with 15-minute time pickers (date defaults today/tomorrow; time defaults from Settings; moving check-in past check-out auto-fixes check-out); guest count; **room dropdown listing only rooms available for those dates**, reloaded on date change; discount % field (disabled/limited per role, message explains the limit); live summary: nights, subtotal, discount, total; optional notes; optional initial deposit (amount, method, reference) recorded as a payment in the same transaction. `Save` disabled until valid. On a conflict error show the message and reload the room list.
  
 **Payment dialog** — amount, method, reference, note; shows current total, paid, balance. Refund option visible only with permission.
  
@@ -333,11 +333,11 @@ Write an `audit_log` row for: login success, login failure, logout, password cha
  
 **Unit tests** (fake repositories, fixed `Clock`) — minimum cases:
 - Pricing: total = rate × nights; discount rounding; discount limit per role
-- Dates: check-out on/before check-in rejected; past check-in rejected
+- Dates and times: check-out on/before check-in rejected; at least one night; past check-in rejected; overlapping instants rejected while a same-day 12:00/14:00 turnover is allowed
 - Capacity exceeded rejected; inactive room rejected
-- Overlap rejected; back-to-back (checkout day = next check-in day) allowed; cancelled and checked-out stays don't block
+- Overlap rejected; back-to-back with a time gap (12:00 checkout, 14:00 arrival) allowed; late checkout blocks an earlier arrival; cancelled and checked-out stays don't block
 - Edit reservation excludes itself from the overlap check
-- Status transitions: every valid and invalid pair; check-in before the check-in date requires override
+- Status transitions: every valid and invalid pair; check-in before the scheduled date and time requires override
 - Payments: zero rejected; refund needs permission and cannot exceed paid; balance and status derivation
 - Permissions: every role × every permission against §4; service methods reject unauthorized actors
 - Auth: wrong password, lockout after 5 failures and unlock after 5 minutes, password minimum length, first-run only when no users exist, cannot remove last Admin

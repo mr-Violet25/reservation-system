@@ -21,7 +21,7 @@ started and the demo data loaded (see README §5).
 
 ## 1. Sign-in and first-run (2 min)
 
-- Show the sign-in screen and the role badge (`ADMIN`).
+- Show the sign-in screen and the role badge (`MANAGER`).
 - Mention the first-run wizard: database check, first Admin account,
   terms acceptance. There is no default password.
 - Point out the menu bar: **File / View / Account / Help**, including the
@@ -58,9 +58,9 @@ the website to view or cancel it.
 
 Still in **Reservations** (or **Today**):
 
-1. Check in the arriving guest.
+1. Show the scheduled arrival time on the row, then check in the arriving guest.
 2. Add a late charge or payment if needed.
-3. Check out the departing guest.
+3. Check out the departing guest (an earlier time is allowed for a same-day departure).
 4. Show the stay status moving through UNPAID / PARTIAL / PAID.
 
 **Talking point:** balances and status stay correct through the whole

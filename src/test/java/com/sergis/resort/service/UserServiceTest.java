@@ -25,16 +25,14 @@ class UserServiceTest {
         auditRepository = new InMemoryAuditRepository();
         hasher = new PasswordHasher();
         service = new UserService(users, new AuditService(auditRepository), hasher);
-        admin = users.seed("admin", "Admin User", Role.ADMIN, true, hasher.hash("password123"));
+        admin = users.seed("admin", "Admin User", Role.MANAGER, true, hasher.hash("password123"));
     }
 
     @Test
     void listingRequiresManageUsers() {
         User desk = users.seed("desk", "Front Desk", Role.FRONT_DESK, true);
-        User manager = users.seed("manager", "Manager", Role.MANAGER, true);
 
         assertThrows(AccessDeniedException.class, () -> service.list(desk));
-        assertThrows(AccessDeniedException.class, () -> service.list(manager));
     }
 
     @Test
@@ -68,9 +66,9 @@ class UserServiceTest {
 
     @Test
     void createUserRequiresManageUsers() {
-        User manager = users.seed("manager", "Manager", Role.MANAGER, true);
+        User desk = users.seed("desk", "Front Desk", Role.FRONT_DESK, true);
         assertThrows(AccessDeniedException.class,
-                () -> service.create(manager, "desk1", "Desk One", Role.FRONT_DESK, "password123"));
+                () -> service.create(desk, "desk1", "Desk One", Role.FRONT_DESK, "password123"));
     }
 
     @Test
@@ -87,7 +85,7 @@ class UserServiceTest {
     @Test
     void adminCannotChangeTheirOwnRole() {
         assertThrows(AccessDeniedException.class,
-                () -> service.update(admin, admin.id(), "Admin User", Role.MANAGER));
+                () -> service.update(admin, admin.id(), "Admin User", Role.FRONT_DESK));
     }
 
     @Test
@@ -97,18 +95,18 @@ class UserServiceTest {
 
     @Test
     void lastActiveAdminCannotBeDemoted() {
-        User secondAdmin = users.seed("admin2", "Second Admin", Role.ADMIN, true);
+        User secondAdmin = users.seed("admin2", "Second Admin", Role.MANAGER, true);
         // Simulates the count dropping to one between the read and the write.
-        users.forceActiveAdminCount(1);
+        users.forceActiveManagerCount(1);
         assertThrows(BookingException.class,
-                () -> service.update(admin, secondAdmin.id(), "Second Admin", Role.MANAGER));
-        assertEquals(Role.ADMIN, users.findById(secondAdmin.id()).orElseThrow().role());
+                () -> service.update(admin, secondAdmin.id(), "Second Admin", Role.FRONT_DESK));
+        assertEquals(Role.MANAGER, users.findById(secondAdmin.id()).orElseThrow().role());
     }
 
     @Test
     void lastActiveAdminCannotBeDeactivated() {
-        User secondAdmin = users.seed("admin2", "Second Admin", Role.ADMIN, true);
-        users.forceActiveAdminCount(1);
+        User secondAdmin = users.seed("admin2", "Second Admin", Role.MANAGER, true);
+        users.forceActiveManagerCount(1);
         assertThrows(BookingException.class,
                 () -> service.setActive(admin, secondAdmin.id(), false));
         assertTrue(users.findById(secondAdmin.id()).orElseThrow().active());
@@ -116,7 +114,7 @@ class UserServiceTest {
 
     @Test
     void anAdminMayDeactivateAnotherAdminWhenOneRemains() throws Exception {
-        User secondAdmin = users.seed("admin2", "Second Admin", Role.ADMIN, true);
+        User secondAdmin = users.seed("admin2", "Second Admin", Role.MANAGER, true);
         service.setActive(admin, secondAdmin.id(), false);
 
         assertFalse(users.findById(secondAdmin.id()).orElseThrow().active());

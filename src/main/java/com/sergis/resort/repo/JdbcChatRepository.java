@@ -17,6 +17,7 @@ public final class JdbcChatRepository implements ChatRepository {
 
     private static final String CONVERSATION_BASE = "SELECT c.id, c.guest_name, c.guest_email, "
             + "c.guest_phone, c.status, c.needs_human, c.reservation_id, c.created_at, c.updated_at, "
+            + "c.assigned_to, c.handoff_reason, c.priority, "
             + "(SELECT m.message FROM chat_messages m WHERE m.conversation_id = c.id "
             + " ORDER BY m.id DESC LIMIT 1) AS last_message FROM conversations c";
 
@@ -37,7 +38,8 @@ public final class JdbcChatRepository implements ChatRepository {
                             + " WHERE c.status = 'WAITING_STAFF' OR c.needs_human = TRUE"
                             + " OR (c.status = 'RESOLVED'"
                             + "      AND c.updated_at >= DATE_SUB(NOW(), INTERVAL 1 DAY))"
-                            + " ORDER BY (c.status = 'WAITING_STAFF' OR c.needs_human = TRUE) DESC,"
+                            + " ORDER BY c.priority DESC,"
+                            + " (c.status = 'WAITING_STAFF' OR c.needs_human = TRUE) DESC,"
                             + " c.updated_at DESC")) {
                 try (ResultSet rs = statement.executeQuery()) {
                     List<ChatConversation> result = new ArrayList<>();
@@ -118,6 +120,39 @@ public final class JdbcChatRepository implements ChatRepository {
         });
     }
 
+    @Override
+    public List<ChatConversation> allConversations() {
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    CONVERSATION_BASE + " ORDER BY c.priority DESC, c.updated_at DESC")) {
+                try (ResultSet rs = statement.executeQuery()) {
+                    List<ChatConversation> result = new ArrayList<>();
+                    while (rs.next()) {
+                        result.add(toConversation(rs));
+                    }
+                    return result;
+                }
+            }
+        });
+    }
+
+    @Override
+    public void assignConversation(int conversationId, Integer userId) {
+        database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE conversations SET assigned_to = ? WHERE id = ?")) {
+                if (userId == null) {
+                    statement.setNull(1, java.sql.Types.INTEGER);
+                } else {
+                    statement.setInt(1, userId);
+                }
+                statement.setInt(2, conversationId);
+                statement.executeUpdate();
+            }
+            return null;
+        });
+    }
+
     private static ChatConversation toConversation(ResultSet rs) throws java.sql.SQLException {
         return new ChatConversation(
                 rs.getInt("id"),
@@ -129,7 +164,10 @@ public final class JdbcChatRepository implements ChatRepository {
                 rs.getObject("reservation_id", Integer.class),
                 toDateTime(rs, "created_at"),
                 toDateTime(rs, "updated_at"),
-                rs.getString("last_message"), null);
+                rs.getString("last_message"), null,
+                rs.getObject("assigned_to", Integer.class),
+                rs.getString("handoff_reason"),
+                rs.getInt("priority"));
     }
 
     private static ChatMessage toMessage(ResultSet rs) throws java.sql.SQLException {

@@ -67,7 +67,7 @@ async function expireUnpaidOnlineBookings(pool, hours, now = new Date()) {
 
     const [rows] = await connection.query(
       `SELECT r.id, r.booking_reference, DATE_FORMAT(r.check_in, '%Y-%m-%d') AS check_in,
-              g.full_name AS guest_name, g.email AS guest_email,
+              r.check_in_time, g.full_name AS guest_name, g.email AS guest_email,
               rm.name AS room_name
          FROM reservations r
          JOIN guests g ON g.id = r.guest_id
@@ -105,7 +105,8 @@ async function expireUnpaidOnlineBookings(pool, hours, now = new Date()) {
         reference: row.booking_reference,
         guestName: row.guest_name,
         roomName: row.room_name,
-        checkIn: row.check_in
+        checkIn: row.check_in,
+        checkInTime: row.check_in_time
       });
       await enqueueEmail(connection, row.guest_email, notice.subject, notice.body,
         'RESERVATION', row.id);

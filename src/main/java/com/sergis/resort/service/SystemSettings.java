@@ -1,6 +1,7 @@
 package com.sergis.resort.service;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 
 /**
  * The values an Admin can change from the Settings screen. Prices already quoted keep the
@@ -12,5 +13,7 @@ public record SystemSettings(
         int onlineCancelHours,
         int desktopIdleMinutes,
         int frontDeskMaxDiscountPercent,
-        String icalToken) {
+        String icalToken,
+        LocalTime checkInTime,
+        LocalTime checkOutTime) {
 }

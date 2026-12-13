@@ -30,6 +30,7 @@ import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -88,7 +89,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {44, 150, 125, 105, 105, 70, 70, 110, 110, 110, 100, 120, 90, 110};
+        int[] widths = {44, 150, 125, 150, 150, 70, 70, 110, 110, 110, 100, 120, 90, 110};
         for (int column = 0; column < widths.length; column++) {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
@@ -385,14 +386,16 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
             return;
         }
 
+        LocalDateTime now = LocalDateTime.now();
         final String reason;
-        if (LocalDate.now().isBefore(selected.checkIn())) {
+        if (now.isBefore(selected.checkInAt())) {
+            String due = Ui.date(selected.checkIn()) + " " + Ui.time(selected.checkInTime());
             if (actor.role() == Role.FRONT_DESK) {
-                Ui.info(this, "This guest is not due until " + Ui.date(selected.checkIn()) + ".");
+                Ui.info(this, "This guest is not due until " + due + ".");
                 return;
             }
             String entered = Ui.prompt(this,
-                    "This guest is not due until " + Ui.date(selected.checkIn())
+                    "This guest is not due until " + due
                             + ". Enter the reason for checking in early:",
                     "Early check-in");
             if (entered == null) {

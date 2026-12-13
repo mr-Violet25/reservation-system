@@ -1,6 +1,7 @@
 package com.sergis.resort.service;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 
 /** In-memory {@link SettingsRepository} with configurable limits and charges. */
 final class InMemorySettingsRepository implements SettingsRepository {
@@ -10,6 +11,8 @@ final class InMemorySettingsRepository implements SettingsRepository {
     private BigDecimal serviceChargePercent = BigDecimal.ZERO;
     private int desktopIdleMinutes = 10;
     private int onlineCancelHours = 24;
+    private LocalTime checkInTime = LocalTime.of(14, 0);
+    private LocalTime checkOutTime = LocalTime.of(12, 0);
     private String icalToken = "token-1";
     private final java.util.Map<String, String> updates = new java.util.LinkedHashMap<>();
 
@@ -51,6 +54,20 @@ final class InMemorySettingsRepository implements SettingsRepository {
     }
 
     @Override
+    public LocalTime checkInTime() {
+        return checkInTime;
+    }
+
+    @Override
+    public LocalTime checkOutTime() {
+        return checkOutTime;
+    }
+
+    void setCheckInTime(LocalTime time) {
+        this.checkInTime = time;
+    }
+
+    @Override
     public String icalToken() {
         return icalToken;
     }
@@ -63,6 +80,8 @@ final class InMemorySettingsRepository implements SettingsRepository {
             case "service_charge_percent" -> serviceChargePercent = new BigDecimal(value);
             case "desktop_idle_minutes" -> desktopIdleMinutes = Integer.parseInt(value);
             case "online_cancel_hours" -> onlineCancelHours = Integer.parseInt(value);
+            case "check_in_time" -> checkInTime = LocalTime.parse(value);
+            case "check_out_time" -> checkOutTime = LocalTime.parse(value);
             case "front_desk_max_discount_percent" ->
                     frontDeskMaxDiscountPercent = Integer.parseInt(value);
             case "ical_token" -> icalToken = value;

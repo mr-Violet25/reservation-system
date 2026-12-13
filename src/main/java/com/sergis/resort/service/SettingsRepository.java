@@ -1,6 +1,7 @@
 package com.sergis.resort.service;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 
 /** Access to the settings key/value table. */
 public interface SettingsRepository {
@@ -16,6 +17,12 @@ public interface SettingsRepository {
 
     /** Idle minutes before the desktop locks itself; 0 disables the lock. */
     int desktopIdleMinutes();
+
+    /** Standard arrival time offered for a new booking; 14:00 when unset. */
+    LocalTime checkInTime();
+
+    /** Standard departure time offered for a new booking; 12:00 when unset. */
+    LocalTime checkOutTime();
 
     /** Hours before check-in after which the website refuses a guest cancellation. */
     int onlineCancelHours();

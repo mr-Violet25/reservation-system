@@ -6,6 +6,7 @@ import com.sergis.resort.model.ReservationStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -32,7 +33,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
     Reservation seed(int guestId, int roomId, LocalDate checkIn, LocalDate checkOut,
                      ReservationStatus status, BigDecimal subtotal, BigDecimal total) {
         int id = nextId++;
-        Reservation reservation = new Reservation(id, guestId, roomId, checkIn, checkOut, 1,
+        Reservation reservation = new Reservation(id, guestId, roomId, checkIn, checkOut,
+                LocalTime.of(14, 0), LocalTime.of(12, 0), 1,
                 subtotal, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, total, status, null, 1,
                 LocalDateTime.now());
         reservations.put(id, reservation);
@@ -63,6 +65,24 @@ final class InMemoryReservationRepository implements ReservationRepository {
     }
 
     @Override
+    public boolean overlapsAt(int roomId, LocalDateTime checkIn, LocalDateTime checkOut,
+                              Integer exceptReservationId) {
+        return reservations.values().stream()
+                .filter(reservation -> reservation.roomId() == roomId)
+                .filter(reservation -> reservation.status().blocksRoom())
+                .filter(reservation -> exceptReservationId == null
+                        || reservation.id() != exceptReservationId)
+                .anyMatch(reservation -> reservation.checkInAt().isBefore(checkOut)
+                        && checkIn.isBefore(reservation.checkOutAt()));
+    }
+
+    @Override
+    public boolean overlapsLockingAt(int roomId, LocalDateTime checkIn, LocalDateTime checkOut,
+                                     Integer exceptReservationId) {
+        return overlapsAt(roomId, checkIn, checkOut, exceptReservationId);
+    }
+
+    @Override
     public boolean hasBlockingReservationsFrom(int roomId, LocalDate from) {
         return reservations.values().stream()
                 .filter(reservation -> reservation.roomId() == roomId)
@@ -74,7 +94,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
     public int insert(ReservationDraft draft) {
         int id = nextId++;
         reservations.put(id, new Reservation(id, draft.guestId(), draft.roomId(), draft.checkIn(),
-                draft.checkOut(), draft.numGuests(), draft.subtotal(), draft.discountPercent(),
+                draft.checkOut(), draft.checkInTime(), draft.checkOutTime(), draft.numGuests(),
+                draft.subtotal(), draft.discountPercent(),
                 draft.serviceCharge(), draft.taxAmount(), draft.total(), ReservationStatus.CONFIRMED,
                 draft.notes(), draft.createdBy(), LocalDateTime.now()));
         return id;
@@ -95,7 +116,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
             return 0;
         }
         reservations.put(id, new Reservation(current.id(), current.guestId(), current.roomId(),
-                current.checkIn(), current.checkOut(), current.numGuests(), current.subtotal(),
+                current.checkIn(), current.checkOut(), current.checkInTime(), current.checkOutTime(),
+                current.numGuests(), current.subtotal(),
                 current.discountPercent(), current.serviceCharge(), current.taxAmount(),
                 current.total(), next, current.notes(), current.createdBy(), current.createdAt()));
         return 1;
@@ -121,6 +143,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         roomNames.getOrDefault(reservation.roomId(), "Room"),
                         reservation.checkIn(),
                         reservation.checkOut(),
+                        reservation.checkInTime(),
+                        reservation.checkOutTime(),
                         reservation.numGuests(),
                         reservation.subtotal(),
                         reservation.serviceCharge(),
@@ -175,6 +199,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         roomNames.getOrDefault(reservation.roomId(), "Room"),
                         reservation.checkIn(),
                         reservation.checkOut(),
+                        reservation.checkInTime(),
+                        reservation.checkOutTime(),
                         reservation.numGuests(),
                         reservation.subtotal(),
                         reservation.serviceCharge(),
