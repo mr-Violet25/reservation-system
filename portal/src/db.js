@@ -17,13 +17,5 @@ const pool = mysql.createPool({
   queueLimit: 0
 });
 
-pool.getConnection()
-  .then((conn) => {
-    console.log('Portal database pool connected to', process.env.DB_NAME || 'sergis_resort');
-    conn.release();
-  })
-  .catch((err) => {
-    console.error('Portal database pool failed to connect:', err.message);
-  });
 
 module.exports = pool;
