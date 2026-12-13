@@ -205,7 +205,7 @@ public final class CalendarPanel extends JPanel implements Refreshable {
         legend.setOpaque(false);
         legend.add(legendChip("Confirmed", Theme.CAL_CONFIRMED_BG, Theme.CAL_CONFIRMED_LINE));
         legend.add(legendChip("Checked in", Theme.CAL_CHECKIN_BG, Theme.CAL_CHECKIN_LINE));
-        legend.add(legendChip("Today", Theme.CAL_TODAY_TINT, Theme.ACCENT));
+        legend.add(legendChip("Today", Theme.CAL_TODAY_CHIP, Theme.CAL_TODAY_LINE));
 
         JPanel toolbar = new JPanel(new BorderLayout(12, 0));
         toolbar.setOpaque(false);
@@ -510,7 +510,7 @@ public final class CalendarPanel extends JPanel implements Refreshable {
             g2.fillRect(0, height - 1, width, 1);
 
             g2.setFont(Theme.font(Font.BOLD, 9));
-            g2.setColor(today ? Theme.ACCENT : (weekend ? Theme.AMBER : Theme.MUTED));
+            g2.setColor(today ? Theme.CAL_TODAY_LINE : (weekend ? Theme.AMBER : Theme.MUTED));
             String weekday = WEEKDAY.format(date).toUpperCase(Locale.ROOT);
             FontMetrics weekdayMetrics = g2.getFontMetrics();
             g2.drawString(weekday, (width - weekdayMetrics.stringWidth(weekday)) / 2, 16);
@@ -523,7 +523,7 @@ public final class CalendarPanel extends JPanel implements Refreshable {
             int baseline = circleTop + (circle - dayMetrics.getHeight()) / 2 + dayMetrics.getAscent();
             int centerX = width / 2;
             if (today) {
-                g2.setColor(Theme.ACCENT);
+                g2.setColor(Theme.CAL_TODAY_LINE);
                 g2.fillOval(centerX - circle / 2, circleTop, circle, circle);
             }
             g2.setColor(today ? Color.WHITE : Theme.TEXT);
@@ -582,12 +582,12 @@ public final class CalendarPanel extends JPanel implements Refreshable {
             int width = getWidth();
             int height = getHeight();
 
-            g2.setColor(today ? Theme.CAL_TODAY_TINT : (weekend ? Theme.WEEKEND : Theme.SURFACE));
+            // Layer 1: the column background. Today is only a tint behind everything else.
+            g2.setColor(today ? Theme.CAL_TODAY_BG : (weekend ? Theme.WEEKEND : Theme.SURFACE));
             g2.fillRect(0, 0, width, height);
-            g2.setColor(GRID);
-            g2.fillRect(width - 1, 0, 1, height);
-            g2.fillRect(0, height - 1, width, 1);
 
+            // Layer 2: the stay bar. Its status colours are opaque, so the tint cannot show
+            // through and the bar always reads above the Today column background.
             if (reservation != null) {
                 boolean confirmed = reservation.status() == ReservationStatus.CONFIRMED
                         || reservation.status() == ReservationStatus.PENDING;
@@ -631,6 +631,11 @@ public final class CalendarPanel extends JPanel implements Refreshable {
                     g2.setClip(clip);
                 }
             }
+
+            // Layer 3: grid lines last, so the day columns stay separated over the stay bars.
+            g2.setColor(GRID);
+            g2.fillRect(width - 1, 0, 1, height);
+            g2.fillRect(0, height - 1, width, 1);
             g2.dispose();
         }
     }
