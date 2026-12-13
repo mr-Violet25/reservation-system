@@ -17,7 +17,8 @@ Repositories (Java): `JdbcAuditRepository`, `JdbcChatRepository`, `JdbcDepositCl
 
 ## 2. Shared configuration & audit
 
-- `settings` (key/value) is read by both clients and written by the desktop Settings panel. Keys: `front_desk_max_discount_percent`, `check_in_time`, `check_out_time`, `online_hold_hours`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `desktop_idle_minutes`, `ical_token`, `chat_office_hours`, `chat_sla_minutes`, `chat_after_hours_message`, `chat_llm_enabled`, `chat_csat_enabled`.
+- `settings` (key/value) is read by both clients. The desktop Settings panel edits the money, time, cancellation, idle-lock and calendar keys; the remaining keys are seeded by the migrations and read by the portal. Keys: `front_desk_max_discount_percent`, `check_in_time`, `check_out_time`, `online_hold_hours`, `tax_percent`, `service_charge_percent`, `online_cancel_hours`, `desktop_idle_minutes`, `ical_token`, `chat_office_hours`, `chat_sla_minutes`, `chat_after_hours_message`, `chat_llm_enabled`, `chat_csat_enabled`.
+- The desktop connects as the `sergis_app` MySQL account and the portal as the least-privilege `sergis_portal` account created by `sql/portal-account.sql` (SELECT/INSERT/UPDATE only on the tables it needs; no DELETE, no payments write, no users access).
 - `check_in_time`/`check_out_time` are the standard times for a new booking and for availability searches that do not name times; the portal lets the guest pick any arrival and departure time, and each reservation stores its own `check_in_time` and `check_out_time`.
 - `online_hold_hours` seeds `0` (automatic expiry off). The portal's `ONLINE_HOLD_HOURS` environment variable overrides the stored value when it is set; a non-positive or missing value keeps expiry off.
 - `audit_log` is append-only from both sides (Java `AuditService`; portal inserts on booking, cancellation and expiry). Fields: user_id (nullable), username, action, entity, entity_id, details.
@@ -86,6 +87,7 @@ Guest self-service
 - The later claim requires the booking reference plus the email or mobile used to book, is rate-limited, and is accepted only while the reservation is `PENDING` or `CONFIRMED`.
 - Validation is identical in both paths: amount between 50% and 100% of the total, a supported method (`GCASH`, `MAYA`, `BANK_TRANSFER`, `CARD`, `OTHER`), a reference, and an optional image data URL (PNG/JPG/WebP/GIF, up to 1 MB) stored in `deposit_claims.proof`.
 - A claim is only a declaration: it stays `PENDING` and never changes the payment ledger or the reservation status by itself.
+- A GCash/Maya/bank reference identifies one transfer. `depositReferenceUsed` refuses a reference that is already claimed on any booking (status other than `REJECTED`) or already posted to `payments`, so the same money can never be verified twice. The check runs on both deposit entry points.
 - Desktop `DepositClaimService` lists pending claims. Accepting one writes a `payments` row (method and reference from the claim), marks the claim `ACCEPTED`, and audits `PAYMENT_RECORDED` + `DEPOSIT_CLAIM_ACCEPTED` in one transaction. Rejecting marks it `REJECTED` and audits it.
 - `ReservationService.confirm` then requires at least 50% of the total in `payments` before it moves a `PENDING` booking to `CONFIRMED`; accepting a claim alone does not confirm the booking.
 - The online-hold sweeper ignores bookings with a `PENDING` claim, so a guest who declared a deposit is not expired while the desk verifies it.
@@ -118,7 +120,7 @@ Guest self-service
 - A handoff sets `WAITING_STAFF` / `needs_human=TRUE` with `last_intent`, `handoff_reason` and `priority`.
 - Staff (desktop) reads conversations via `JdbcChatRepository`, replies by inserting `chat_messages` (`sender_type='staff'`) directly to MySQL; the portal's staff-reply pump polls for new staff messages and pushes them to the guest, retrying after 30s if the database is not ready at boot.
 - CSAT: `POST /api/chat/feedback` validates the conversation token before inserting `chat_feedback`. `chat_events` exists for analytics but has no writer yet.
-- Legacy internal chat: the `staff_chat_messages` table (sender_id FK users) remains for older databases and is cleared by `sql/seed_demo.sql`. The console no longer has a Staff chat tab.
+- Internal staff chat: the `staff_chat_messages` table (sender_id FK users) backs the team thread shown inside the Messages panel (Front Desk and Manager). `sql/V4__staff_chat.sql` creates it on databases that predate it, and `sql/seed_demo.sql` clears and reseeds it. There is no separate Staff chat tab.
 - The socket checks for the V1 token columns and the V7 assistant columns at startup; if either migration is missing, chat stays disabled rather than serving unauthenticated reads.
 
 ---

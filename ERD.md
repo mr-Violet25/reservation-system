@@ -160,7 +160,7 @@ Consumed: desktop reads `front_desk_max_discount_percent`, `check_in_time`, `che
 |---|---|---|
 | id | BIGINT | PK, AI |
 | at | TIMESTAMP | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
-| user_id | INT | FK → users.id (nullable; NULL for failed logins / portal actions) |
+| user_id | INT | NULL (no FK; NULL for failed logins / portal actions) |
 | username | VARCHAR(50) | NULL |
 | action | VARCHAR(40) | NOT NULL (e.g. RESERVATION_CREATED, PAYMENT_RECORDED, LOGIN_FAILED) |
 | entity | VARCHAR(30) | NULL (e.g. RESERVATION) |
@@ -303,7 +303,7 @@ Index: `idx_chat_events_event(event, created_at)`. Created by V7 for analytics; 
 
 ---
 
-## Entity: `staff_chat_messages` (legacy internal chat)
+## Entity: `staff_chat_messages` (internal staff chat)
 
 | Column | Type | Constraints |
 |---|---|---|
