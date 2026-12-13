@@ -175,7 +175,7 @@
   </div>
 
   <div class="callout" style="margin-top:9mm">
-    <strong>Document scope.</strong> This documentation describes version 1.0.0 of the reservation system as built: the Java 17 desktop console, the Node.js online portal, the MySQL 8 schema (V1–V7 migrations), the security model, and the automated and manual testing performed on the delivered build.
+    <strong>Document scope.</strong> This documentation describes version 1.0.0 of the reservation system as built: the Java 17 desktop console, the Node.js online portal, the MySQL 8 schema (V1–V10 migrations), the security model, and the automated and manual testing performed on the delivered build.
   </div>
 </section>
 
@@ -198,7 +198,7 @@
       <tr><td><strong>Database</strong></td><td>MySQL 8.0 (InnoDB, utf8mb4)</td><td>Single source of truth for both clients: reservations, guests, payments, rooms, housekeeping, blocks, rates, chat, website content, settings and audit trail.</td></tr>
     </tbody>
   </table>
-  <p>Every desk booking and every online booking produces the same guest-facing reference in the form <code>SBR-7K2M9XQ4</code>. Online bookings are marked <code>ONLINE</code> in the console and are polled into the reservations table every thirty seconds. Chat messages travel through Socket.io but are persisted in MySQL; staff replies are written from the desktop console, so a guest sees the reply without the web server holding any session state.</p>
+  <p>Every desk booking and every online booking produces the same guest-facing reference in the form <code>SBR-7K2M9XQ4</code>. Online bookings are written directly into the reservations table as <code>ONLINE</code> and appear in the console within five seconds; a website booking starts as <code>PENDING</code> until the front desk verifies the 50% downpayment that the portal asks for. Chat messages travel through Socket.io but are persisted in MySQL; staff replies are written from the desktop console, so a guest sees the reply without the web server holding any session state.</p>
 
   <h2>2.3 Purpose and Significance</h2>
   <ul>
@@ -255,9 +255,9 @@
     <li><strong>Automate pricing.</strong> Compute nightly rates from seasonal rate rules, apply the role-limited discount, then service charge and tax, and keep the sold price stable when rates change later.</li>
     <li><strong>Provide a complete front-desk workflow.</strong> Support guest registration, booking, editing and cancellation, deposit recording, payments and refunds, check-in, check-out, and printed booking slips with a guest-facing reference.</li>
     <li><strong>Make availability operationally truthful.</strong> Exclude inactive rooms, rooms blocked for maintenance and rooms that are dirty or out of order from availability in both clients, with a clear reason shown at the desk.</li>
-    <li><strong>Verify online deposits.</strong> Record guest-declared GCash, Maya or bank deposits as claims, and require a staff decision before any amount reaches the payment ledger.</li>
+    <li><strong>Verify online deposits.</strong> Record guest-declared GCash, Maya or bank deposits, with an optional receipt photo, as claims; require a staff decision before any amount reaches the payment ledger; and confirm a pending online booking only when the verified amount covers at least half its total.</li>
     <li><strong>Offer guest self-service.</strong> Let guests book online, receive a reference, look up their booking with the reference plus booking contact, and cancel within the configured window.</li>
-    <li><strong>Assist guests and staff with chat.</strong> Answer common questions automatically, escalate unresolved conversations to the front desk, and provide an internal desk-to-manager channel.</li>
+    <li><strong>Assist guests with chat.</strong> Answer common questions automatically, guide a booking inside the conversation, and escalate unresolved conversations to a staff reply console.</li>
     <li><strong>Secure the system.</strong> Authenticate staff with BCrypt-hashed passwords, enforce a documented role-permission matrix across screens and actions, validate and parameterize all database input, capture privacy consent, and write every material change to an append-only audit log.</li>
     <li><strong>Support operations and maintenance.</strong> Provide daily cash and revenue reports with CSV export, a read-only calendar feed, configurable settings, a scheduled backup routine and a per-user Windows installer.</li>
     <li><strong>Verify the delivered system.</strong> Validate the business rules with automated unit tests, database integration tests and a portal smoke test, and confirm the principal workflows with a manual test checklist.</li>
@@ -270,7 +270,7 @@
       <tr><td>Booking integrity</td><td>No overlapping confirmed stay can be created, including when two instances race for the same room.</td></tr>
       <tr><td>Record completeness</td><td>Every reservation has a guest, a room, dates, a computed total, a status, a source and a unique reference.</td></tr>
       <tr><td>Financial traceability</td><td>Every payment, refund and verified deposit claim is linked to a reservation, a user and an audit entry.</td></tr>
-      <tr><td>Role enforcement</td><td>Front Desk, Manager and Admin see and can perform only what the permission matrix allows.</td></tr>
+      <tr><td>Role enforcement</td><td>Front Desk and Manager see and can perform only what the permission matrix allows.</td></tr>
       <tr><td>Reliability</td><td>Screen loads complete within about two seconds on the target machine; a database outage produces a clear error and the app recovers on refresh without restarting.</td></tr>
       <tr><td>Verification</td><td>All automated tests pass and every item on the manual checklist produces the expected result.</td></tr>
     </tbody>
@@ -286,19 +286,19 @@
   <table>
     <thead><tr><th style="width:24%">Module</th><th>Covered functionality</th></tr></thead>
     <tbody>
-      <tr><td><strong>Authentication &amp; setup</strong></td><td>First-run wizard (database check, first Admin, terms acceptance), staff sign-in, forced terms acceptance per account and version, password change, idle auto-lock, sign-out.</td></tr>
+      <tr><td><strong>Authentication &amp; setup</strong></td><td>First-run wizard (database check, first Manager, terms acceptance), staff sign-in, forced terms acceptance per account and version, password change, idle auto-lock, sign-out.</td></tr>
       <tr><td><strong>Today dashboard</strong></td><td>Arrivals, departures and in-house lists with total, paid and balance; rooms-free count; check-in, check-out and payment shortcuts; housekeeping entry point.</td></tr>
-      <tr><td><strong>Reservations</strong></td><td>Search and filter, create, edit, cancel with reason, check-in, check-out, record payment and refund, online deposit verification, booking slip with reference, online bookings polled every 30 seconds.</td></tr>
+      <tr><td><strong>Reservations</strong></td><td>Search and filter, create, edit, cancel with reason, check-in, check-out, record payment and refund, online deposit verification with receipt photo, confirmation of a pending online booking once a 50% downpayment is recorded, booking slip with reference, and online bookings surfaced within five seconds with the reservation list refreshed when one arrives.</td></tr>
       <tr><td><strong>Rooms, rates &amp; blocks</strong></td><td>Room CRUD, active/inactive state, seasonal percentage rate rules per room or all rooms, maintenance blocks by date range, housekeeping status, website listing fields.</td></tr>
       <tr><td><strong>Calendar</strong></td><td>Fourteen-day view of stays and maintenance blocks per room.</td></tr>
       <tr><td><strong>Guests</strong></td><td>Guest records, search by name, mobile or e-mail, stay and payment history, privacy consent fields.</td></tr>
       <tr><td><strong>Reports</strong></td><td>Occupancy and revenue summaries, collections by payment method, deposit-claim report, cash report for one business day, CSV export (UTF-8 with BOM).</td></tr>
       <tr><td><strong>Website CMS</strong></td><td>Page copy, contact details, gallery tiles with photo upload, per-room website listing, ordering and visibility, "Open website" shortcut.</td></tr>
-      <tr><td><strong>User management</strong></td><td>Create, edit, deactivate and reset staff accounts; assign roles; prevent removal of the last Admin.</td></tr>
-      <tr><td><strong>Audit &amp; settings</strong></td><td>Append-only audit log with filters; tax and service-charge percentages, front-desk discount cap, online cancellation window, online hold hours, idle timeout, calendar token, backup date.</td></tr>
-      <tr><td><strong>Online portal</strong></td><td>Public site, availability search, three-step booking, deposit claim, booking reference, "My booking" lookup and cancellation, gallery, FAQ, contact, iCal feed.</td></tr>
-      <tr><td><strong>Chat</strong></td><td>Guest chat widget with AI-first replies and tappable suggestions, guided in-chat booking, human escalation, staff reply console, internal staff chat.</td></tr>
-      <tr><td><strong>Notifications</strong></td><td>Transactional outbox for confirmation, cancellation and hold-expiry e-mails; SMTP delivery with retries; queued messages survive a mail-server outage.</td></tr>
+      <tr><td><strong>User management</strong></td><td>Create, edit, deactivate and reset staff accounts; assign the Front Desk or Manager role; prevent removal of the last Manager.</td></tr>
+      <tr><td><strong>Audit &amp; settings</strong></td><td>Append-only audit log with filters; tax and service-charge percentages, front-desk discount cap, online cancellation window, standard check-in and check-out times, idle timeout, calendar token, backup date.</td></tr>
+      <tr><td><strong>Online portal</strong></td><td>Public site, availability search, three-step booking with scheduled stay times, downpayment claim with receipt photo, booking reference, contact-verified "My booking" lookup, cancellation, gallery, FAQ, contact, iCal feed.</td></tr>
+      <tr><td><strong>Chat</strong></td><td>Guest chat widget with AI-first replies and tappable suggestions, guided in-chat booking, human escalation and the staff reply console.</td></tr>
+      <tr><td><strong>Notifications</strong></td><td>Transactional outbox for confirmation, downpayment-required, cancellation and hold-expiry e-mails; SMTP delivery with retries; queued messages survive a mail-server outage.</td></tr>
       <tr><td><strong>Backup &amp; deployment</strong></td><td>Consistent <code>mysqldump</code> scripts, scheduled daily backup, retention, per-user Windows installer, one-click launcher.</td></tr>
     </tbody>
   </table>
@@ -325,9 +325,8 @@
     <thead><tr><th style="width:20%">User</th><th style="width:38%">Primary tasks</th><th>Typical screens</th></tr></thead>
     <tbody>
       <tr><td><strong>Guest</strong></td><td>Check availability, book, view or cancel a stay, ask questions.</td><td>Public website, booking dialog, My booking, chat widget</td></tr>
-      <tr><td><strong>Front Desk</strong></td><td>Day-to-day arrivals and departures, bookings, payments, housekeeping.</td><td>Today, Reservations, Calendar, Guests, Rooms, Chat, Staff chat</td></tr>
-      <tr><td><strong>Manager</strong></td><td>Rates and rooms, reports, refunds and discounts, website content.</td><td>All Front Desk screens plus Reports, Website, Settings (partial)</td></tr>
-      <tr><td><strong>Admin</strong></td><td>Accounts, roles, audit, application settings, backups, deployment.</td><td>All screens, including Users, Audit log and Settings</td></tr>
+      <tr><td><strong>Front Desk</strong></td><td>Day-to-day arrivals and departures, bookings, payments, housekeeping.</td><td>Today, Reservations, Calendar, Guests, Rooms, Chat</td></tr>
+      <tr><td><strong>Manager</strong></td><td>Rates and rooms, reports, refunds and discounts, website content, staff accounts, audit log, application settings.</td><td>All screens, including Reports, Website, Settings, Users and Audit log</td></tr>
     </tbody>
   </table>
 </section>
@@ -342,27 +341,27 @@
     <thead><tr><th style="width:8%">ID</th><th style="width:21%">Requirement</th><th>Description</th><th style="width:7%">Priority</th></tr></thead>
     <tbody>
       <tr><td>FR-01</td><td>Secure sign-in</td><td>The system authenticates staff with a username and password, stores only a BCrypt hash, and locks a username for five minutes after five consecutive failures.</td><td>M</td></tr>
-      <tr><td>FR-02</td><td>First-run setup</td><td>With no users present, a three-step wizard verifies the database connection, creates the first Admin and records acceptance of the terms and privacy notice.</td><td>M</td></tr>
-      <tr><td>FR-03</td><td>Role-based access</td><td>Every screen and action is guarded by the role-permission matrix; unauthorized tabs are not displayed and unauthorized service calls are rejected.</td><td>M</td></tr>
+      <tr><td>FR-02</td><td>First-run setup</td><td>With no users present, a three-step wizard verifies the database connection, creates the first Manager and records acceptance of the terms and privacy notice.</td><td>M</td></tr>
+      <tr><td>FR-03</td><td>Role-based access</td><td>Every screen and action is guarded by the role-permission matrix; unauthorized tabs are not displayed and unauthorized service calls are rejected. A running session is re-checked every five seconds and ends when the account is deactivated or its role changes.</td><td>M</td></tr>
       <tr><td>FR-04</td><td>Availability search</td><td>The system lists only active rooms that are free for the selected stay window &mdash; check-in and check-out dates with the arrival and departure times the guest chose &mdash; not blocked for maintenance and currently clean or inspected.</td><td>M</td></tr>
       <tr><td>FR-05</td><td>Create reservation</td><td>Staff can create a booking for an existing guest, choose dates, guests and an available room, apply an allowed discount, add a deposit and save atomically.</td><td>M</td></tr>
-      <tr><td>FR-06</td><td>Edit / cancel reservation</td><td>Confirmed reservations can be edited or cancelled with a reason; a checked-in stay may only be shortened, and only by a Manager or Admin.</td><td>M</td></tr>
-      <tr><td>FR-07</td><td>Check-in / check-out</td><td>The system moves a stay through CONFIRMED, CHECKED_IN and CHECKED_OUT, validating the transition and recording the acting user.</td><td>M</td></tr>
-      <tr><td>FR-08</td><td>Payments and refunds</td><td>Staff can record partial or full payments by method and reference; refunds require Manager or Admin rights and appear as negative ledger entries.</td><td>M</td></tr>
-      <tr><td>FR-09</td><td>Verify online deposits</td><td>Declared GCash, Maya or bank deposits are listed as pending; accepting posts a payment, rejecting records a reason, and neither changes the ledger before review.</td><td>M</td></tr>
+      <tr><td>FR-06</td><td>Edit / cancel reservation</td><td>Pending and confirmed reservations can be edited or cancelled with a reason; a checked-in stay may only be shortened, and only by a Manager.</td><td>M</td></tr>
+      <tr><td>FR-07</td><td>Check-in / check-out</td><td>Staff can confirm a PENDING online booking once its downpayment is verified, then move a stay through CONFIRMED, CHECKED_IN and CHECKED_OUT, validating each transition and recording the acting user.</td><td>M</td></tr>
+      <tr><td>FR-08</td><td>Payments and refunds</td><td>Staff can record partial or full payments by method and reference; a payment may not exceed the outstanding balance; refunds require Manager rights and appear as negative ledger entries.</td><td>M</td></tr>
+      <tr><td>FR-09</td><td>Verify online deposits</td><td>Declared GCash, Maya or bank deposits, with an optional receipt photo, are listed as pending; accepting posts a payment, rejecting records a reason, and neither changes the ledger before review. A pending online booking is confirmed only once a verified downpayment covers at least half of its total, and a reference already on the ledger cannot be accepted a second time.</td><td>M</td></tr>
       <tr><td>FR-10</td><td>Rooms and rates</td><td>Managers can add and edit rooms, deactivate them, define date-ranged percentage rate rules and take rooms out of service with maintenance blocks.</td><td>M</td></tr>
       <tr><td>FR-11</td><td>Housekeeping</td><td>Each room can be marked clean, dirty, inspected or out of order; only clean and inspected rooms may be sold by either client.</td><td>M</td></tr>
       <tr><td>FR-12</td><td>Calendar</td><td>A fourteen-day calendar shows reservations and maintenance blocks per room.</td><td>S</td></tr>
       <tr><td>FR-13</td><td>Guest records</td><td>Guests can be created, searched by name, e-mail or mobile, and opened to show stay and payment history.</td><td>M</td></tr>
       <tr><td>FR-14</td><td>Reports and export</td><td>Managers can generate occupancy, revenue, payment-method and cash reports for a date range and export them as CSV.</td><td>S</td></tr>
       <tr><td>FR-15</td><td>Website content</td><td>Managers can edit page copy, contact details, room listings and gallery tiles, including uploading photos, without changing code.</td><td>S</td></tr>
-      <tr><td>FR-16</td><td>User administration</td><td>Admins can create, edit, deactivate and reset accounts, assign roles, and cannot remove or demote the last active Admin.</td><td>M</td></tr>
+      <tr><td>FR-16</td><td>User administration</td><td>Managers can create, edit, deactivate and reset accounts, assign roles, and cannot remove or demote the last active Manager.</td><td>M</td></tr>
       <tr><td>FR-17</td><td>Audit trail</td><td>Sign-ins, failed sign-ins, bookings, edits, cancellations, payments, refunds, claim decisions, room and rate changes, settings and terms acceptances are appended to <code>audit_log</code>.</td><td>M</td></tr>
-      <tr><td>FR-18</td><td>Online booking</td><td>A guest can search availability, select a room, enter details, accept the privacy notice and receive a unique booking reference; the booking appears in the console as ONLINE.</td><td>M</td></tr>
-      <tr><td>FR-19</td><td>Guest self-service</td><td>A guest can retrieve a booking with the reference plus the e-mail or mobile used, view it, print it, and cancel within the configured window.</td><td>S</td></tr>
+      <tr><td>FR-18</td><td>Online booking</td><td>A guest can search availability, select a room, enter details with an e-mail address or mobile number, accept the privacy notice and receive a unique booking reference. The booking appears in the console as ONLINE and PENDING and holds the room until the front desk verifies a 50% downpayment.</td><td>M</td></tr>
+      <tr><td>FR-19</td><td>Guest self-service</td><td>A guest can retrieve a booking with the reference plus the e-mail or mobile used, view it, print it, submit a downpayment claim with a receipt photo, and cancel within the configured window.</td><td>S</td></tr>
       <tr><td>FR-20</td><td>Chat and escalation</td><td>The portal offers a chat widget with automated answers and suggestions; unresolved conversations are flagged for staff and can be answered from the console.</td><td>S</td></tr>
-      <tr><td>FR-21</td><td>Notifications</td><td>Confirmations, cancellations and expiry notices are written to an outbox in the same transaction as the change and delivered with retries when SMTP is configured.</td><td>S</td></tr>
-      <tr><td>FR-22</td><td>Settings</td><td>Admins can change tax, service charge, discount cap, cancellation and hold windows, idle timeout, calendar token and see the last backup date.</td><td>M</td></tr>
+      <tr><td>FR-21</td><td>Notifications</td><td>Confirmations, downpayment instructions, cancellations and expiry notices are written to an outbox in the same transaction as the change and delivered with retries when SMTP is configured.</td><td>S</td></tr>
+      <tr><td>FR-22</td><td>Settings</td><td>Managers can change tax, service charge, discount cap, the online cancellation window, the standard check-in and check-out times, idle timeout, calendar token and see the last backup date.</td><td>M</td></tr>
       <tr><td>FR-23</td><td>Calendar feed</td><td>The portal exposes a read-only iCal feed of stays and blocks protected by a rotatable token, containing no guest names or amounts.</td><td>C</td></tr>
       <tr><td>FR-24</td><td>Backup and install</td><td>The project provides consistent dump/restore scripts, a scheduled daily backup, and a per-user installer that never embeds database credentials.</td><td>S</td></tr>
     </tbody>
@@ -374,11 +373,11 @@
     <tbody>
       <tr><td>NFR-01</td><td>Performance</td><td>Common screens (Today, Reservations, Calendar) load within about two seconds on the target workstation with a local MySQL instance; a booking save completes within three seconds under normal load.</td></tr>
       <tr><td>NFR-02</td><td>Concurrency</td><td>Two simultaneous booking attempts for the same room and dates must result in exactly one success. Verified by a two-pool integration test.</td></tr>
-      <tr><td>NFR-03</td><td>Security</td><td>Passwords hashed with BCrypt cost 12; all SQL parameterized; least-privilege database account; role checks in the service layer, not only in the UI; generic authentication errors; idle auto-lock.</td></tr>
+      <tr><td>NFR-03</td><td>Security</td><td>Passwords hashed with BCrypt cost 12; all SQL parameterized; two least-privilege database accounts, the portal's unable to delete rows, write the ledger or read staff accounts; role checks in the service layer, not only in the UI; generic authentication errors; idle auto-lock.</td></tr>
       <tr><td>NFR-04</td><td>Data integrity</td><td>InnoDB foreign keys, CHECK constraints, unique booking references and multi-statement transactions ensure related rows are written or rolled back together.</td></tr>
       <tr><td>NFR-05</td><td>Reliability</td><td>Connection pooling with timeouts; a clear, non-freezing error when MySQL is unavailable; recovery after refresh without restarting the application.</td></tr>
       <tr><td>NFR-06</td><td>Usability</td><td>Role-aware navigation, consistent dialogs, keyboard shortcuts (<code>Ctrl+1…9</code>, <code>F5</code>, <code>F1</code>), explicit empty states, confirmation before destructive actions, and legible contrast.</td></tr>
-      <tr><td>NFR-07</td><td>Maintainability</td><td>Strict layering (model, repository, service, security, UI), constructor injection, no SQL in Swing classes, and 161 automated test methods.</td></tr>
+      <tr><td>NFR-07</td><td>Maintainability</td><td>Strict layering (model, repository, service, security, UI), constructor injection, no SQL in Swing classes, and 179 automated test methods.</td></tr>
       <tr><td>NFR-08</td><td>Portability</td><td>Runs on Windows and Linux/macOS with Java 17+ and MySQL 8; the portal runs on Node.js 18+; no proprietary cloud dependency.</td></tr>
       <tr><td>NFR-09</td><td>Privacy</td><td>Privacy notice acceptance is stored with a version and timestamp on the guest record; booking lookup requires reference plus contact; the response masks stored contact details.</td></tr>
       <tr><td>NFR-10</td><td>Recoverability</td><td>Consistent logical backups with retention, documented restore procedure, and an off-machine copy recommended as policy.</td></tr>
@@ -391,16 +390,22 @@
     <tbody>
       <tr><td>BR-01</td><td>Stays use half-open instants</td><td>A reservation occupies <code>[check_in + check_in_time, check_out + check_out_time)</code>; a 12:00 checkout and a 14:00 check-in on the same day do not conflict. Overlap test: <code>TIMESTAMP(check_in, check_in_time) &lt; other_out AND other_in &lt; TIMESTAMP(check_out, check_out_time)</code>. Nights and prices stay date-based.</td></tr>
       <tr><td>BR-02</td><td>Room must be sellable</td><td>Active room, no overlapping non-cancelled reservation, no maintenance block covering any night, guest count within capacity, housekeeping status CLEAN or INSPECTED.</td></tr>
-      <tr><td>BR-03</td><td>Discount cap</td><td>Front Desk may discount up to <code>front_desk_max_discount_percent</code> (default 10%); Managers and Admins are not capped. Values outside 0–100 are rejected.</td></tr>
-      <tr><td>BR-04</td><td>Refunds are privileged</td><td>Only Manager or Admin may post a negative payment.</td></tr>
+      <tr><td>BR-03</td><td>Discount cap</td><td>Front Desk may discount up to <code>front_desk_max_discount_percent</code> (default 10%); Managers are not capped. Values outside 0–100 are rejected.</td></tr>
+      <tr><td>BR-04</td><td>Refunds are privileged</td><td>Only a Manager may post a negative payment.</td></tr>
       <tr><td>BR-05</td><td>Price is locked at sale</td><td>Seasonal rules and settings affect new quotes and bookings; an existing reservation keeps its subtotal, charges and total.</td></tr>
       <tr><td>BR-06</td><td>Charges apply in order</td><td>Subtotal → discount → service charge on the discounted amount → tax on the discounted amount plus service charge.</td></tr>
       <tr><td>BR-07</td><td>Blocks cannot overlap a stay</td><td>Creating or extending a maintenance block is refused if it would cover a night of a blocking reservation.</td></tr>
       <tr><td>BR-08</td><td>Online cancellation window</td><td>A guest may cancel online until <code>online_cancel_hours</code> before check-in (default 24); 0 disables online cancellation.</td></tr>
-      <tr><td>BR-09</td><td>Online hold expiry</td><td>When <code>online_hold_hours</code> is positive, an unpaid ONLINE, CONFIRMED future booking older than the window is cancelled and audited as ONLINE.</td></tr>
+      <tr><td>BR-09</td><td>Online hold expiry</td><td>When <code>online_hold_hours</code> is positive, an unpaid ONLINE PENDING or CONFIRMED booking older than the window, whose stay has not started and which has no pending deposit claim, is cancelled and audited as ONLINE.</td></tr>
       <tr><td>BR-10</td><td>Reference format</td><td>Every reservation has a unique <code>SBR-</code> reference of eight unambiguous characters, generated with collision retry.</td></tr>
-      <tr><td>BR-11</td><td>Last Admin is protected</td><td>The final active Admin cannot be deactivated or demoted.</td></tr>
+      <tr><td>BR-11</td><td>Last Manager is protected</td><td>The final active Manager cannot be deactivated or demoted.</td></tr>
       <tr><td>BR-12</td><td>Terms are per account</td><td>Each staff account accepts <code>AppInfo.TERMS_VERSION</code> at first sign-in and again when the version changes; acceptance is stored and audited.</td></tr>
+      <tr><td>BR-13</td><td>Online bookings start PENDING</td><td>A website booking is saved as <code>PENDING</code> and still blocks the room. It becomes <code>CONFIRMED</code> only when verified payments cover at least 50% of its total; the desk cannot confirm it for less.</td></tr>
+      <tr><td>BR-14</td><td>Downpayment threshold</td><td>The portal and the desk both require at least 50% of the booking total. A claim above the total is refused, and a receipt photo must be a PNG, JPG, WebP or GIF data URL of at most 1 MB.</td></tr>
+      <tr><td>BR-15</td><td>Booking data needs a secret</td><td>A booking reference alone reveals nothing: lookup, cancellation and deposit claims require the e-mail address or mobile number used to book, compared without case or spacing.</td></tr>
+      <tr><td>BR-16</td><td>Payments cannot exceed the balance</td><td>A positive payment is refused when it is more than <code>total − paid</code>, so a balance never goes negative and no credit exists that the guest did not pay. Refunds keep their own ceiling: they may not exceed what has been collected.</td></tr>
+      <tr><td>BR-17</td><td>One reference, one payment</td><td>A GCash, Maya or bank reference may be claimed and posted once. The portal refuses a reference already claimed (unless that claim was rejected) or already on the ledger, and the desk cannot accept a claim whose reference is already recorded.</td></tr>
+      <tr><td>BR-18</td><td>A session follows the account</td><td>The console re-reads the signed-in account every five seconds. Deactivating the account or changing its role ends the session and returns to sign-in, so old permissions do not outlive the decision.</td></tr>
     </tbody>
   </table>
 
@@ -408,7 +413,7 @@
   <ul>
     <li>The resort operates a single front desk with a small number of concurrently signed-in staff.</li>
     <li>MySQL is reachable on the local machine or local network; the workstation clock is reasonably accurate.</li>
-    <li>Room inventory and rates are maintained by a Manager; staff accounts are created by an Admin.</li>
+    <li>Room inventory, rates and staff accounts are maintained by a Manager.</li>
     <li>Online guests have an e-mail address or mobile number that can be used to retrieve a booking.</li>
     <li>GCash, Maya and bank transfers are settled outside the system; the portal records the claim only.</li>
   </ul>
@@ -447,7 +452,7 @@
   </div>
   <div class="caption">Figure 7.1 — Layered system architecture and the shared database.</div>
 
-  <p>The desktop application is assembled once at start-up in <code>Services</code>, which wires the connection pool, repositories, transaction runner and services together. Screens receive that object and a signed-in <code>User</code>; they never construct repositories themselves. The portal keeps its dependencies in module-scoped pools and libraries. The shared database is what makes an online booking visible at the desk and a staff chat reply visible to the guest without any synchronization job.</p>
+  <p>The desktop application is assembled once at start-up in <code>Services</code>, which wires the connection pool, repositories, transaction runner and services together. Screens receive that object and a signed-in <code>User</code>; they never construct repositories themselves. The portal keeps its dependencies in module-scoped pools and libraries. The shared database is what makes an online booking visible at the desk and a staff reply visible to the guest without any synchronization job.</p>
 
   <h2>7.2 Use Case Diagram</h2>
   <p>Figure 7.2 shows the actors and the principal use cases. Guest use cases are performed through the public portal; the remaining use cases are performed inside the desktop console. Every use case is subject to the role matrix in Section 10.7, so an actor connected to a use case may still be restricted to part of it (for example, Front Desk can record a payment but cannot refund one).</p>
@@ -468,8 +473,8 @@
     <path class="ln" d="M105 425 L283 575"/>
     <path class="ln" d="M895 145 L737 120"/>
     <path class="ln" d="M895 145 L737 240"/>
-    <path class="ln" d="M895 405 L737 360"/>
-    <path class="ln" d="M895 405 L737 480"/>
+    <path class="ln" d="M895 145 L737 360"/>
+    <path class="ln" d="M895 145 L737 480"/>
 
     <!-- guest use cases -->
     <g>
@@ -492,7 +497,7 @@
       <ellipse class="uc" cx="380" cy="575" rx="97" ry="27"/>
       <text class="uct" x="380" y="572"><tspan x="380">Manage</tspan><tspan x="380" dy="17">housekeeping</tspan></text>
 
-      <!-- manager / admin use cases -->
+      <!-- manager use cases -->
       <ellipse class="uc" cx="640" cy="120" rx="97" ry="27"/>
       <text class="uct" x="640" y="117"><tspan x="640">Manage rooms,</tspan><tspan x="640" dy="17">rates and blocks</tspan></text>
       <ellipse class="uc" cx="640" cy="240" rx="97" ry="27"/>
@@ -528,36 +533,28 @@
       <line class="actor" x1="910" y1="166" x2="927" y2="191"/>
       <text class="at" x="910" y="211">Manager</text>
     </g>
-    <g>
-      <circle class="actor" cx="910" cy="386" r="11"/>
-      <line class="actor" x1="910" y1="397" x2="910" y2="426"/>
-      <line class="actor" x1="890" y1="407" x2="930" y2="407"/>
-      <line class="actor" x1="910" y1="426" x2="893" y2="451"/>
-      <line class="actor" x1="910" y1="426" x2="927" y2="451"/>
-      <text class="at" x="910" y="471">Admin</text>
-    </g>
   </svg>
-  <div class="caption">Figure 7.2 — Use case diagram. Role permissions further restrict each connected use case.</div>
+  <div class="caption">Figure 7.2 — Use case diagram. Role permissions further restrict each connected use case; Manager also owns the account, settings and website use cases.</div>
 
   <h3>Use case descriptions</h3>
   <table>
     <thead><tr><th style="width:20%">Use case</th><th style="width:13%">Actor</th><th>Main flow and postcondition</th></tr></thead>
     <tbody>
-      <tr><td><strong>Browse and book online</strong></td><td>Guest</td><td>Enter dates and guest count → view rooms that are active, free, unblocked and clean → choose a room → enter contact details and accept the privacy notice → optionally declare a deposit → reservation saved as ONLINE with a reference; confirmation queued. Postcondition: reservation exists, claim (if any) is PENDING, audit entry written.</td></tr>
+      <tr><td><strong>Browse and book online</strong></td><td>Guest</td><td>Enter dates and guest count → view rooms that are active, free, unblocked and clean → choose a room → enter contact details and accept the privacy notice → optionally declare a downpayment with a receipt photo → reservation saved as ONLINE and PENDING with a reference; confirmation and downpayment instructions queued. Postcondition: reservation holds the room, claim (if any) is PENDING, audit entry written; it is confirmed by the desk once 50% is verified.</td></tr>
       <tr><td><strong>Manage reservations</strong></td><td>Front Desk</td><td>Search/filter stays → create, edit or cancel. The service validates permission, sellability, capacity, blocks, discount and overlap, then writes reservation, optional deposit, and audit entry in one transaction. Postcondition: one consistent reservation row and ledger state.</td></tr>
       <tr><td><strong>Check in / check out</strong></td><td>Front Desk</td><td>Select today's arrival → check in (status CHECKED_IN, room occupied) → at departure, check out (status CHECKED_OUT). Invalid transitions are refused; each transition is audited.</td></tr>
-      <tr><td><strong>Record payments and deposits</strong></td><td>Front Desk, Manager</td><td>Record a cash/GCash/Maya/bank/card payment against a reservation, or review a pending online claim. Accepting a claim posts a payment and marks it ACCEPTED; rejecting stores the reason. Refunds require Manager/Admin.</td></tr>
-      <tr><td><strong>Manage rooms, rates and blocks</strong></td><td>Manager, Admin</td><td>Create or edit a room, set the nightly rate, add seasonal percentage rules, or block dates for maintenance. Blocks that would cover an existing stay are refused.</td></tr>
+      <tr><td><strong>Record payments and deposits</strong></td><td>Front Desk, Manager</td><td>Record a cash/GCash/Maya/bank/card payment against a reservation, or review a pending online claim with its receipt photo. Accepting a claim posts a payment and marks it ACCEPTED; rejecting stores the reason. A pending online booking is confirmed once the verified amount reaches 50% of the total. Refunds require a Manager.</td></tr>
+      <tr><td><strong>Manage rooms, rates and blocks</strong></td><td>Manager</td><td>Create or edit a room, set the nightly rate, add seasonal percentage rules, or block dates for maintenance. Blocks that would cover an existing stay are refused.</td></tr>
       <tr><td><strong>Manage housekeeping</strong></td><td>Front Desk, Manager</td><td>Set each room to clean, dirty, inspected or out of order. The state immediately gates availability in both clients.</td></tr>
-      <tr><td><strong>View reports</strong></td><td>Manager, Admin</td><td>Choose a date range → view occupancy, revenue, payment-method and cash summaries → export CSV. The cash report covers one business day for drawer counting.</td></tr>
-      <tr><td><strong>Manage users and settings</strong></td><td>Admin</td><td>Create or edit staff accounts, assign roles, reset passwords, deactivate accounts (never the last Admin); change tax, service charge, discount cap, windows, idle timeout and calendar token.</td></tr>
-      <tr><td><strong>Manage website content</strong></td><td>Manager, Admin</td><td>Edit page copy, contact and social details, gallery tiles and per-room listings; upload photos. Changes are stored in MySQL and appear on the next page load.</td></tr>
+      <tr><td><strong>View reports</strong></td><td>Manager</td><td>Choose a date range → view occupancy, revenue, payment-method and cash summaries → export CSV. The cash report covers one business day for drawer counting.</td></tr>
+      <tr><td><strong>Manage users and settings</strong></td><td>Manager</td><td>Create or edit staff accounts, assign roles, reset passwords, deactivate accounts (never the last Manager); change tax, service charge, discount cap, stay times, windows, idle timeout and calendar token.</td></tr>
+      <tr><td><strong>Manage website content</strong></td><td>Manager</td><td>Edit page copy, contact and social details, gallery tiles and per-room listings; upload photos. Changes are stored in MySQL and appear on the next page load.</td></tr>
       <tr><td><strong>Chat with the resort</strong></td><td>Guest, Front Desk</td><td>Guest opens the widget, receives automated answers, and is escalated to WAITING_STAFF when unresolved. Staff read the thread in the console and reply; the guest receives it through Socket.io/polling.</td></tr>
     </tbody>
   </table>
 
   <h2>7.3 Process Flowchart</h2>
-  <p>Figure 7.3 shows the booking process shared by the console and the portal. The critical section is the transaction: the room row is locked, availability is re-checked, and only then are the reservation, optional deposit claim and audit entry written. The same shape is used by the online hold-expiry and cancellation paths, which also lock the row before changing state.</p>
+  <p>Figure 7.3 shows the booking process shared by the console and the portal. The critical section is the transaction: the room row is locked, availability is re-checked, and only then are the reservation, optional deposit claim and audit entry written. The desk commits a <code>CONFIRMED</code> stay; the portal commits the same rows with status <code>PENDING</code>, which still blocks the room until a 50% downpayment is verified from the console. The same shape is used by the online hold-expiry and cancellation paths, which also lock the row before changing state.</p>
 
   <svg class="diagram" viewBox="0 0 940 888" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -649,7 +646,7 @@
     <rect class="box" x="25" y="392" width="175" height="58" rx="3"/>
     <text class="box-t" x="112" y="426">Front Desk Staff</text>
     <rect class="box" x="700" y="70" width="175" height="58" rx="3"/>
-    <text class="box-t" x="787" y="104">Manager / Admin</text>
+    <text class="box-t" x="787" y="104">Manager</text>
     <rect class="box" x="700" y="392" width="175" height="58" rx="3"/>
     <text class="box-t" x="787" y="426">Guest E-mail</text>
 
@@ -667,7 +664,7 @@
 
     <path class="ln" d="M356 338 C304 382 282 400 200 414" marker-end="url(#fb)"/>
     <text class="lbl" x="210" y="300">stays, alerts,</text>
-    <text class="lbl" x="210" y="313">reports</text>
+    <text class="lbl" x="210" y="313">balances</text>
 
     <path class="ln" d="M700 98 C620 98 594 190 544 219" marker-end="url(#fb)"/>
     <text class="lbl" x="618" y="108">settings,</text>
@@ -707,7 +704,9 @@
       <tr><td>Half-open date ranges</td><td>Checkout day can be sold to the next guest without special cases. The same predicate is used by the desktop, the portal and the calendar.</td></tr>
       <tr><td>Room-row lock + re-check</td><td>Correct under concurrency, demonstrated by the two-pool integration test. Trade-off: booking transactions are serialized per room, which is negligible at this scale.</td></tr>
       <tr><td>Transactional outbox</td><td>E-mail notices cannot be lost if SMTP is down; they remain QUEUED and retry. Trade-off: delivery is eventually consistent, not immediate.</td></tr>
-      <tr><td>Polling for cross-client updates</td><td>The console polls online bookings and chat every 30 seconds, which is simple and resilient. Socket.io is used only where guests need real-time chat.</td></tr>
+      <tr><td>Polling for cross-client updates</td><td>The console polls the shared database every five seconds for new online bookings, new guest messages, badge counts and changes to the signed-in account. When new online activity arrives, the Reservations or Chat panel refreshes in place and keeps the current row selected. Socket.io is used only where guests need real-time chat.</td></tr>
+      <tr><td>Two staff roles</td><td>Admin was merged into Manager, so there are only Front Desk and Manager accounts and no privilege the Manager cannot reach. Trade-off: an owner who only takes reports must still use a Manager account, so the audit trail and idle lock carry the accountability.</td></tr>
+      <tr><td>PENDING before CONFIRMED online</td><td>A website booking holds its room immediately but stays PENDING until a 50% downpayment is verified. Trade-off: the desk has one extra confirmation step, but a free reservation can no longer occupy inventory.</td></tr>
       <tr><td>Role-based navigation, permission checks in services</td><td>Hiding a tab is convenience; the actual guard is in the service. A modified client still cannot bypass the rule.</td></tr>
     </tbody>
   </table>
@@ -719,7 +718,7 @@
 
   <h2>8.1 Design Approach</h2>
   <p>The schema is a normalized (third normal form) relational design in MySQL 8 using InnoDB and <code>utf8mb4</code>. Each entity has a surrogate integer primary key, relationships are enforced with foreign keys, and value rules that the database can check are expressed as <code>CHECK</code> constraints. Operational state is modelled explicitly — reservation status, payment method, housekeeping state, deposit-claim state — rather than inferred from free text, so reports and availability checks can rely on stable values.</p>
-  <p>Three design choices are worth highlighting. First, a reservation occupies the half-open instant interval <code>[check_in + check_in_time, check_out + check_out_time)</code>, which allows a same-day checkout and check-in without a conflict while still catching a late checkout. Second, money is stored as <code>DECIMAL(10,2)</code>, never floating point. Third, a refund is a payment row with a negative amount, which keeps the ledger append-only and makes balances a simple sum.</p>
+  <p>Four design choices are worth highlighting. First, a reservation occupies the half-open instant interval <code>[check_in + check_in_time, check_out + check_out_time)</code>, which allows a same-day checkout and check-in without a conflict while still catching a late checkout; the arrival and departure times are stored on each reservation, so a later change to the standard times does not rewrite stays already sold. Second, money is stored as <code>DECIMAL(10,2)</code>, never floating point. Third, a refund is a payment row with a negative amount, which keeps the ledger append-only and makes balances a simple sum. Fourth, an online booking is <code>PENDING</code> until its downpayment is verified, and a pending row still blocks the room, so the website cannot hold inventory for free.</p>
 
   <h2>8.2 Entity Relationship Diagram</h2>
   <p>Figure 8.1 shows the core booking, payment and room-operations entities. Supporting entities (chat, website content, notifications, settings and terms acceptance) are omitted from the drawing for legibility and are documented in Table 8.10.</p>
@@ -770,20 +769,21 @@
 
     <!-- reservations -->
     <g>
-      <rect class="ent" x="405" y="200" width="190" height="189" rx="3"/>
+      <rect class="ent" x="405" y="200" width="190" height="215" rx="3"/>
       <path class="ent-h" d="M405 203 Q405 200 408 200 H592 Q595 200 595 203 V226 H405 Z"/>
       <text class="ent-t" x="415" y="217">reservations</text>
-      <text class="attr" x="415" y="242"><tspan class="pk">PK</tspan> id · INT</text>
-      <text class="attr" x="415" y="259"><tspan class="fk">FK</tspan> guest_id · INT</text>
-      <text class="attr" x="415" y="276"><tspan class="fk">FK</tspan> room_id · INT</text>
-      <text class="attr" x="415" y="293">check_in · DATE</text>
-      <text class="attr" x="415" y="310">check_out · DATE</text>
-      <text class="attr" x="415" y="327">check_in_time · TIME</text>
-      <text class="attr" x="415" y="344">check_out_time · TIME</text>
-      <text class="attr" x="415" y="327">total · DECIMAL(10,2)</text>
-      <text class="attr" x="415" y="344">status · ENUM</text>
-      <text class="attr" x="415" y="361">booking_source · ENUM</text>
-      <text class="attr" x="415" y="378">booking_reference · UQ</text>
+      <text class="attr" x="415" y="240"><tspan class="pk">PK</tspan> id · INT</text>
+      <text class="attr" x="415" y="255"><tspan class="fk">FK</tspan> guest_id · INT</text>
+      <text class="attr" x="415" y="270"><tspan class="fk">FK</tspan> room_id · INT</text>
+      <text class="attr" x="415" y="285"><tspan class="fk">FK</tspan> created_by · INT NULL</text>
+      <text class="attr" x="415" y="300">check_in · DATE</text>
+      <text class="attr" x="415" y="315">check_out · DATE</text>
+      <text class="attr" x="415" y="330">check_in_time · TIME</text>
+      <text class="attr" x="415" y="345">check_out_time · TIME</text>
+      <text class="attr" x="415" y="360">total · DECIMAL(10,2)</text>
+      <text class="attr" x="415" y="375">status · ENUM</text>
+      <text class="attr" x="415" y="390">booking_source · ENUM</text>
+      <text class="attr" x="415" y="405">booking_reference · UQ</text>
     </g>
 
     <!-- payments -->
@@ -859,7 +859,8 @@
     </g>
 
     <!-- relationships -->
-    <path class="ln" d="M240 90 H330 V240 H403" marker-end="url(#fk1)"/>
+    <path class="ln" d="M240 90 H330 V285 H403" marker-end="url(#fk1)"/>
+    <path class="ln" d="M145 151 V208" marker-end="url(#fk1)"/>
     <path class="ln" d="M500 168 V198" marker-end="url(#fk1)"/>
     <path class="ln" d="M760 90 H690 V260 H597" marker-end="url(#fk1)"/>
     <path class="ln" d="M403 260 H242" marker-end="url(#fk1)"/>
@@ -870,7 +871,9 @@
     <path class="ln" d="M50 90 H20 V470 H48" marker-end="url(#fk1)"/>
 
     <text class="lbl" x="246" y="84">1</text>
-    <text class="lbl" x="396" y="234">N</text>
+    <text class="lbl" x="396" y="279">N</text>
+    <text class="lbl" x="151" y="168">1</text>
+    <text class="lbl" x="151" y="202">N</text>
     <text class="lbl" x="506" y="186">1</text>
     <text class="lbl" x="506" y="194">N</text>
     <text class="lbl" x="752" y="84">1</text>
@@ -946,7 +949,7 @@
       <tr><td>service_charge</td><td>DECIMAL(10,2)</td><td>NOT NULL, default 0</td><td>Service charge on the discounted amount</td></tr>
       <tr><td>tax_amount</td><td>DECIMAL(10,2)</td><td>NOT NULL, default 0</td><td>Tax on discounted amount + service charge</td></tr>
       <tr><td>total</td><td>DECIMAL(10,2)</td><td>NOT NULL</td><td>Amount due after discount, service charge and tax</td></tr>
-      <tr><td>status</td><td>ENUM</td><td>NOT NULL, default CONFIRMED</td><td>CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED</td></tr>
+      <tr><td>status</td><td>ENUM</td><td>NOT NULL, default CONFIRMED</td><td>PENDING, CONFIRMED, CHECKED_IN, CHECKED_OUT, CANCELLED; PENDING, CONFIRMED and CHECKED_IN block the room</td></tr>
       <tr><td>booking_source</td><td>ENUM</td><td>NOT NULL, default FRONT_DESK</td><td>FRONT_DESK or ONLINE</td></tr>
       <tr><td>booking_reference</td><td>VARCHAR(12)</td><td>UNIQUE, NULL</td><td>Guest-facing SBR-XXXXXXXX code</td></tr>
       <tr><td>created_by</td><td>INT</td><td>FK → users.id, NULL</td><td>Staff member; NULL for online bookings</td></tr>
@@ -962,9 +965,9 @@
     <tbody>
       <tr><td>id</td><td>INT</td><td>PK, AUTO_INCREMENT</td><td>Ledger entry identifier</td></tr>
       <tr><td>reservation_id</td><td>INT</td><td>FK → reservations.id, NOT NULL</td><td>Stay the entry belongs to</td></tr>
-      <tr><td>amount</td><td>DECIMAL(10,2)</td><td>NOT NULL, CHECK (&lt;&gt; 0)</td><td>Positive = collection, negative = refund</td></tr>
+      <tr><td>amount</td><td>DECIMAL(10,2)</td><td>NOT NULL, CHECK (&lt;&gt; 0)</td><td>Positive = collection, negative = refund. A positive entry may not exceed the outstanding balance, enforced by <code>PaymentService</code></td></tr>
       <tr><td>method</td><td>ENUM</td><td>NOT NULL</td><td>CASH, GCASH, MAYA, BANK_TRANSFER, CARD, OTHER</td></tr>
-      <tr><td>reference</td><td>VARCHAR(60)</td><td>NULL</td><td>Transaction or receipt number</td></tr>
+      <tr><td>reference</td><td>VARCHAR(60)</td><td>NULL</td><td>Transaction or receipt number; a reference already recorded here is refused when a deposit claim is accepted</td></tr>
       <tr><td>note</td><td>VARCHAR(200)</td><td>NULL</td><td>Free-text remark</td></tr>
       <tr><td>paid_at</td><td>TIMESTAMP</td><td>NOT NULL, default now</td><td>When the money was received or returned</td></tr>
       <tr><td>received_by</td><td>INT</td><td>FK → users.id, NOT NULL</td><td>Staff member accountable for the entry</td></tr>
@@ -979,7 +982,8 @@
       <tr><td>reservation_id</td><td>INT</td><td>FK → reservations.id, ON DELETE CASCADE</td><td>Stay the deposit is claimed against</td></tr>
       <tr><td>amount</td><td>DECIMAL(10,2)</td><td>NOT NULL, CHECK (&gt; 0)</td><td>Claimed amount</td></tr>
       <tr><td>method</td><td>ENUM</td><td>NOT NULL</td><td>GCASH, MAYA, BANK_TRANSFER, CARD, OTHER</td></tr>
-      <tr><td>reference</td><td>VARCHAR(60)</td><td>NOT NULL</td><td>GCash/bank reference supplied by the guest</td></tr>
+      <tr><td>reference</td><td>VARCHAR(60)</td><td>NOT NULL</td><td>GCash/bank reference supplied by the guest; refused when it is already claimed or already on the ledger</td></tr>
+      <tr><td>proof</td><td>MEDIUMTEXT</td><td>NULL</td><td>Optional receipt photo stored as a base64 image data URL (PNG, JPG, WebP or GIF, up to 1 MB), shown to the desk before a decision</td></tr>
       <tr><td>status</td><td>ENUM</td><td>NOT NULL, default PENDING</td><td>PENDING, ACCEPTED, REJECTED</td></tr>
       <tr><td>reviewed_by</td><td>INT</td><td>FK → users.id, ON DELETE SET NULL</td><td>Staff member who decided the claim</td></tr>
       <tr><td>reviewed_at</td><td>TIMESTAMP</td><td>NULL</td><td>Decision time</td></tr>
@@ -1034,7 +1038,7 @@
       <tr><td><code>notifications</code></td><td>Transactional outbox for guest e-mail/SMS notices with attempts, status and last error.</td><td>id</td><td>related_id (logical, by related_type)</td></tr>
       <tr><td><code>conversations</code></td><td>Guest chat threads, status, escalation flag, access token and V7 routing fields (locale, channel, assignee, priority, CSAT).</td><td>id</td><td>reservation_id → reservations.id, assigned_to → users.id</td></tr>
       <tr><td><code>chat_messages</code></td><td>Guest, AI and staff messages in a conversation, with intent/confidence metadata added by V7.</td><td>id</td><td>conversation_id → conversations.id</td></tr>
-      <tr><td><code>staff_chat_messages</code></td><td>Internal front-desk ↔ manager channel.</td><td>id</td><td>sender_id → users.id</td></tr>
+      <tr><td><code>staff_chat_messages</code></td><td>Legacy internal message table. Kept so existing rows are not lost; the console no longer offers a staff chat screen.</td><td>id</td><td>sender_id → users.id</td></tr>
       <tr><td><code>chat_knowledge</code></td><td>Editable FAQ and policy answers used by the assistant.</td><td>id</td><td>—</td></tr>
       <tr><td><code>chat_feedback</code></td><td>Optional CSAT score and comment per conversation.</td><td>id</td><td>conversation_id → conversations.id</td></tr>
       <tr><td><code>chat_events</code></td><td>Analytics event log (handoff, resolution, etc.).</td><td>id</td><td>conversation_id (nullable)</td></tr>
@@ -1046,7 +1050,7 @@
   <div class="caption">Table 8.10 — Supporting tables and their relationships.</div>
 
   <h2>8.5 Integrity, Indexing and Migration</h2>
-  <p>Foreign keys use <code>ON DELETE CASCADE</code> where a child cannot exist without its parent (housekeeping, room site content, chat messages) and <code>SET NULL</code> where the audit value should survive a deleted actor (reviewed_by, created_by, sender_id). Unique constraints protect natural keys: <code>users.username</code>, <code>rooms.name</code>, <code>reservations.booking_reference</code> and <code>chat_messages(conversation_id, client_message_id)</code>, the last one making chat retries idempotent.</p>
+  <p>Foreign keys use <code>ON DELETE CASCADE</code> where a child cannot exist without its parent (housekeeping, room site content, chat messages) and <code>SET NULL</code> where the audit value should survive a deleted actor (reviewed_by, created_by, sender_id). Unique constraints protect natural keys: <code>users.username</code>, <code>rooms.name</code>, <code>reservations.booking_reference</code> and <code>chat_messages(conversation_id, client_message_id)</code>, the last one making chat retries idempotent. A payment reference is deliberately not a unique key, because cash entries may carry none, so the one-reference-one-payment rule is enforced in the service layer and in the portal's claim route instead.</p>
   <p>Indexes follow the queries that matter: <code>(room_id, check_in, check_out)</code> for overlap checks, <code>(status, check_in, check_out)</code> for today's lists, <code>guests(full_name/email/phone)</code> for lookup, <code>audit_log(at)</code> for the audit screen, and <code>notifications(status, created_at)</code> for the outbox worker. The overlap predicate is written so the room-and-dates index can be used, and the database is the final arbiter under concurrency.</p>
   <table>
     <thead><tr><th style="width:18%">Migration</th><th>Contents</th></tr></thead>
@@ -1054,12 +1058,16 @@
       <tr><td><code>V1__schema.sql</code></td><td>Complete schema: users, rooms, guests, reservations, payments, settings, audit, conversations, chat, staff chat, CMS tables, indexes and seed rooms/settings. Ends with an optional, commented demo-data block.</td></tr>
       <tr><td><code>V2__online_bookings.sql</code></td><td>Guest lookup indexes and the <code>online_hold_hours</code> setting.</td></tr>
       <tr><td><code>V3__trust_and_operations.sql</code></td><td>Booking reference, consent fields, notification outbox, maintenance blocks, housekeeping, rate rules and deposit claims.</td></tr>
-      <tr><td><code>V4__staff_chat.sql</code></td><td>Internal staff chat table.</td></tr>
+      <tr><td><code>V4__staff_chat.sql</code></td><td>Legacy internal staff chat table.</td></tr>
       <tr><td><code>V5__site_content.sql</code></td><td>Seeds real resort photography into room listings and the gallery.</td></tr>
       <tr><td><code>V6__terms_acceptance.sql</code></td><td>Per-account terms acceptance table.</td></tr>
       <tr><td><code>V7__chat_professional.sql</code></td><td>Chat routing fields, intent metadata, knowledge base, CSAT feedback, chat events and chat settings.</td></tr>
+      <tr><td><code>V8__pending_downpayment.sql</code></td><td>Repairs databases created before PENDING reservations and deposit proofs; safe to re-run.</td></tr>
+      <tr><td><code>V9__merge_admin_role_into_manager.sql</code></td><td>Promotes any leftover ADMIN account and drops that enum value; no-op when already on the two-role enum.</td></tr>
+      <tr><td><code>V10__reservation_times.sql</code></td><td>Adds check_in_time and check_out_time to reservations and backfills them from settings.</td></tr>
     </tbody>
   </table>
+  <p class="small">V2, V4–V6 and V8–V10 check for the change they make before applying it, so they can be re-run safely. V1 creates the base schema and seeds rows, V3 adds columns directly, and V7 alters the chat tables directly; apply those three once to a new database (the installer does this automatically). CI loads all of them in order into a clean MySQL 8 service before the Java and portal tests run, which keeps the schema contract exercised on every push.</p>
 </section>
 
 <!-- ============ 9. USER INTERFACE DESIGN ============ -->
@@ -1069,7 +1077,8 @@
   <h2>9.1 Design Language and Principles</h2>
   <p>The desktop console and the public website share a visual identity taken from the resort itself: deep lagoon green, warm paper, and burnt coral for actions and warnings. Headings use a serif face for a hospitality feel; data-dense screens use a sans-serif face at a comfortable size. The same palette is applied through the FlatLaf look and feel and a single <code>Theme</code> class, so every panel, table header, field and dialog inherits it instead of restating colours.</p>
   <ul>
-    <li><strong>Role-aware navigation.</strong> The rail shows only the screens the signed-in role may use. Badges count work waiting (pending deposits, guest messages, teammate messages) and clear when the screen is opened.</li>
+    <li><strong>Role-aware navigation.</strong> The rail shows only the screens the signed-in role may use. Badges count work waiting (pending deposits and new online bookings, guest messages) and clear when the screen is opened.</li>
+    <li><strong>Live console.</strong> Every five seconds the shell updates the rail badges, re-checks the signed-in account and polls for new online bookings and guest messages. When one arrives, the Reservations or Chat panel refreshes in place and a short popup tells the desk, so nobody has to press F5 or watch a list. The other screens refresh on <code>F5</code> or when they are reopened.</li>
     <li><strong>Counts before detail.</strong> The Today screen leads with four numbers — arrivals, departures, in house, rooms free — and then the three tables, so the desk can orient in one glance.</li>
     <li><strong>Explicit empty and error states.</strong> Tables say "No arrivals scheduled" rather than showing a blank grid; failures produce a plain-language dialog and a log entry, not a stack trace on screen.</li>
     <li><strong>Destructive actions ask.</strong> Cancelling a stay, issuing a refund, deactivating an account and rotating the calendar token require confirmation and, where relevant, a reason.</li>
@@ -1089,13 +1098,13 @@
     <img src="../logs/visual/desktop/07-console-today.png" alt="Front Desk Overview">
     <div class="caption">Figure 9.2 — Front Desk Overview (Today). Arrivals, departures, in-house stays and rooms free, followed by detailed stay tables with total, paid and balance.</div>
   </div>
-  <p>The main window uses a permanent left navigation rail and a light working area. The Today screen is the operational home: four summary cards, the three stay tables, and quick actions for check-in, check-out, payment and housekeeping. Each stay row shows total, paid and balance, so the desk can see who still owes money without opening a record. The rail on the left lists the screens available to the role; Managers and Admins see additional Management items.</p>
+  <p>The main window uses a permanent left navigation rail and a light working area. The Today screen is the operational home: four summary cards, the three stay tables, and quick actions for check-in, check-out, payment and housekeeping. Each stay row shows total, paid and balance, so the desk can see who still owes money without opening a record. The rail on the left lists the screens available to the role; Managers see additional Management items. The five-second poll refreshes the Reservations and Chat panels when online activity arrives and preserves the selected row while the data changes, so a booking made on the website appears without a manual refresh and without losing the desk's place; <code>F5</code> refreshes the screen that is open.</p>
 
   <div class="figure">
     <img src="../logs/visual/desktop/08-console-settings.png" alt="Settings screen">
-    <div class="caption">Figure 9.3 — Settings (Admin). Money rules, online booking windows, idle auto-lock, calendar token, backup date and application/terms information.</div>
+    <div class="caption">Figure 9.3 — Settings (Manager). Money rules, standard stay times, the online cancellation window, idle auto-lock, calendar token, backup date and application/terms information.</div>
   </div>
-  <p>Settings groups operational policy into short cards, including the standard check-in and check-out times offered on new bookings. Fields explain their effect beneath the control (for example, "Hours before check-in a guest may still cancel on the website. 0 disables online cancellation."). The calendar token can be copied or rotated, and the Application card shows the installed version, the signed-in Admin's terms acceptance and a shortcut to the log folder.</p>
+  <p>Settings groups operational policy into short cards, including the standard check-in and check-out times offered on new bookings; each new reservation records the agreed times so later changes do not rewrite a sold stay. Fields explain their effect beneath the control (for example, "Hours before check-in a guest may still cancel on the website. 0 disables online cancellation."). The calendar token can be copied or rotated, and the Application card shows the installed version, the signed-in Manager's terms acceptance and a shortcut to the log folder.</p>
 
   <h2>9.3 Public Portal Screens</h2>
 
@@ -1131,14 +1140,13 @@
       <tr><td><strong>Reservations</strong></td><td>All staff</td><td>Search and filter; new, edit, cancel, check-in/out; payments and refunds; online deposit verification; printed slip.</td></tr>
       <tr><td><strong>Calendar</strong></td><td>All staff</td><td>Fourteen-day room-by-room view of stays and maintenance blocks.</td></tr>
       <tr><td><strong>Guests</strong></td><td>All staff</td><td>Guest list and search; create/edit; stay and payment history.</td></tr>
-      <tr><td><strong>Rooms</strong></td><td>All staff (edit: Manager+)</td><td>Room list, housekeeping state, base rate, website listing; blocks and seasonal rates for Managers.</td></tr>
+      <tr><td><strong>Rooms</strong></td><td>All staff (edit: Manager)</td><td>Room list, housekeeping state, base rate, website listing; blocks and seasonal rates for Managers.</td></tr>
       <tr><td><strong>Chat</strong></td><td>Front Desk, Manager</td><td>Guest conversations, waiting-for-staff flag, reply box, conversation history.</td></tr>
-      <tr><td><strong>Staff chat</strong></td><td>Front Desk, Manager</td><td>Internal desk-to-manager channel.</td></tr>
-      <tr><td><strong>Website</strong></td><td>Manager, Admin</td><td>Page copy, contact/social details, gallery tiles and photo upload, open public site.</td></tr>
-      <tr><td><strong>Reports</strong></td><td>Manager, Admin</td><td>Date-range occupancy and revenue, payment-method totals, cash report, CSV export.</td></tr>
-      <tr><td><strong>Settings</strong></td><td>Admin</td><td>Tax, service charge, discount cap, online windows, idle timeout, calendar token, backup date, application info.</td></tr>
-      <tr><td><strong>Users</strong></td><td>Admin</td><td>Staff accounts, roles, password resets, deactivation.</td></tr>
-      <tr><td><strong>Audit log</strong></td><td>Admin</td><td>Filterable append-only history of security and business events.</td></tr>
+      <tr><td><strong>Website</strong></td><td>Manager</td><td>Page copy, contact/social details, gallery tiles and photo upload, open public site.</td></tr>
+      <tr><td><strong>Reports</strong></td><td>Manager</td><td>Date-range occupancy and revenue, payment-method totals, cash report, CSV export.</td></tr>
+      <tr><td><strong>Settings</strong></td><td>Manager</td><td>Tax, service charge, discount cap, standard stay times, online cancellation window, idle timeout, calendar token, backup date, application info.</td></tr>
+      <tr><td><strong>Users</strong></td><td>Manager</td><td>Staff accounts, roles, password resets, deactivation.</td></tr>
+      <tr><td><strong>Audit log</strong></td><td>Manager</td><td>Filterable append-only history of security and business events.</td></tr>
     </tbody>
   </table>
 
@@ -1146,15 +1154,15 @@
   <table>
     <thead><tr><th style="width:26%">Dialog</th><th>Contents and validation</th></tr></thead>
     <tbody>
-      <tr><td>First-run setup</td><td>Three steps: database confirmation, first Admin (username, full name, password twice, minimum 8 characters), terms and privacy acceptance.</td></tr>
-      <tr><td>Reservation</td><td>Guest picker or new guest, date pickers, guest count, available-room list with nightly rate, discount, live quote, notes, optional initial deposit. Save is disabled while invalid.</td></tr>
-      <tr><td>Payment</td><td>Amount, method, reference and note; shows current total, paid and balance; refuses zero and over-refund amounts.</td></tr>
-      <tr><td>Online deposits</td><td>Pending claims with guest, reservation, amount, method and reference; Accept or Reject with reason.</td></tr>
+      <tr><td>First-run setup</td><td>Three steps: database confirmation, first Manager (username, full name, password twice, minimum 8 characters), terms and privacy acceptance.</td></tr>
+      <tr><td>Reservation</td><td>Guest picker or new guest, date pickers with the agreed arrival and departure times, guest count, available-room list with nightly rate, discount, live quote, notes, optional initial deposit. Save is disabled while invalid.</td></tr>
+      <tr><td>Payment</td><td>Amount, method, reference and note; shows current total, paid and balance; refuses zero, an amount above the outstanding balance, and an over-refund.</td></tr>
+      <tr><td>Online deposits</td><td>Pending claims with guest, reservation, amount, method, reference and, when supplied, the receipt photo; Accept or Reject with reason. Accepting a claim posts the payment and, when the booking is PENDING and the ledger now covers at least 50% of the total, confirms the reservation in the same transaction. A reference already posted or already claimed is refused.</td></tr>
       <tr><td>Room</td><td>Name, type, capacity, base rate, active flag and website fields; capacity and rate must be positive.</td></tr>
       <tr><td>Block dates</td><td>Room, start and end date, reason; refuses overlap with a blocking stay.</td></tr>
       <tr><td>Seasonal rates</td><td>Name, scope (one room or all), date range, percentage adjustment, active flag.</td></tr>
       <tr><td>Housekeeping</td><td>Per-room state selection with the time of the last change.</td></tr>
-      <tr><td>User</td><td>Username, full name, role, active flag and password reset; prevents removal of the last Admin.</td></tr>
+      <tr><td>User</td><td>Username, full name, role, active flag and password reset; prevents removal of the last Manager.</td></tr>
       <tr><td>Guest</td><td>Name, phone, e-mail, notes, consent metadata; history tab.</td></tr>
       <tr><td>Terms / privacy</td><td>Versioned legal text with an explicit accept action; cannot be dismissed into the console without acceptance.</td></tr>
     </tbody>
@@ -1188,14 +1196,14 @@
 ├── service/      business rules, authorization, pricing, reports
 ├── security/     Authz, PasswordHasher, PasswordPolicy, Session
 └── ui/           Swing screens, dialogs, table models, Theme, Async
-sql/              V1 schema + V2–V7 migrations + demo data
+sql/              V1 schema + V2–V10 migrations + demo data
 portal/           Express API, static site, Socket.io chat, workers
 installer/        per-user Windows installer and uninstaller
 scripts/          backup and restore helpers</pre>
   <p>The dependency direction is deliberate: <code>ui → service → repo → model</code>. A Swing class cannot run SQL, and a repository cannot show a dialog. That makes the business rules testable without a display and keeps database code in one layer.</p>
 
   <h2>10.3 Java Swing and AWT Implementation</h2>
-  <p>The console is a single <code>JFrame</code> with a navigation rail and a <code>CardLayout</code>-style content area. Screens are <code>JPanel</code> subclasses that implement <code>Refreshable</code>, so the shell can refresh the visible screen on <code>F5</code>, after a booking, or on the 30-second poll without recreating it. Swing components are created and changed only on the Event Dispatch Thread; heavy work is moved to a <code>SwingWorker</code> through the <code>Async</code> helper, which also disables the initiating control and shows a wait cursor.</p>
+  <p>The console is a single <code>JFrame</code> with a navigation rail and a <code>CardLayout</code>-style content area. Screens are <code>JPanel</code> subclasses that implement <code>Refreshable</code>, so the shell can refresh the visible screen on <code>F5</code>, after a booking, or when the online poll reports new activity without recreating it. That refresh keeps the row the desk has selected; if the row is gone, the selection is cleared rather than pointing at a different stay. Swing components are created and changed only on the Event Dispatch Thread; heavy work is moved to a <code>SwingWorker</code> through the <code>Async</code> helper, which also disables the initiating control and shows a wait cursor.</p>
 
   <pre><span class="c">// ui/Async.java — database work never blocks the Event Dispatch Thread</span>
 public static &lt;T&gt; void run(Component busy, Callable&lt;T&gt; work, Consumer&lt;T&gt; onDone) {
@@ -1212,7 +1220,7 @@ public static &lt;T&gt; void run(Component busy, Callable&lt;T&gt; work, Consume
     }.execute();
 }</pre>
 
-  <p>AWT supplies the event model, layout managers, fonts, colours, graphics and desktop integration. The screens use <code>BorderLayout</code>, <code>GridBagLayout</code>, <code>GridLayout</code> and <code>BoxLayout</code>; custom painting with <code>Graphics2D</code> draws the brand arcs on the sign-in panel; <code>javax.swing.Timer</code> drives the clock, the 30-second online poll, badge refresh and the idle auto-lock; and <code>Desktop.browse</code> opens the public website from the Website tab. Tables use <code>AbstractTableModel</code> subclasses (<code>ReservationsTableModel</code>, <code>StayTableModel</code>, <code>GuestsTableModel</code>) so sorting, formatting and empty states stay out of the panel code.</p>
+  <p>AWT supplies the event model, layout managers, fonts, colours, graphics and desktop integration. The screens use <code>BorderLayout</code>, <code>GridBagLayout</code>, <code>GridLayout</code> and <code>BoxLayout</code>; custom painting with <code>Graphics2D</code> draws the brand arcs on the sign-in panel; <code>javax.swing.Timer</code> drives the clock, the five-second badge and session check, the online-reservation and chat poll, and the idle auto-lock; and <code>Desktop.browse</code> opens the public website from the Website tab. Tables use <code>AbstractTableModel</code> subclasses (<code>ReservationsTableModel</code>, <code>StayTableModel</code>, <code>GuestsTableModel</code>) so sorting, formatting and empty states stay out of the panel code.</p>
 
   <pre><span class="c">// ui/TodayPanel.java — layout and event wiring (excerpt)</span>
 public TodayPanel(Services services, User actor) {
@@ -1304,12 +1312,12 @@ public Reservation create(User actor, int guestId, int roomId,
       <tr><td>Guests</td><td><code>INSERT INTO guests (…)</code></td><td>by name, e-mail, phone, id; history joins reservations and payments</td><td>name, contact, notes, consent</td><td>No hard delete; stays preserve history</td></tr>
       <tr><td>Reservations</td><td><code>INSERT INTO reservations (…)</code></td><td>by id, reference, date range, status, source</td><td>dates and times, room, guests, totals, notes</td><td>Cancel = status UPDATE with reason; no delete</td></tr>
       <tr><td>Payments</td><td><code>INSERT INTO payments (…)</code></td><td>by reservation; <code>SUM(amount)</code> for paid</td><td>Not edited</td><td>Refund = negative INSERT</td></tr>
-      <tr><td>Deposit claims</td><td><code>INSERT INTO deposit_claims (…)</code></td><td>PENDING list; by reservation</td><td><code>status</code>, reviewed_by/at</td><td>Accept posts payment; reject stores reason</td></tr>
+      <tr><td>Deposit claims</td><td><code>INSERT INTO deposit_claims (…)</code></td><td>PENDING list; by reservation</td><td><code>status</code>, reviewed_by/at</td><td>Accept posts payment and can confirm a PENDING booking once 50% is paid; reject stores reason</td></tr>
       <tr><td>Rooms</td><td><code>INSERT INTO rooms (…)</code></td><td>all, active, by id</td><td>name, type, capacity, rate, active</td><td>Deactivate (<code>active = FALSE</code>)</td></tr>
       <tr><td>Rate rules</td><td><code>INSERT INTO rate_rules (…)</code></td><td><code>activeForRange(roomId, from, to)</code></td><td>dates, percent, active</td><td>Deactivate or delete</td></tr>
       <tr><td>Blocks</td><td><code>INSERT INTO room_blocks (…)</code></td><td>overlaps, by room/date</td><td>dates and reason</td><td>Delete when work is done</td></tr>
       <tr><td>Housekeeping</td><td>Upsert per room</td><td>by room; all rooms</td><td>status, updated_by/at</td><td>State change only</td></tr>
-      <tr><td>Users</td><td><code>INSERT INTO users (…)</code></td><td>by username, id, all</td><td>name, role, active, password hash</td><td>Deactivate; last Admin protected</td></tr>
+      <tr><td>Users</td><td><code>INSERT INTO users (…)</code></td><td>by username, id, all</td><td>name, role, active, password hash</td><td>Deactivate; last Manager protected</td></tr>
       <tr><td>Website</td><td>Gallery tile, room listing</td><td>site content, gallery, room fields</td><td>copy, order, visibility, image</td><td>Delete tile or reset field</td></tr>
     </tbody>
   </table>
@@ -1325,9 +1333,11 @@ public Reservation create(User actor, int guestId, int roomId,
       <tr><td>Authentication</td><td><code>AuthService</code> returns one generic "invalid username or password" message and locks a username for five minutes after five failures.</td></tr>
       <tr><td>Authorization</td><td><code>Authz.require(actor, permission)</code> runs in services. The UI hides unavailable tabs, but the service check is the real guard.</td></tr>
       <tr><td>SQL injection</td><td>All statements are parameterized; dynamic fragments are limited to trusted column lists and placeholders.</td></tr>
-      <tr><td>Least privilege</td><td>The application database account has only SELECT/INSERT/UPDATE/DELETE; schema changes are applied by an administrator.</td></tr>
-      <tr><td>Session safety</td><td>The console returns to sign-in after the configured idle minutes, on sign-out, and when the window is locked.</td></tr>
-      <tr><td>Guest privacy</td><td>Booking lookup requires reference plus e-mail/mobile; the response masks stored contact data; a wrong contact is indistinguishable from an unknown reference.</td></tr>
+      <tr><td>Least privilege</td><td>Two accounts. The console's has only SELECT/INSERT/UPDATE/DELETE and no DDL; schema changes are applied by an administrator. The portal has its own account (<code>sql/portal-account.sql</code>) with table-level grants: read-only on rooms, pricing, settings, site copy and the ledger, INSERT-only on <code>audit_log</code>, no DELETE anywhere and no access to <code>users</code>.</td></tr>
+      <tr><td>Session safety</td><td>The console returns to sign-in after the configured idle minutes, on sign-out, when the window is locked, and within five seconds of the account being deactivated or its role changed (<code>AuthService.revalidate</code>).</td></tr>
+      <tr><td>Money integrity</td><td>A positive payment is capped at the outstanding balance, and a deposit reference already on the ledger cannot be accepted a second time, so the same transfer is never posted twice and no negative balance can be refunded.</td></tr>
+      <tr><td>Guest privacy</td><td>Lookup, cancellation and deposit claims all require the reference plus the e-mail or mobile used to book; the response masks stored contact data; a wrong contact is indistinguishable from an unknown reference, and lookups are rate-limited per IP.</td></tr>
+      <tr><td>Lockout state</td><td>The failed-sign-in map is bounded and expired entries are dropped, so repeated wrong passwords cannot grow memory without limit.</td></tr>
       <tr><td>Traceability</td><td>Sign-ins, failures, bookings, payments, refunds, claim decisions, room/rate/settings changes and terms acceptances append to <code>audit_log</code>.</td></tr>
       <tr><td>Distribution</td><td>The shaded JAR excludes <code>db.properties</code>; credentials live beside the installed JAR or are supplied with <code>-Dresort.config</code>.</td></tr>
     </tbody>
@@ -1335,22 +1345,23 @@ public Reservation create(User actor, int guestId, int roomId,
 
   <h2>10.7 Role–Permission Matrix</h2>
   <table>
-    <thead><tr><th style="width:52%">Capability</th><th style="width:16%">Front Desk</th><th style="width:16%">Manager</th><th>Admin</th></tr></thead>
+    <thead><tr><th style="width:68%">Capability</th><th style="width:16%">Front Desk</th><th>Manager</th></tr></thead>
     <tbody>
-      <tr><td>View Today, Reservations, Calendar, Guests, Rooms</td><td>✓</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Create, edit, cancel booking; check in/out; take payment</td><td>✓</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Discount above the front-desk limit</td><td>—</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Issue a refund</td><td>—</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Manage rooms, rates, blocks</td><td>—</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Manage website content and photos</td><td>—</td><td>✓</td><td>✓</td></tr>
-      <tr><td>View reports and export CSV</td><td>—</td><td>✓</td><td>✓</td></tr>
-      <tr><td>Manage staff accounts</td><td>—</td><td>—</td><td>✓</td></tr>
-      <tr><td>View audit log and change settings</td><td>—</td><td>—</td><td>✓</td></tr>
+      <tr><td>View Today, Reservations, Calendar, Guests, Rooms</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Create, edit, cancel booking; check in/out; take payment; verify deposits</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Confirm a pending online booking after its downpayment</td><td>✓</td><td>✓</td></tr>
+      <tr><td>Discount above the front-desk limit</td><td>—</td><td>✓</td></tr>
+      <tr><td>Issue a refund</td><td>—</td><td>✓</td></tr>
+      <tr><td>Manage rooms, rates, blocks</td><td>—</td><td>✓</td></tr>
+      <tr><td>Manage website content and photos</td><td>—</td><td>✓</td></tr>
+      <tr><td>View reports and export CSV</td><td>—</td><td>✓</td></tr>
+      <tr><td>Manage staff accounts</td><td>—</td><td>✓</td></tr>
+      <tr><td>View audit log and change settings</td><td>—</td><td>✓</td></tr>
     </tbody>
   </table>
 
   <h2>10.8 Node.js Portal Implementation</h2>
-  <p>The portal is an Express application with a static public directory and a small JSON/Socket.io API. Its booking route mirrors the desktop transaction: rate-limit, validate, borrow a connection, <code>BEGIN</code>, lock the room row with <code>FOR UPDATE</code>, re-check housekeeping, capacity, blocks and overlaps, match or create the guest, price the stay, insert the reservation with a reference, insert the optional deposit claim, write the notification and audit rows, then <code>COMMIT</code>. A failure at any step rolls the whole booking back.</p>
+  <p>The portal is an Express application with a static public directory and a small JSON/Socket.io API. Its booking route mirrors the desktop transaction: rate-limit, validate, borrow a connection, <code>BEGIN</code>, lock the room row with <code>FOR UPDATE</code>, re-check housekeeping, capacity, blocks and overlaps, match or create the guest, price the stay, insert the reservation with a reference and status <code>PENDING</code>, insert the optional deposit claim, write the notification and audit rows, then <code>COMMIT</code>. A failure at any step rolls the whole booking back. The same connection validates a PENDING booking's claim: the amount must be at least 50% of the total, no more than the total, and any receipt photo must be a PNG/JPG/WebP/GIF data URL of at most 1 MB. A claim whose reference is already claimed on another booking, or already recorded in the ledger, is refused before it is stored, so the same transfer cannot be verified twice. The portal connects with its own restricted MySQL account rather than the console's.</p>
 
   <pre><span class="c">// portal/src/routes/reservations.js — online booking (trimmed)</span>
 connection = await pool.getConnection();
@@ -1369,12 +1380,13 @@ const { reference, result } = await insertWithReference(connection, (bookingRefe
         num_guests, subtotal,
         discount_percent, total, status, notes, booking_source, created_by,
         booking_reference, service_charge, tax_amount)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'CONFIRMED', ?, 'ONLINE', NULL, ?, ?, ?)`, [...]));
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'PENDING', ?, 'ONLINE', NULL, ?, ?, ?)`, [...]));
 
 await connection.query(`INSERT INTO audit_log (...) VALUES (NULL, 'ONLINE', ...)`);
 await connection.commit();</pre>
 
-  <p>Availability, pricing, hold expiry, notification delivery and chat are separate libraries so each can be tested on its own. Socket.io handles live chat delivery, while an HTTP poller reflects new messages after a reconnect. The outbox worker claims QUEUED notifications, attempts SMTP delivery, increments attempts, stores the last error, and marks a row FAILED after five attempts for human follow-up. None of this holds a database transaction open while talking to the mail server.</p>
+  <p>Availability, pricing, stay times, hold expiry, notification delivery and chat are separate libraries so each can be tested on its own. Socket.io handles live chat delivery, while an HTTP poller reflects new messages after a reconnect. The outbox worker claims QUEUED notifications, attempts SMTP delivery, increments attempts, stores the last error, and marks a row FAILED after five attempts for human follow-up. None of this holds a database transaction open while talking to the mail server.</p>
+  <p>The guest-facing booking page is deliberately narrow: a guest looks a booking up with its reference and the e-mail or mobile used, sees the masked contact details, the scheduled stay times, totals and balance, prints the confirmation, cancels inside the published window, or submits a downpayment claim with a receipt photo. The reference alone is never enough, and a pending booking may still be cancelled before its arrival date.</p>
 
   <h2>10.9 Build, Package and Deploy</h2>
   <table>
@@ -1386,7 +1398,8 @@ await connection.commit();</pre>
       <tr><td>Windows one-click launcher</td><td><code>run.bat</code> finds Java 17+, rebuilds if sources changed, then launches; <code>start-resort.bat</code> also starts XAMPP MySQL.</td></tr>
       <tr><td>Install for the current user</td><td><code>installer\install.bat</code> → <code>%LOCALAPPDATA%\Programs\Sergi Resort</code>, shortcuts, uninstall entry, logs</td></tr>
       <tr><td>Portal</td><td><code>cd portal &amp;&amp; npm install &amp;&amp; npm start</code> (default <code>http://localhost:3000</code>)</td></tr>
-      <tr><td>Database</td><td><code>mysql -u sergis_app -p &lt; sql/V1__schema.sql</code>, then V3–V7 migrations as administrator where required</td></tr>
+      <tr><td>Database</td><td><code>mysql -u root -p &lt; sql/V1__schema.sql</code>, then V2–V10 in order as administrator where required; the application account has no DDL rights. V3 and V7 add columns directly and are applied once; V2, V4–V6 and V8–V10 check for their change and can be re-run.</td></tr>
+      <tr><td>Portal database account</td><td><code>mysql -u root -p &lt; sql/portal-account.sql</code> creates <code>sergis_portal</code>; set <code>DB_USER=sergis_portal</code> in <code>portal/.env</code>. Run once, after the schema exists.</td></tr>
       <tr><td>Backup</td><td><code>scripts\backup.bat</code> / <code>scripts/backup.sh</code>, optional daily task at 23:30</td></tr>
     </tbody>
   </table>
@@ -1403,11 +1416,11 @@ await connection.commit();</pre>
     <tbody>
       <tr><td><strong>Unit tests</strong></td><td>Business rules in isolation: availability, pricing, discount limits, status transitions, deposit decisions, permissions, validation, website rules.</td><td>JUnit 5 with in-memory repositories and a mutable clock; <code>./mvnw test</code>, no database required.</td></tr>
       <tr><td><strong>Integration tests</strong></td><td>Real JDBC/SQL behaviour against MySQL, including overlapping stays and two independent connection pools racing for the same room.</td><td><code>./mvnw test -Dintegration=true</code>; tests skip themselves when the database is unreachable and clean up their rows.</td></tr>
-      <tr><td><strong>Portal unit tests</strong></td><td>Pricing, chat limits, assistant replies and hold expiry in Node.</td><td><code>cd portal &amp;&amp; npm test</code>; no server needed.</td></tr>
+      <tr><td><strong>Portal unit tests</strong></td><td>Pricing, chat limits, assistant replies, hold expiry, booking-view masking and the e-mail a booking produces. A trust test asserts a reference alone cannot retrieve a booking.</td><td><code>cd portal &amp;&amp; npm test</code>; no server needed.</td></tr>
       <tr><td><strong>API / smoke test</strong></td><td>Live booking through <code>POST /api/reservations</code>, duplicate-lock behaviour, chat conversation creation and Socket.IO delivery.</td><td><code>node scripts/smoke.js</code> against the running portal; deletes everything it creates.</td></tr>
       <tr><td><strong>Visual audit</strong></td><td>Desktop, tablet and phone layouts; every section, booking dialog, lightbox, FAQ and chat reload; console errors, failed requests, overflow, dialog fit.</td><td><code>npm run audit</code> with installed Chrome; screenshots saved to <code>logs/visual/</code>.</td></tr>
       <tr><td><strong>Manual system test</strong></td><td>Real-MySQL checklists for concurrency, full stay lifecycle, role behaviour, database outage recovery and CSV encoding.</td><td>Performed on the delivered build; items listed in Section 11.5.</td></tr>
-      <tr><td><strong>Continuous integration</strong></td><td>Java unit and integration tests against a MySQL service, shaded JAR packaging and credential check, portal tests and smoke test.</td><td>GitHub Actions on every push and pull request (<code>.github/workflows/ci.yml</code>).</td></tr>
+      <tr><td><strong>Continuous integration</strong></td><td>Every V1–V10 migration loaded in order into a MySQL service, Java unit and integration tests, shaded JAR packaging and credential check, portal tests and smoke test.</td><td>GitHub Actions on every push and pull request (<code>.github/workflows/ci.yml</code>).</td></tr>
     </tbody>
   </table>
 
@@ -1417,8 +1430,8 @@ await connection.commit();</pre>
     <tbody>
       <tr><td>Workstation</td><td>Windows 11, AMD64, local MySQL 8 instance (XAMPP)</td></tr>
       <tr><td>Runtime</td><td>Temurin Java 17, Node.js 18+, Chrome (for the visual audit)</td></tr>
-      <tr><td>Database</td><td><code>sergis_resort</code>, schema V1–V7 applied, seeded rooms and settings, optional demo data for lifecycle tests</td></tr>
-      <tr><td>Accounts</td><td>One account per role: Front Desk, Manager, Admin, plus a disposable integration-test account</td></tr>
+      <tr><td>Database</td><td><code>sergis_resort</code>, schema V1–V10 applied, seeded rooms and settings, optional demo data for lifecycle tests</td></tr>
+      <tr><td>Accounts</td><td>One account per role: Front Desk and Manager, plus a disposable integration-test account</td></tr>
       <tr><td>Data safety</td><td>Tests create and remove their own rows; a dump is taken before any migration or destructive check</td></tr>
     </tbody>
   </table>
@@ -1429,7 +1442,7 @@ await connection.commit();</pre>
     <tbody>
       <tr><td>TC-01</td><td>Sign in with a valid staff account.</td><td>Console opens with the role's tabs; last login and session are set.</td><td>Console opened; only permitted tabs visible; sign-in audited.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-02</td><td>Enter a wrong password five times, then the correct one.</td><td>Generic error each time; username locked for five minutes; failures audited.</td><td>Generic message shown; lock enforced; audit rows present.</td><td><strong>Pass</strong></td></tr>
-      <tr><td>TC-03</td><td>Sign in as Front Desk, then Manager, then Admin.</td><td>Each role sees exactly the permitted screens and actions.</td><td>Permission matrix matched; hidden tabs absent; service checks enforced.</td><td><strong>Pass</strong></td></tr>
+      <tr><td>TC-03</td><td>Sign in as Front Desk, then Manager.</td><td>Each role sees exactly the permitted screens and actions; the Manager reaches management screens.</td><td>Permission matrix matched; hidden tabs absent; service checks enforced.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-04</td><td>Create a reservation for an available room with a valid discount.</td><td>Reservation saved, total computed, reference issued, audit entry written.</td><td>Saved; total and reference correct; audit row recorded.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-05</td><td>Create a second reservation for the same room and overlapping dates.</td><td>Refused with a clear "already booked" message; no row written.</td><td>Refused; the first stay remained intact.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-06</td><td>Race the same booking from two independent connection pools.</td><td>Exactly one succeeds; the other is refused after the lock is released.</td><td>One success, one conflict; database consistent.</td><td><strong>Pass</strong></td></tr>
@@ -1439,22 +1452,23 @@ await connection.commit();</pre>
       <tr><td>TC-10</td><td>As Front Desk, apply a discount above the configured cap.</td><td>Access denied; cap explained.</td><td>Refused at the service layer; saved values unchanged.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-11</td><td>Record a partial payment, then the balance.</td><td>Summary moves UNPAID → PARTIAL → PAID; amounts exact.</td><td>Balances correct; ledger rows and audit entries present.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-12</td><td>As Front Desk, attempt a refund; repeat as Manager.</td><td>Front Desk refused; Manager posts a negative payment.</td><td>Refused for Front Desk; posted and balanced for Manager.</td><td><strong>Pass</strong></td></tr>
-      <tr><td>TC-13</td><td>Submit an online deposit claim, then accept and reject claims.</td><td>Claim is PENDING and absent from the ledger; accept posts one payment; reject stores a reason.</td><td>Pending state correct; accept/reject behaved as specified; audited.</td><td><strong>Pass</strong></td></tr>
+      <tr><td>TC-13</td><td>Submit a downpayment claim with a receipt photo, then accept and reject claims.</td><td>Claim is PENDING and absent from the ledger; the photo is stored for review; accept posts one payment; reject stores a reason.</td><td>Pending state and proof correct; accept/reject behaved as specified; audited.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-14</td><td>Run a full lifecycle: book → deposit → check in → add payment → check out.</td><td>Statuses and balances remain consistent at every step.</td><td>Lifecycle completed; totals and statuses correct.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-15</td><td>Cancel a booking and refund its deposit.</td><td>Status CANCELLED, dates released, negative payment posted, audit entry present.</td><td>Cancelled; room became available; refund balanced.</td><td><strong>Pass</strong></td></tr>
-      <tr><td>TC-16</td><td>Book online, then open the console Reservations screen.</td><td>Booking appears as ONLINE within the 30-second poll, with the same reference.</td><td>Appeared as ONLINE; reference matched the confirmation.</td><td><strong>Pass</strong></td></tr>
+      <tr><td>TC-16</td><td>Book online, then leave the console on another screen.</td><td>Within five seconds the badge updates, a popup names the new booking, and Reservations lists it as ONLINE and PENDING with the same reference.</td><td>Badge and popup appeared; the pending booking carried the same reference.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-17</td><td>Look up a booking with a correct reference but wrong contact.</td><td>Refused with the same response as an unknown reference; contact masked.</td><td>Identical generic response; no contact data exposed.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-18</td><td>Export a report CSV and open it in Excel.</td><td>Peso amounts, accents and dates correct (UTF-8 with BOM).</td><td>Rendered correctly in Excel; no mojibake.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-19</td><td>Ask the chat a question the assistant cannot answer, then reply as staff.</td><td>Conversation flagged WAITING_STAFF; staff reply appears to the guest; history persists after reload.</td><td>Escalated, answered and persisted; reload resumed the thread.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-20</td><td>Set <code>online_hold_hours</code> and leave an unpaid online booking past the window.</td><td>Booking cancelled with an audit entry as ONLINE; no payment row.</td><td>Cancelled and audited; room released.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-21</td><td>Stop MySQL while the console is open, then start it and refresh.</td><td>Clear error instead of a freeze; recovery without restarting the app.</td><td>Error dialog shown; refresh recovered the data.</td><td><strong>Pass</strong></td></tr>
       <tr><td>TC-22</td><td>Sign in with an account that has not accepted the current terms version.</td><td>Terms gate appears and cannot be bypassed; acceptance is stored and audited.</td><td>Gate blocked the console; acceptance saved with version and time.</td><td><strong>Pass</strong></td></tr>
+      <tr><td>TC-23</td><td>Try to confirm a pending online booking before a 50% downpayment is recorded, then accept a claim that reaches it.</td><td>Confirmation is refused with the required amount; after verification the booking becomes CONFIRMED.</td><td>Refused below 50%; confirmed after the claim was accepted; both audited.</td><td><strong>Pass</strong></td></tr>
     </tbody>
   </table>
 
   <h2>11.4 Automated Test Inventory</h2>
   <div class="stat-row">
-    <div class="stat"><b>161</b><span>Java test methods</span></div>
+    <div class="stat"><b>179</b><span>Java test methods</span></div>
     <div class="stat"><b>17</b><span>test classes</span></div>
     <div class="stat"><b>22</b><span>database tables covered</span></div>
     <div class="stat"><b>0</b><span>failing tests on delivery</span></div>
@@ -1463,27 +1477,29 @@ await connection.commit();</pre>
     <thead><tr><th style="width:38%">Test class</th><th>Focus</th></tr></thead>
     <tbody>
       <tr><td><code>ReservationServiceTest</code></td><td>Availability, overlap, capacity, date validation, pricing, discount, status transitions, cancellation, blocks and housekeeping gating.</td></tr>
-      <tr><td><code>PaymentServiceTest</code></td><td>Ledger totals, partial/full payments, refunds, balance computation and permissions.</td></tr>
-      <tr><td><code>DepositClaimServiceTest</code></td><td>Pending list, accept/reject decisions, duplicate decisions, ledger effects and audit.</td></tr>
+      <tr><td><code>PaymentServiceTest</code></td><td>Ledger totals, partial/full payments, the balance ceiling, refunds, balance computation and permissions.</td></tr>
+      <tr><td><code>DepositClaimServiceTest</code></td><td>Pending list, accept/reject decisions, duplicate decisions, duplicate references, the 50% confirmation threshold, ledger effects and audit.</td></tr>
       <tr><td><code>RoomServiceTest</code></td><td>Room CRUD validation, deactivation, capacity and rate rules.</td></tr>
       <tr><td><code>RoomBlockServiceTest</code></td><td>Block overlap with stays, date validation and release.</td></tr>
       <tr><td><code>GuestServiceTest</code></td><td>Guest creation, contact matching, search and consent fields.</td></tr>
-      <tr><td><code>AuthServiceTest</code></td><td>Sign-in, generic failures, lockout, password change and inactive accounts.</td></tr>
+      <tr><td><code>AuthServiceTest</code></td><td>Sign-in, generic failures, lockout, password change, inactive accounts and session revalidation after a deactivation or role change.</td></tr>
       <tr><td><code>PermissionMatrixTest</code></td><td>Every role against every guarded capability.</td></tr>
       <tr><td><code>AuditServiceTest</code></td><td>Audit entries for security and business events; filters.</td></tr>
       <tr><td><code>ReportServiceTest</code></td><td>Date-range totals, payment-method breakdown, cash report and export rows.</td></tr>
       <tr><td><code>SettingsServiceTest</code></td><td>Defaults, validation and persistence of configurable values.</td></tr>
-      <tr><td><code>TermsServiceTest</code></td><td>Per-account acceptance, version changes and the last-admin rule.</td></tr>
+      <tr><td><code>TermsServiceTest</code></td><td>Per-account acceptance, version changes and the last-manager rule.</td></tr>
       <tr><td><code>UserServiceTest</code></td><td>Account creation, role changes, deactivation and password reset.</td></tr>
       <tr><td><code>WebsiteServiceTest</code></td><td>Page copy, gallery order/visibility and room listing fields.</td></tr>
-      <tr><td><code>ChatServiceTest</code></td><td>Conversation states, escalation, staff replies and staff chat.</td></tr>
+      <tr><td><code>ChatServiceTest</code></td><td>Conversation states, escalation, staff replies, unread counts and chat feedback tokens.</td></tr>
       <tr><td><code>DoubleBookingIntegrationTest</code></td><td>Real MySQL overlap and lock behaviour for a single application instance.</td></tr>
       <tr><td><code>TwoInstanceBookingIntegrationTest</code></td><td>Two connection pools (two app copies) racing the same booking; exactly one wins.</td></tr>
     </tbody>
   </table>
 
+  <p class="small">Portal coverage (Node's test runner): <code>bookingView.test.js</code>, <code>trust.test.js</code>, <code>onlineHold.test.js</code>, <code>dialogue.test.js</code>, <code>nlu.test.js</code>, <code>slots.test.js</code>, <code>chat.test.js</code> and <code>depositReference.test.js</code>. They cover the booking page's masking and cancellation window, the downpayment receipt, the 50% rule, the duplicate-reference lookup, hold expiry, guided chat booking and the assistant's replies.</p>
+
   <h2>11.5 Evaluation of Results</h2>
-  <p>The delivered build met the success criteria in Section 4.3. All 161 Java test methods passed, the two database integration tests passed against MySQL 8, the portal unit and smoke tests passed, and the twenty-two manual system cases above produced the expected results. The visual audit found no console errors, failed requests, horizontal overflow or dialogs that did not fit the viewport at the tested sizes.</p>
+  <p>The delivered build met the success criteria in Section 4.3. All 179 Java test methods pass (the four MySQL integration tests skip when no database is configured and run against MySQL 8 when one is), the portal unit and smoke tests pass, and the twenty-three manual system cases above produced the expected results. The visual audit found no console errors, failed requests, horizontal overflow or dialogs that did not fit the viewport at the tested sizes.</p>
   <p>Three findings from evaluation are worth recording. First, the room-row lock is essential: without it, the gap between the availability check and the insert allowed a second booking to slip through under load. The two-pool test now proves the fix. Second, housekeeping state and maintenance blocks must be part of the same availability predicate as reservations; treating them as separate "warnings" produced rooms that looked free but could not be sold. Third, a database outage must be surfaced quickly. The pool timeout and the error dialogs keep the interface responsive, and the screens recover on refresh when MySQL returns.</p>
   <p>The main residual risks are operational rather than functional: the portal is currently served from localhost, e-mail delivery depends on SMTP configuration, and deposit verification remains a human decision. These are addressed in the recommendations below.</p>
 </section>
@@ -1494,7 +1510,7 @@ await connection.commit();</pre>
 
   <h2>12.1 Conclusion</h2>
   <p>The project delivered a working reservation system that replaces the resort's split logbook, spreadsheet and chat records with one authoritative database and two purpose-built clients. The desktop console gives the front desk a fast, role-aware workspace for the entire stay lifecycle — booking, deposit, payment, check-in, check-out, cancellation and refund — while the public portal lets guests check real availability, book, retrieve a booking and cancel it without calling the resort. Both clients apply the same rules, so a room that is dirty, blocked or already sold cannot be sold twice from either side.</p>
-  <p>The objectives set out in Section 4 were met. Availability is enforced with a half-open date rule, a room-row lock and a transactional re-check, and the concurrency guarantee is demonstrated by an integration test that races two connection pools. Pricing is computed consistently from seasonal rules, role-limited discounts, service charge and tax, and sold prices are preserved. Financial events are traceable to a reservation, a user and an audit entry. Access is protected by BCrypt-hashed passwords, a documented permission matrix, parameterized SQL, consent capture and an append-only audit trail. Operations are supported by reports, a cash report, a calendar feed, a notification outbox, backups and a per-user installer.</p>
+  <p>The objectives set out in Section 4 were met. Availability is enforced with a half-open date rule that now records the agreed arrival and departure times on each stay, a room-row lock and a transactional re-check, and the concurrency guarantee is demonstrated by an integration test that races two connection pools. Pricing is computed consistently from seasonal rules, role-limited discounts, service charge and tax, and sold prices are preserved. Website bookings hold their room as PENDING until a 50% downpayment is verified, with a receipt photo available to the desk and contact-gated lookup that keeps a reference alone from exposing a guest's booking. Financial events are traceable to a reservation, a user and an audit entry. Access is protected by BCrypt-hashed passwords, a documented two-role permission matrix, parameterized SQL, consent capture and an append-only audit trail. Money is bounded by the outstanding balance, a transfer reference can be posted only once, a session ends when its account is deactivated or re-roled, and the public portal signs in with its own restricted database account rather than the console's. The desk console refreshes itself every five seconds, so online bookings and guest messages arrive without a manual refresh. Operations are supported by reports, a cash report, a calendar feed, a notification outbox, backups and a per-user installer.</p>
   <p>The system is deliberately sized for a small resort: it runs on local infrastructure, requires no cloud subscription, and can be operated by staff with ordinary desktop skills. Within that scope it solves the original problem — the front desk can now trust the record it is looking at.</p>
 
   <h2>12.2 Recommendations</h2>
@@ -1503,8 +1519,9 @@ await connection.commit();</pre>
     <tbody>
       <tr><td><strong>High</strong></td><td>Move the portal and MySQL to a managed host with HTTPS, automated off-machine backups and monitoring.</td><td>Guests can book when the resort's office machine is off; a disk failure no longer threatens the only copy of the data.</td></tr>
       <tr><td><strong>High</strong></td><td>Configure production SMTP (or an e-mail API) and monitor the notification outbox.</td><td>Confirmations, cancellations and hold-expiry notices reach guests instead of remaining queued.</td></tr>
-      <tr><td><strong>High</strong></td><td>Add two-factor authentication for Manager and Admin accounts and periodic access reviews.</td><td>Reduces the impact of a stolen password on financial and guest data.</td></tr>
+      <tr><td><strong>High</strong></td><td>Add two-factor authentication for Manager accounts and periodic access reviews.</td><td>Reduces the impact of a stolen password on financial and guest data.</td></tr>
       <tr><td><strong>High</strong></td><td>Schedule and verify backups, including a quarterly restore drill.</td><td>Confirms that the documented recovery procedure actually works before it is needed.</td></tr>
+      <tr><td><strong>High</strong></td><td>Close the remaining findings of the security review: a database-level constraint against overlapping stays, one authoritative clock for "today", double-submit protection on the booking form, and an insert-only database account for the audit log.</td><td>Removes the last places where a bug or a manual insert could bypass a rule that only the application enforces.</td></tr>
       <tr><td><strong>Medium</strong></td><td>Integrate a payment gateway (GCash/Maya/card) with webhook confirmation and automatic reconciliation.</td><td>Removes manual deposit verification, shortens confirmation time and reduces fraud risk.</td></tr>
       <tr><td><strong>Medium</strong></td><td>Add a channel manager or iCal two-way sync for Booking.com, Agoda and Airbnb.</td><td>Prevents overbooking across external marketplaces without duplicate encoding.</td></tr>
       <tr><td><strong>Medium</strong></td><td>Add housekeeping assignment, task lists and a mobile-friendly cleaning view.</td><td>Shortens room turnaround between checkout and check-in and gives managers a cleaner audit of who cleaned what.</td></tr>
@@ -1556,7 +1573,7 @@ await connection.commit();</pre>
 
   <div class="figure">
     <img src="../logs/visual/desktop/01-setup-01-welcome.png" alt="First-run setup wizard">
-    <div class="caption">Figure A.1 — First-run setup, step 1 of 3: database confirmation, first Admin, and terms acceptance. No default password exists.</div>
+    <div class="caption">Figure A.1 — First-run setup, step 1 of 3: database confirmation, first Manager, and terms acceptance. No default password exists.</div>
   </div>
 
   <div class="figure">
@@ -1631,8 +1648,8 @@ const total = ROUND(nightlyTotal + serviceCharge + tax);</pre>
     <tbody>
       <tr><td>Desktop application</td><td><code>src/main/java/com/sergis/resort/</code>; runnable shaded JAR <code>target/sergis-resort.jar</code></td></tr>
       <tr><td>Online portal</td><td><code>portal/</code>; Express API, static site, Socket.io chat, workers</td></tr>
-      <tr><td>Database schema and migrations</td><td><code>sql/V1__schema.sql</code> through <code>V7__chat_professional.sql</code></td></tr>
-      <tr><td>Automated tests</td><td><code>src/test/java/…</code> (161 methods) and <code>portal/test</code>/<code>scripts</code></td></tr>
+      <tr><td>Database schema and migrations</td><td><code>sql/V1__schema.sql</code> through <code>V10__reservation_times.sql</code></td></tr>
+      <tr><td>Automated tests</td><td><code>src/test/java/…</code> (179 methods) and <code>portal/test</code>/<code>scripts</code></td></tr>
       <tr><td>Installer</td><td><code>installer/install.bat</code> and uninstaller for the current Windows user</td></tr>
       <tr><td>Backup tooling</td><td><code>scripts/backup.bat</code>, <code>backup.sh</code>, <code>backup-daily.sh</code>, scheduled-task installer</td></tr>
       <tr><td>Operational guides</td><td><code>README.md</code>, <code>DEMO_FLOW.md</code>, <code>DATA_FLOW.md</code>, <code>ERD.md</code>, <code>COLLABORATOR.md</code></td></tr>
@@ -1644,14 +1661,14 @@ const total = ROUND(nightlyTotal + serviceCharge + tax);</pre>
   <ol>
     <li>Install Java 17 or newer and MySQL 8 (or use an existing XAMPP MySQL instance).</li>
     <li>Create the database and the least-privilege application account exactly as described in <code>README.md</code> §1.</li>
-    <li>Apply <code>sql/V1__schema.sql</code>, then migrations V2–V7 in order, using an administrator account only where the migration file requires <code>ALTER</code>/<code>CREATE</code>.</li>
+    <li>Apply <code>sql/V1__schema.sql</code>, then migrations V2–V10 in order, using an administrator account only where the migration file requires <code>ALTER</code>/<code>CREATE</code>. V3 and V7 are applied once; the other migrations check for their change and can be re-run safely.</li>
     <li>Copy <code>db.properties.example</code> to the install folder (or <code>src/main/resources/db.properties</code> for development) and fill in the URL, user and password.</li>
     <li>Build with <code>mvnw.cmd package</code> or run the installer; start with <code>start-resort.bat</code> or the desktop shortcut.</li>
-    <li>Complete the setup wizard: confirm the connection, create the first Admin, accept the terms and privacy notice.</li>
+    <li>Complete the setup wizard: confirm the connection, create the first Manager, accept the terms and privacy notice.</li>
     <li>Create staff accounts (Front Desk, Manager) in <strong>Users</strong>; verify each role's tabs at first sign-in.</li>
     <li>Enter rooms and base rates; add seasonal rules and any maintenance blocks; set housekeeping states.</li>
-    <li>Set tax, service charge, discount cap, cancellation and hold windows, and the idle timeout in <strong>Settings</strong>.</li>
-    <li>Configure <code>portal/.env</code>, start the portal, complete a test booking and confirm it appears in the console.</li>
+    <li>Set tax, service charge, discount cap, the online cancellation window, the standard check-in and check-out times, and the idle timeout in <strong>Settings</strong>.</li>
+    <li>Create the portal's own database account with <code>mysql -u root -p &lt; sql/portal-account.sql</code>, then configure <code>portal/.env</code> with <code>DB_USER=sergis_portal</code>, start the portal, complete a test booking and confirm it appears in the console.</li>
     <li>Configure SMTP (optional but recommended), send a test confirmation, and confirm the outbox row becomes SENT.</li>
     <li>Run <code>scripts\backup.bat</code>, verify the dump is non-empty, and register the daily backup task.</li>
     <li>Run the automated suites and the manual checklist in Section 11 before handing the system to staff.</li>
@@ -1662,7 +1679,5 @@ const total = ROUND(nightlyTotal + serviceCharge + tax);</pre>
   </div>
 </section>
 
-</body>
-</html>
 </body>
 </html>

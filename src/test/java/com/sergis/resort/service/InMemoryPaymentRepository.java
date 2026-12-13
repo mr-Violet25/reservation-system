@@ -36,6 +36,16 @@ final class InMemoryPaymentRepository implements PaymentRepository {
     }
 
     @Override
+    public boolean existsByReference(PaymentMethod method, String reference) {
+        if (reference == null || reference.isBlank()) {
+            return false;
+        }
+        return payments.stream()
+                .anyMatch(payment -> payment.method() == method
+                        && reference.equals(payment.reference()));
+    }
+
+    @Override
     public BigDecimal sumForReservation(int reservationId) {
         return payments.stream()
                 .filter(payment -> payment.reservationId() == reservationId)

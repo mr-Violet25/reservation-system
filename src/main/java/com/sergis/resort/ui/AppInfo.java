@@ -166,7 +166,7 @@ public final class AppInfo {
 
             5. WHO CAN SEE IT
             Access is limited by role. Front Desk sees the guest and booking details needed to
-            serve the guest; Managers and Admins see reports and the audit trail. No guest data
+            serve the guest; Managers see reports and the audit trail. No guest data
             is sold, rented or shared with advertisers. Information is disclosed to third
             parties only when required by law, or with the guest's consent.
 

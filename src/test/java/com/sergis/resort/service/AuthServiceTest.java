@@ -161,6 +161,33 @@ class AuthServiceTest {
         assertNotEquals("", error.getMessage());
     }
 
+    @Test
+    void aDeactivatedAccountEndsItsOpenSession() throws Exception {
+        User admin = admin();
+        users.setActive(admin.id(), false);
+
+        AccessDeniedException error = assertThrows(AccessDeniedException.class,
+                () -> auth.revalidate(admin));
+        assertTrue(error.getMessage().contains("deactivated"));
+    }
+
+    @Test
+    void aRoleChangeEndsTheOpenSession() throws Exception {
+        User admin = admin();
+        users.updateProfile(admin.id(), "Admin User", Role.FRONT_DESK);
+
+        AccessDeniedException error = assertThrows(AccessDeniedException.class,
+                () -> auth.revalidate(admin));
+        assertTrue(error.getMessage().contains("role"));
+    }
+
+    @Test
+    void anUnchangedAccountStaysSignedIn() throws Exception {
+        User admin = admin();
+
+        assertEquals(admin.id(), auth.revalidate(admin).id());
+    }
+
     private User admin() {
         try {
             return auth.createFirstAdmin("admin", "Admin User", "password123");

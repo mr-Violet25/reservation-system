@@ -16,4 +16,10 @@ public interface PaymentRepository {
 
     /** Sum of all payments and refunds for the reservation; 0 when there are none. */
     BigDecimal sumForReservation(int reservationId);
+
+    /**
+     * True when a payment with this method and reference is already recorded anywhere.
+     * A transfer reference identifies one payment, so it may not be posted twice.
+     */
+    boolean existsByReference(PaymentMethod method, String reference);
 }

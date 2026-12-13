@@ -113,7 +113,10 @@ function Initialize-ResortDatabase {
         $account = '{0}@{1}' -f (Format-SqlLiteral $User), (Format-SqlLiteral $accountHost)
         $statements += ('CREATE USER IF NOT EXISTS {0} IDENTIFIED BY {1};' -f $account, (Format-SqlLiteral $Password))
         $statements += ('ALTER USER {0} IDENTIFIED BY {1};' -f $account, (Format-SqlLiteral $Password))
-        $statements += ('GRANT ALL PRIVILEGES ON {0}.* TO {1};' -f $identifier, $account)
+        # The console needs data rights, not schema rights: migrations are applied with the
+        # administrator credentials, so this account never needs DROP or ALTER. Keeping DDL
+        # out of it means a mistake (or a stolen password) cannot erase the database.
+        $statements += ('GRANT SELECT, INSERT, UPDATE, DELETE ON {0}.* TO {1};' -f $identifier, $account)
     }
     $statements += 'FLUSH PRIVILEGES;'
 

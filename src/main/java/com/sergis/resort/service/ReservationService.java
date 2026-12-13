@@ -121,6 +121,13 @@ public final class ReservationService {
         }
 
         Charges charges = price(room, checkIn, checkOut, discount);
+        // A deposit taken with the booking is still a payment: it may not exceed the total,
+        // otherwise the balance goes negative and the overage looks like money owed back.
+        if (deposit != null && deposit.amount() != null
+                && deposit.amount().compareTo(charges.total()) > 0) {
+            throw new BookingException("The deposit cannot be more than the total of "
+                    + money(charges.total()) + ".");
+        }
         ReservationDraft draft = new ReservationDraft(guestId, roomId, checkIn, checkOut,
                 checkInTime, checkOutTime, numGuests,
                 charges.subtotal(), discount, charges.serviceCharge(), charges.tax(),
@@ -154,7 +161,7 @@ public final class ReservationService {
 
     /**
      * Edits a CONFIRMED reservation. The overlap check ignores the reservation itself. A
-     * CHECKED_IN stay may only have its dates shortened, and only by a Manager or Admin.
+     * CHECKED_IN stay may only have its dates shortened, and only by a Manager.
      */
     public Reservation update(User actor, int reservationId, int roomId, LocalDate checkIn,
                               LocalDate checkOut, int numGuests, BigDecimal discountPercent,
@@ -166,7 +173,7 @@ public final class ReservationService {
 
     /**
      * Edits a CONFIRMED reservation. The overlap check ignores the reservation itself. A
-     * CHECKED_IN stay may only have its stay shortened, and only by a Manager or Admin.
+     * CHECKED_IN stay may only have its stay shortened, and only by a Manager.
      */
     public Reservation update(User actor, int reservationId, int roomId, LocalDate checkIn,
                               LocalTime checkInTime, LocalDate checkOut, LocalTime checkOutTime,
@@ -282,7 +289,7 @@ public final class ReservationService {
     }
 
     /**
-     * Checks a guest in. Before the arrival date only a Manager or Admin may do it, and they
+     * Checks a guest in. Before the arrival date only a Manager may do it, and they
      * must give a reason, which is audited.
      */
     public void checkIn(User actor, int reservationId, String overrideReason)
@@ -475,7 +482,7 @@ public final class ReservationService {
             throws AccessDeniedException, BookingException {
         if (actor.role() == Role.FRONT_DESK) {
             throw new AccessDeniedException(
-                    "Only a Manager or Admin can change the dates of an in-house stay.");
+                    "Only a Manager can change the dates of an in-house stay.");
         }
         if (roomId != existing.roomId()) {
             throw new BookingException("An in-house guest cannot be moved to another room here.");
@@ -663,7 +670,7 @@ public final class ReservationService {
         int limit = settings.frontDeskMaxDiscountPercent();
         if (discount.compareTo(BigDecimal.valueOf(limit)) > 0) {
             throw new AccessDeniedException("A discount above " + limit
-                    + "% must be applied by a Manager or Admin.");
+                    + "% must be applied by a Manager.");
         }
         return discount;
     }

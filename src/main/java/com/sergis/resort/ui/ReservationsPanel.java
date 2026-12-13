@@ -254,6 +254,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
     private void addPayment() {
         ReservationListItem selected = selectedRow();
         if (selected == null) {
+            Ui.info(this, "Select a reservation in the table first.");
             return;
         }
         PaymentDialog.show(this, services, actor, selected, () -> {
@@ -508,7 +509,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
                 && (selected.status() == ReservationStatus.CONFIRMED
                     || selected.status() == ReservationStatus.PENDING));
         confirmButton.setEnabled(hasSelection && selected.status() == ReservationStatus.PENDING);
-        paymentButton.setEnabled(hasSelection);
+        paymentButton.setEnabled(true);
         printButton.setEnabled(hasSelection);
     }
 }

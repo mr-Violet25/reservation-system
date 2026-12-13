@@ -40,7 +40,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
- * Admin settings: the money rules, the website's cancellation window, the idle lock-out and
+ * Manager settings: the money rules, the website's cancellation window, the idle lock-out and
  * the calendar feed secret. Values apply to new quotes and bookings; already-sold stays keep
  * the price they were sold at.
  */
@@ -132,7 +132,7 @@ public final class SettingsPanel extends JPanel implements Refreshable {
         row = addRow(form, row, "Service charge", serviceChargeSpin,
                 "Shown separately from room revenue. Keep 0 if the resort does not charge one.");
         addRow(form, row, "Front desk discount limit", discountSpin,
-                "The most a Front Desk user may take off; Managers and Admins are not capped.");
+                "The most a Front Desk user may take off; Managers are not capped.");
 
         JPanel card = new JPanel(new BorderLayout(0, 12));
         card.setOpaque(false);

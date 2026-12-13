@@ -21,7 +21,7 @@ Repositories (Java): `JdbcAuditRepository`, `JdbcChatRepository`, `JdbcDepositCl
 - `check_in_time`/`check_out_time` are the standard times for a new booking and for availability searches that do not name times; the portal lets the guest pick any arrival and departure time, and each reservation stores its own `check_in_time` and `check_out_time`.
 - `online_hold_hours` seeds `0` (automatic expiry off). The portal's `ONLINE_HOLD_HOURS` environment variable overrides the stored value when it is set; a non-positive or missing value keeps expiry off.
 - `audit_log` is append-only from both sides (Java `AuditService`; portal inserts on booking, cancellation and expiry). Fields: user_id (nullable), username, action, entity, entity_id, details.
-- `user_terms_acceptance` (user_id, terms_version, accepted_at) is written only by the desktop: the first-run wizard records the Admin, and every account accepts `AppInfo.TERMS_VERSION` at sign-in. Each acceptance also writes `TERMS_ACCEPTED` to `audit_log`.
+- `user_terms_acceptance` (user_id, terms_version, accepted_at) is written only by the desktop: the first-run wizard records the first Manager, and every account accepts `AppInfo.TERMS_VERSION` at sign-in. Each acceptance also writes `TERMS_ACCEPTED` to `audit_log`.
 
 ---
 
@@ -99,7 +99,7 @@ Guest self-service
 - Cancellation accepts `PENDING` or `CONFIRMED`; payments already taken stay on record.
 - `DepositClaimService`: lists PENDING claims; accept → posts a `payments` row + marks claim ACCEPTED; reject → REJECTED. Audit logged.
 - `RoomBlockService`, `HousekeepingService`, rate-rule CRUD via dialogs; all audit-logged.
-- `ReportService` aggregates reservations/payments/deposit claims/cash by method and date range.
+- `ReportService` aggregates reservations and payments: occupancy, room revenue, service charge, tax and cash by method for a date range. Deposit claims are listed and reviewed separately by `DepositClaimService`.
 
 ---
 
@@ -118,7 +118,7 @@ Guest self-service
 - A handoff sets `WAITING_STAFF` / `needs_human=TRUE` with `last_intent`, `handoff_reason` and `priority`.
 - Staff (desktop) reads conversations via `JdbcChatRepository`, replies by inserting `chat_messages` (`sender_type='staff'`) directly to MySQL; the portal's staff-reply pump polls for new staff messages and pushes them to the guest, retrying after 30s if the database is not ready at boot.
 - CSAT: `POST /api/chat/feedback` validates the conversation token before inserting `chat_feedback`. `chat_events` exists for analytics but has no writer yet.
-- Internal staff chat: `staff_chat_messages` between front desk and manager (sender_id FK users).
+- Legacy internal chat: the `staff_chat_messages` table (sender_id FK users) remains for older databases and is cleared by `sql/seed_demo.sql`. The console no longer has a Staff chat tab.
 - The socket checks for the V1 token columns and the V7 assistant columns at startup; if either migration is missing, chat stays disabled rather than serving unauthenticated reads.
 
 ---

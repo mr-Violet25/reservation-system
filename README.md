@@ -42,6 +42,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON sergis_resort.*
 FLUSH PRIVILEGES;
 ```
 
+The public portal must **not** sign in with `sergis_app`. The website is reachable from
+the internet; the console is not, and sharing one account would let anyone who breaks
+into the portal rewrite payments or delete audit rows. Give it the narrower account in
+`sql/portal-account.sql` (read-only on most tables, no `DELETE`, no access to `users`):
+
+```bash
+mysql -u root -p < sql/portal-account.sql
+```
+
 Then apply every schema file in order. V1 creates the database, the core tables, the
 settings and the sample rooms; the later files add the rest (booking references,
 notifications, maintenance blocks, housekeeping, deposit claims and the chat assistant
@@ -51,9 +60,11 @@ columns). The Windows installer does this automatically on a new database.
 for file in $(ls sql/V*.sql | sort -V); do mysql -u root -p < "$file"; done
 ```
 
-V1 is safe to run once; do not re-run it on a database that already has data. Every
-later file either uses `IF NOT EXISTS`, checks whether its change is already present,
-or is safe to re-run.
+V1 is safe to run once; do not re-run it on a database that already has data. V2, V4–V6
+and V8–V10 check for the change they make before applying it, so they can be re-run
+safely. V3 and V7 add columns directly: run each of those once on an existing database.
+Re-running V3 or V7 stops at the first column that already exists; that is expected and
+harmless once the change has been applied.
 
 > **V1 alone is not a complete installation.** A portal built from V1 without V3 fails
 > on the first online booking (no booking reference, charges or notifications table),
@@ -78,9 +89,10 @@ Databases created before the internal staff chat existed also need
 mysql -u root -p < sql/V4__staff_chat.sql
 ```
 
-V4 creates the `staff_chat_messages` table behind the console's Staff chat tab. Without it
-that panel fails on every refresh and the whole console is interrupted by an error dialog
-every 30 seconds. The file uses `IF NOT EXISTS`, so it is safe to re-run.
+V4 creates the legacy `staff_chat_messages` table that `sql/seed_demo.sql` clears and older
+databases still carry. The console no longer has a Staff chat tab; the table is kept so
+existing data and older installations remain valid. The file uses `IF NOT EXISTS`, so it is
+safe to re-run.
 
 Databases created before the public site had real photos also need
 `sql/V5__site_content.sql` once. This one only writes content, so the application account
@@ -259,7 +271,7 @@ Configure `portal/.env` (copy `portal/.env.example`):
 ```ini
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_USER=sergis_app
+DB_USER=sergis_portal
 DB_PASSWORD=your-password
 DB_NAME=sergis_resort
 PORT=3000
@@ -280,7 +292,9 @@ retries failures (five attempts, then the row is marked `FAILED` for a human).
 
 The portal shares the same `sergis_resort` database as the desktop app. New online
 reservations appear in the desktop app's Reservations table (marked "Online" in the Source
-column) and new chat conversations appear in the Chat tab, both polled every 30 seconds.
+column) and new chat conversations appear in the Chat tab. The console polls the shared
+database every five seconds for new bookings, messages and badge counts, and the open
+Reservations or Chat panel refreshes when new online activity arrives.
 
 Each website conversation is protected by an access token that the browser keeps: the
 portal refuses to load or post to a conversation whose token does not match, so a guessed
@@ -335,19 +349,12 @@ could not answer are flagged "Waiting for staff" — select one, read the messag
 send a reply. Replies are written to the same MySQL database and appear to the guest
 instantly.
 
-### Staff chat tab
-
-Only **Front Desk** and **Manager** see a **Staff chat** tab, an internal channel for
-front-desk staff to message the manager (for example, to escalate a customer request the
-front desk cannot answer). Messages are stored in MySQL and polled every 30 seconds.
-
 The widget offers tappable suggestions (booking, rates, check-in times, directions, front
 desk) so guests do not have to type. Choosing **Book a room** — or typing a booking request —
 starts a guided flow inside the chat: pick dates and guests, see rooms that are actually
 free, choose one, enter name and mobile number, and the reservation is created with the same
 `POST /api/reservations` endpoint the booking form uses. Guided messages are stored in the
 conversation so staff can see what the guest booked.
-
 
 ### Guest communication and self-service
 
@@ -412,7 +419,7 @@ payment.
 - **Settings** (Management, Manager only) also holds the online cancellation window, the Front
   Desk discount cap, the calendar feed token (copy or rotate it) and the date of the newest
   database dump. Values apply to new quotes and bookings; sold stays keep their price. An
-  Application card shows the version, the signed-in admin's terms acceptance and the log
+  Application card shows the version, the signed-in Manager's terms acceptance and the log
   folder, with buttons to open it or the About window.
 
 ### First run
@@ -468,8 +475,11 @@ scripts\backup.bat
 Restore into a fresh database:
 
 ```bash
-mysql -u sergis_app -p sergis_resort < backups/sergis_resort-YYYYmmdd-HHMMSS.sql
+mysql -u root -p sergis_resort < backups/sergis_resort-YYYYmmdd-HHMMSS.sql
 ```
+
+The dump contains `CREATE TABLE` statements, so restore with an administrator account; the
+application account deliberately has no DDL rights.
 
 Take a dump before applying any schema change and at the end of every business day.
 `scripts/` uses `--single-transaction`, so a running system stays consistent while the
@@ -495,17 +505,21 @@ fails is not a backup.
 
 For a client demo, after the first Manager exists:
 
-The optional demo data lives in a commented block at the end of `sql/V1__schema.sql`.
-Uncomment and run that block (as `sergis_app` against `sergis_resort`) only after the
-first Manager exists:
+`sql/seed_demo.sql` gives the system a realistic "in use" state. It keeps rooms, staff
+accounts, settings, website content and gallery pictures, clears the transactional rows,
+adds more rooms, guests, arrivals, departures, an in-house stay, future bookings, payments,
+deposit claims and deposit-claim proof rows. It is safe to re-run because it clears its own
+transactional data first. **Never run it on real data.**
 
 ```bash
-mysql -u sergis_app -p sergis_resort < sql/V1__schema.sql
+mysql -u root -p sergis_resort < sql/seed_demo.sql
 ```
 
-(It is safe to re-run just the uncommented demo block; it adds four guests, an arrival
-today, an in-house stay, a future booking and a cancelled booking with a deposit refund,
-with dates relative to today.) Never run it on real data.
+The older, smaller demo block at the end of `sql/V1__schema.sql` is still there, commented
+out. V1 also creates the database and its tables, so do not re-run the whole file against a
+live database; extract just that block and run it as `sergis_app` after the first Manager
+exists if you need the minimal four-guest sample. `sql/seed_demo.sql` is the recommended
+path for a client demo.
 
 ## 6. Tests
 
@@ -597,7 +611,7 @@ start, this file names the cause (usually a missing or wrong `db.properties`).
 | Login says "invalid username or password" | Deliberately generic. After 5 failed attempts the username is locked for 5 minutes. |
 | The last Manager cannot be deactivated/demoted | Intentional: create or promote another active Manager first. |
 | Reports export shows `???` in Excel | Open the CSV with UTF-8, or use Excel's "Data → From Text" — the file already contains a BOM. |
-| An "Unexpected error" dialog keeps appearing, or Staff chat says messages could not be loaded | The database predates the staff chat table. Run `sql/V4__staff_chat.sql` as a MySQL administrator, then press Refresh. |
+| An "Unexpected error" dialog keeps appearing | The database is missing a table or column from V3–V8. Apply the missing script as a MySQL administrator, then press Refresh. |
 | The portal chat says it is disabled | The database is missing the V1 access-token columns or the V7 assistant columns. Apply `sql/V1__schema.sql` and `sql/V7__chat_professional.sql`, then restart the portal. |
 | Every online booking fails with a database error | The database predates V3. Apply `sql/V3__trust_and_operations.sql` as a MySQL administrator. |
 | Sign-in says "Database schema out of date" | The per-account terms table is missing. Run `sql/V6__terms_acceptance.sql` as a MySQL administrator, then sign in again. |

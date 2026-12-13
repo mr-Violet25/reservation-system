@@ -15,7 +15,7 @@ import java.util.Objects;
 
 /**
  * Reads and changes the settings that drive money, the website's cancellation window and the
- * desktop's safety net. Only an Admin ({@code MANAGE_SETTINGS}) may change them, and every
+ * desktop's safety net. Only a Manager ({@code MANAGE_SETTINGS}) may change them, and every
  * changed key is audited.
  */
 public final class SettingsService {

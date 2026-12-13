@@ -130,13 +130,30 @@ class PaymentServiceTest {
     }
 
     @Test
-    void overpaymentStillCountsAsPaid() throws Exception {
-        service.record(frontDesk, reservation.id(), new BigDecimal("8000"),
+    void aPaymentCannotExceedTheOutstandingBalance() throws Exception {
+        service.record(frontDesk, reservation.id(), new BigDecimal("2500"),
                 PaymentMethod.CASH, null, null);
 
-        PaymentSummary summary = service.summary(frontDesk, reservation.id());
-        assertEquals(PaymentStatus.PAID, summary.status());
-        assertEquals(new BigDecimal("-500.00"), summary.balance());
+        BookingException error = assertThrows(BookingException.class,
+                () -> service.record(frontDesk, reservation.id(), new BigDecimal("5000.01"),
+                        PaymentMethod.CASH, null, null));
+
+        assertTrue(error.getMessage().contains("5000.00"));
+        assertEquals(new BigDecimal("2500.00"), payments.sumForReservation(reservation.id()));
+    }
+
+    @Test
+    void theExactBalanceIsAcceptedAndNothingMore() throws Exception {
+        service.record(frontDesk, reservation.id(), new BigDecimal("7500.00"),
+                PaymentMethod.CASH, null, null);
+        assertEquals(PaymentStatus.PAID,
+                service.summary(frontDesk, reservation.id()).status());
+
+        BookingException error = assertThrows(BookingException.class,
+                () -> service.record(frontDesk, reservation.id(), new BigDecimal("0.01"),
+                        PaymentMethod.CASH, null, null));
+        assertTrue(error.getMessage().contains("already paid in full"));
+        assertEquals(new BigDecimal("7500.00"), payments.sumForReservation(reservation.id()));
     }
 
     @Test

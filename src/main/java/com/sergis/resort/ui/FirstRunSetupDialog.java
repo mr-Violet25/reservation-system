@@ -160,7 +160,7 @@ public final class FirstRunSetupDialog extends JDialog {
         panel.add(checkpoint("01", "Database connection",
                 "MySQL answered when the console started, so bookings and guests are reachable."));
         panel.add(Box.createVerticalStrut(14));
-        panel.add(checkpoint("02", "Administrator account",
+        panel.add(checkpoint("02", "Manager account",
                 "A named account with every permission. There is no default or shared password."));
         panel.add(Box.createVerticalStrut(14));
         panel.add(checkpoint("03", "Terms of use",
@@ -348,14 +348,14 @@ public final class FirstRunSetupDialog extends JDialog {
         Async.run(nextButton, () -> auth.createFirstAdmin(username, fullName, password), admin -> {
             recordAcceptance(admin);
             created = true;
-            Ui.info(this, "Administrator " + admin.username()
+            Ui.info(this, "Manager " + admin.username()
                     + " is ready. Sign in with the password you just chose.");
             dispose();
         });
     }
 
     /**
-     * Records the first administrator's own acceptance; a failure here must not lose the
+     * Records the first manager's own acceptance; a failure here must not lose the
      * account that was just created, so it is logged and the sign-in gate covers it later.
      */
     private void recordAcceptance(com.sergis.resort.model.User admin) {

@@ -122,6 +122,32 @@ public final class AuthService {
     }
 
     /**
+     * Re-reads the signed-in account so a running session cannot outlive the decisions made
+     * about it. A deactivated account or a changed role ends the session; otherwise the
+     * snapshot the console is holding would keep the old permissions until sign-out.
+     *
+     * @return the account as it is stored now
+     * @throws AccessDeniedException when the session must end
+     */
+    public User revalidate(User session) throws AccessDeniedException {
+        if (session == null) {
+            throw new AccessDeniedException("You must be logged in to that.");
+        }
+        User current = users.findById(session.id())
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Your account no longer exists. Please sign in again."));
+        if (!current.active()) {
+            throw new AccessDeniedException(
+                    "Your account was deactivated. Please sign in again.");
+        }
+        if (current.role() != session.role()) {
+            throw new AccessDeniedException(
+                    "Your role was changed. Please sign in again.");
+        }
+        return current;
+    }
+
+    /**
      * Changes the acting user's own password after re-checking the current one.
      */
     public void changePassword(User actor, String currentPassword, String newPassword)

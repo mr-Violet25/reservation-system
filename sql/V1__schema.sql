@@ -9,7 +9,7 @@
 -- database itself, so do not select one first).
 --
 -- Optional demo data is at the very end of this file, commented out. Uncomment
--- and run that block only after the first Admin has been created through the
+-- and run that block only after the first Manager has been created through the
 -- app's first-run setup; it is never needed on real data.
 
 CREATE DATABASE IF NOT EXISTS sergis_resort
@@ -235,13 +235,13 @@ INSERT INTO site_gallery (title, caption, category, sort_order) VALUES
   ('Activities', 'Beach and water activities', 'activities', 150);
 
 -- Optional demo data (commented out). Uncomment and run only after the first
--- Admin exists. Never run on real data.
+-- Manager exists. Never run on real data.
 /*
 USE sergis_resort;
 
-SET @admin := (SELECT id FROM users WHERE role = 'MANAGER' AND active = 1 ORDER BY id LIMIT 1);
-SELECT IF(@admin IS NULL,
-          'No active Admin found. Start the app once and complete first-run setup.',
+SET @manager := (SELECT id FROM users WHERE role = 'MANAGER' AND active = 1 ORDER BY id LIMIT 1);
+SELECT IF(@manager IS NULL,
+          'No active Manager found. Start the app once and complete first-run setup.',
           'Seeding demo guests and reservations.') AS status;
 
 INSERT INTO guests (full_name, phone, email, notes) VALUES
@@ -263,35 +263,35 @@ SET @standard  := (SELECT id FROM rooms WHERE name = 'Room 101');
 INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests,
                           subtotal, discount_percent, total, status, notes, created_by)
 VALUES (@maria, @cottage_a, CURDATE(), CURDATE() + INTERVAL 3 DAY, 2,
-        18000.00, 5.00, 17100.00, 'CONFIRMED', 'Beach view requested', @admin);
+        18000.00, 5.00, 17100.00, 'CONFIRMED', 'Beach view requested', @manager);
 SET @r1 := LAST_INSERT_ID();
 INSERT INTO payments (reservation_id, amount, method, reference, note, received_by)
-VALUES (@r1, 5000.00, 'GCASH', 'DEMO-R1', 'Initial deposit', @admin);
+VALUES (@r1, 5000.00, 'GCASH', 'DEMO-R1', 'Initial deposit', @manager);
 
 INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests,
                           subtotal, discount_percent, total, status, notes, created_by)
 VALUES (@juan, @family, CURDATE() - INTERVAL 1 DAY, CURDATE() + INTERVAL 2 DAY, 4,
-        13500.00, 0.00, 13500.00, 'CHECKED_IN', 'Extra towels', @admin);
+        13500.00, 0.00, 13500.00, 'CHECKED_IN', 'Extra towels', @manager);
 SET @r2 := LAST_INSERT_ID();
 INSERT INTO payments (reservation_id, amount, method, reference, note, received_by)
-VALUES (@r2, 6750.00, 'CASH', NULL, 'Half payment at check-in', @admin);
+VALUES (@r2, 6750.00, 'CASH', NULL, 'Half payment at check-in', @manager);
 
 INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests,
                           subtotal, discount_percent, total, status, notes, created_by)
 VALUES (@ana, @cottage_b, CURDATE() + INTERVAL 2 DAY, CURDATE() + INTERVAL 5 DAY, 4,
-        18000.00, 10.00, 16200.00, 'CONFIRMED', NULL, @admin);
+        18000.00, 10.00, 16200.00, 'CONFIRMED', NULL, @manager);
 SET @r3 := LAST_INSERT_ID();
 INSERT INTO payments (reservation_id, amount, method, reference, note, received_by)
-VALUES (@r3, 8000.00, 'MAYA', 'DEMO-R3', 'Partial payment', @admin);
+VALUES (@r3, 8000.00, 'MAYA', 'DEMO-R3', 'Partial payment', @manager);
 
 INSERT INTO reservations (guest_id, room_id, check_in, check_out, num_guests,
                           subtotal, discount_percent, total, status, notes, created_by)
 VALUES (@pedro, @standard, CURDATE() + INTERVAL 6 DAY, CURDATE() + INTERVAL 8 DAY, 2,
-        5000.00, 0.00, 5000.00, 'CANCELLED', 'Cancelled by phone', @admin);
+        5000.00, 0.00, 5000.00, 'CANCELLED', 'Cancelled by phone', @manager);
 SET @r4 := LAST_INSERT_ID();
 INSERT INTO payments (reservation_id, amount, method, reference, note, received_by)
-VALUES (@r4, 2500.00, 'GCASH', 'DEMO-R4', 'Deposit', @admin),
-       (@r4, -2500.00, 'GCASH', 'DEMO-R4-REFUND', 'Refund after cancellation', @admin);
+VALUES (@r4, 2500.00, 'GCASH', 'DEMO-R4', 'Deposit', @manager),
+       (@r4, -2500.00, 'GCASH', 'DEMO-R4-REFUND', 'Refund after cancellation', @manager);
 
 SELECT 'Demo data loaded.' AS status,
        (SELECT COUNT(*) FROM guests) AS guests,

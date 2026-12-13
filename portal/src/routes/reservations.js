@@ -106,6 +106,22 @@ function truthy(value) {
   return value === true || value === 'true' || value === 1 || value === '1' || value === 'on';
 }
 
+/**
+ * A GCash/Maya/bank reference identifies one transfer. A reference that is already
+ * claimed on any booking, or already posted to the payment ledger, is refused: the
+ * front desk must never be able to verify the same money twice.
+ */
+async function depositReferenceUsed(connection, method, reference) {
+  const [rows] = await connection.query(
+    `SELECT 1 FROM deposit_claims WHERE method = ? AND reference = ? AND status <> 'REJECTED'
+     UNION ALL
+     SELECT 1 FROM payments WHERE method = ? AND reference = ?
+     LIMIT 1`,
+    [method, reference, method, reference]
+  );
+  return rows.length > 0;
+}
+
 /** SQL fragment: the room is not blocked for maintenance on any of these dates. */
 const NOT_BLOCKED = `NOT EXISTS (
   SELECT 1 FROM room_blocks b
@@ -375,6 +391,13 @@ router.post('/', async (req, res, next) => {
         await connection.rollback();
         return res.status(400).json({
           error: 'Attach a photo of the receipt (PNG, JPG, WebP or GIF, up to 1 MB).'
+        });
+      }
+      if (await depositReferenceUsed(connection, claim.method, claim.reference)) {
+        await connection.rollback();
+        return res.status(400).json({
+          error: 'That deposit reference has already been used for another booking. '
+            + 'Send the reference of the transfer you just made.'
         });
       }
       await connection.query(
@@ -761,6 +784,11 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
         error: `The downpayment cannot be more than the total of ${peso(total)}.`
       });
     }
+    if (await depositReferenceUsed(pool, method, reference)) {
+      return res.status(409).json({
+        error: 'That deposit reference has already been used for another booking.'
+      });
+    }
     let result;
     try {
       [result] = await pool.query(
@@ -792,3 +820,4 @@ module.exports.timeText = timeText;
 module.exports.parseCheckInTime = parseCheckInTime;
 module.exports.maskPhone = maskPhone;
 module.exports.cancelWindowHours = cancelWindowHours;
+module.exports.depositReferenceUsed = depositReferenceUsed;

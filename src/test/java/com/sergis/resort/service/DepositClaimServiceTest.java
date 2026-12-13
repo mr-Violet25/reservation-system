@@ -82,6 +82,61 @@ class DepositClaimServiceTest {
     }
 
     @Test
+    void aReferenceAlreadyOnTheLedgerCannotBeAccepted() throws Exception {
+        payments.insert(reservationId, new BigDecimal("1000.00"), PaymentMethod.GCASH,
+                "GCASH-123", "already verified", desk.id());
+        int claimId = claims.add(reservationId, new BigDecimal("1000.00"), "GCASH-123");
+
+        BookingException error = assertThrows(BookingException.class,
+                () -> service.accept(desk, claimId));
+
+        assertTrue(error.getMessage().contains("already recorded"));
+        assertEquals(1, payments.listForReservation(reservationId).size());
+        assertTrue(claims.findPending(claimId).isPresent(), "the claim stays for a human");
+    }
+
+    @Test
+    void aClaimAboveTheOutstandingBalanceIsRefused() throws Exception {
+        payments.insert(reservationId, new BigDecimal("3500.00"), PaymentMethod.CASH,
+                null, "front desk deposit", desk.id());
+        int claimId = claims.add(reservationId, new BigDecimal("1000.00"), "GCASH-999");
+
+        BookingException error = assertThrows(BookingException.class,
+                () -> service.accept(desk, claimId));
+
+        assertTrue(error.getMessage().contains("outstanding balance"));
+        assertEquals(1, payments.listForReservation(reservationId).size());
+    }
+
+    @Test
+    void aVerifiedDepositBelowHalfDoesNotConfirmTheBooking() throws Exception {
+        int pending = reservations.seed(1, 1, LocalDate.now().plusDays(20),
+                LocalDate.now().plusDays(22), ReservationStatus.PENDING,
+                new BigDecimal("4000.00"), new BigDecimal("4000.00")).id();
+        int claimId = claims.add(pending, new BigDecimal("1000.00"), "GCASH-555");
+
+        service.accept(desk, claimId);
+
+        assertEquals(ReservationStatus.PENDING,
+                reservations.findById(pending).orElseThrow().status());
+        assertEquals(0, new BigDecimal("1000.00").compareTo(
+                payments.sumForReservation(pending)));
+    }
+
+    @Test
+    void aVerifiedDownpaymentOfHalfConfirmsTheBooking() throws Exception {
+        int pending = reservations.seed(1, 1, LocalDate.now().plusDays(30),
+                LocalDate.now().plusDays(32), ReservationStatus.PENDING,
+                new BigDecimal("4000.00"), new BigDecimal("4000.00")).id();
+        int claimId = claims.add(pending, new BigDecimal("2000.00"), "GCASH-777");
+
+        service.accept(desk, claimId);
+
+        assertEquals(ReservationStatus.CONFIRMED,
+                reservations.findById(pending).orElseThrow().status());
+    }
+
+    @Test
     void refusingNeedsAReasonAndPostsNothing() throws Exception {
         int claimId = claims.add(reservationId, new BigDecimal("500.00"), "GCASH-000");
 

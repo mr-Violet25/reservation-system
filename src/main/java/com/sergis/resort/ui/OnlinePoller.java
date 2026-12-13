@@ -42,7 +42,7 @@ public final class OnlinePoller {
         this.onNewChatMessage = onNewChatMessage;
     }
 
-    /** Starts polling every 30 seconds. Safe to call once from the EDT. */
+    /** Starts polling every five seconds. Safe to call once from the EDT. */
     public void start() {
         if (timer != null) {
             return;

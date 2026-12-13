@@ -76,8 +76,8 @@ public final class HelpDialog extends JDialog {
             item "Sign out" ends your session immediately.
 
             Only the screens your role allows appear in the navigation rail. The number in a
-            badge is work waiting there: unverified online deposits, guest messages, or teammate
-            messages. Opening that screen clears the badge.
+            badge is work waiting there: arrivals, unverified online deposits, rooms that still
+            need housekeeping, or guest messages. Opening that screen clears the badge.
 
             A DAY AT THE DESK
 
@@ -85,16 +85,18 @@ public final class HelpDialog extends JDialog {
                on each. Housekeeping shows which rooms are clean and can be sold.
             2. Reservations holds every booking. Select a row to open the slip, take a payment,
                check a guest in or out, or cancel. Online bookings arrive here with the source
-               "Online" and are refreshed every 30 seconds.
-            3. Online deposits lists GCash, Maya and bank claims from the website. Accepting
-               posts the payment to the ledger; refusing records the reason. Nothing touches the
+               "Online" and are refreshed every five seconds.
+            3. Online deposits lists GCash, Maya and bank claims from the website, with any
+               receipt photo. Accepting posts the payment to the ledger; refusing records the
+               reason. A pending online booking needs at least 50% paid before it can be
+               confirmed, and a transfer reference can be posted only once. Nothing touches the
                ledger until someone verifies it.
             4. Rooms holds the room list, maintenance blocks and seasonal rates. A blocked,
                dirty or out-of-order room is not offered for sale.
             5. Calendar is the fourteen-day picture of stays and blocks.
-            6. Reports and the cash report are Manager and Admin tools; the CSV export opens in
+            6. Reports and the cash report are Manager tools; the CSV export opens in
                Excel with the peso sign and accents intact.
-            7. Settings (Admin) holds tax, service charge, the online cancellation window, the
+            7. Settings (Manager) holds tax, service charge, the online cancellation window, the
                front-desk discount limit, the idle lock-out, the calendar feed token and the date
                of the newest backup. Website content lives in the Website tab.
 

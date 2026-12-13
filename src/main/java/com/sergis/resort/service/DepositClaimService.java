@@ -23,6 +23,9 @@ public final class DepositClaimService {
     public static final String DEPOSIT_CLAIM_ACCEPTED = "DEPOSIT_CLAIM_ACCEPTED";
     public static final String DEPOSIT_CLAIM_REJECTED = "DEPOSIT_CLAIM_REJECTED";
 
+    /** Half the stay is the downpayment a pending online booking needs to be confirmed. */
+    private static final BigDecimal TWO = new BigDecimal("2");
+
     private final DepositClaimRepository claims;
     private final ReservationRepository reservations;
     private final PaymentRepository payments;
@@ -57,15 +60,29 @@ public final class DepositClaimService {
                 throw new BookingException(
                         "This booking is cancelled; reject the deposit instead of accepting it.");
             }
+            BigDecimal amount = claim.amount().setScale(2, RoundingMode.HALF_UP);
+            // One transfer reference means one payment: accepting the same GCash or Maya
+            // reference twice would post the money again for nothing.
+            if (payments.existsByReference(claim.method(), claim.reference())) {
+                throw new BookingException("That " + claim.method() + " reference ("
+                        + claim.reference() + ") is already recorded as a payment. "
+                        + "Reject this claim instead of accepting it.");
+            }
+            PaymentService.requireWithinBalance(amount, reservation.total(),
+                    payments.sumForReservation(claim.reservationId()));
             if (claims.markAccepted(claimId, actor.id()) == 0) {
                 throw new BookingException("Another user just reviewed this deposit. Refresh.");
             }
-            BigDecimal amount = claim.amount().setScale(2, RoundingMode.HALF_UP);
-            int paymentId =             payments.insert(claim.reservationId(), amount, claim.method(),
+            int paymentId = payments.insert(claim.reservationId(), amount, claim.method(),
                     claim.reference(), "Online deposit verified", actor.id());
-            // A verified downpayment confirms a pending online booking.
-            reservations.updateStatus(claim.reservationId(), ReservationStatus.PENDING,
-                    ReservationStatus.CONFIRMED);
+            // A verified downpayment confirms a pending online booking, but only once the
+            // ledger covers at least half the stay. Accepting a smaller transfer still posts
+            // it (the guest did pay) without confirming a booking the rule says is unpaid.
+            BigDecimal paidAfter = payments.sumForReservation(claim.reservationId());
+            if (paidAfter.multiply(TWO).compareTo(reservation.total()) >= 0) {
+                reservations.updateStatus(claim.reservationId(), ReservationStatus.PENDING,
+                        ReservationStatus.CONFIRMED);
+            }
             audit.record(actor, PaymentService.PAYMENT_RECORDED, "PAYMENT", paymentId,
                     "Online deposit " + amount.toPlainString() + " via " + claim.method()
                             + " (ref " + claim.reference() + ")");

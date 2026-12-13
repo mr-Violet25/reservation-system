@@ -37,6 +37,9 @@ public final class PaymentDialog extends JDialog {
     private final JLabel totalValue = new JLabel("-");
     private final JLabel paidValue = new JLabel("-");
     private final JLabel balanceValue = new JLabel("-");
+    /** Latest summary from the service, kept so a mistyped amount can be caught before it is sent. */
+    private BigDecimal currentTotal = BigDecimal.ZERO;
+    private BigDecimal currentBalance = BigDecimal.ZERO;
     private final JTextField amountField = new JTextField(10);
     private final JComboBox<PaymentMethod> methodCombo = new JComboBox<>(PaymentMethod.values());
     private final JTextField referenceField = new JTextField(14);
@@ -93,7 +96,16 @@ public final class PaymentDialog extends JDialog {
         }
         addRow(form, constraints, 2, "Money", summary);
 
-        addRow(form, constraints, 3, "Amount *", amountField);
+        JPanel amountRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        amountRow.add(amountField);
+        JButton payBalanceButton = Ui.primary("Pay full balance");
+        payBalanceButton.addActionListener(e -> {
+            if (currentBalance.signum() > 0) {
+                amountField.setText(currentBalance.toPlainString());
+            }
+        });
+        amountRow.add(payBalanceButton);
+        addRow(form, constraints, 3, "Amount *", amountRow);
 
         JPanel methodRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         methodRow.add(methodCombo);
@@ -143,6 +155,8 @@ public final class PaymentDialog extends JDialog {
 
     private void loadSummary() {
         Async.run(this, () -> services.payments().summary(actor, reservation.id()), summary -> {
+            currentTotal = summary.total();
+            currentBalance = summary.balance();
             totalValue.setText(Ui.money(summary.total()));
             paidValue.setText(Ui.money(summary.paid()));
             balanceValue.setText(Ui.money(summary.balance()));
@@ -162,7 +176,19 @@ public final class PaymentDialog extends JDialog {
             return;
         }
         boolean refund = refundCheck.isSelected();
+        // Catch an obvious typo (for example 250000 instead of 25000) before it leaves
+        // the dialog: a payment may not exceed what is still owed on this reservation.
+        if (!refund && currentBalance.signum() > 0 && amount.compareTo(currentBalance) > 0) {
+            Ui.info(this, "That is more than the outstanding balance of "
+                    + Ui.money(currentBalance) + ". Check the amount and try again.");
+            return;
+        }
         BigDecimal signed = refund ? amount.negate() : amount;
+        if (!Ui.confirm(this, "Record " + Ui.money(signed) + " against booking #"
+                + reservation.id() + "?" + (refund ? "\n\nThis is recorded as a refund." : "\n\nOutstanding balance: "
+                + Ui.money(currentBalance) + "."), "Confirm payment")) {
+            return;
+        }
         String reference = referenceField.getText();
         String note = noteField.getText();
 

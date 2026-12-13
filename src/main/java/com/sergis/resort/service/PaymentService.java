@@ -69,6 +69,9 @@ public final class PaymentService {
                 throw new BookingException("The refund cannot exceed the " + paid.toPlainString()
                         + " already paid.");
             }
+        } else {
+            requireWithinBalance(amount2dp, reservation.total(),
+                    payments.sumForReservation(reservationId));
         }
 
         String action = refund ? PAYMENT_REFUNDED : PAYMENT_RECORDED;
@@ -80,6 +83,26 @@ public final class PaymentService {
                             + " via " + method);
             return id;
         });
+    }
+
+    /**
+     * A positive payment may not take a reservation past its total. Without this ceiling a
+     * stray amount makes the balance negative, distorts the revenue reports and leaves a
+     * credit a manager could then refund as if the guest had paid it.
+     *
+     * @throws BookingException when the amount is more than what is still owed
+     */
+    static void requireWithinBalance(BigDecimal amount, BigDecimal total, BigDecimal paid)
+            throws BookingException {
+        BigDecimal balance = total.subtract(paid).setScale(2, RoundingMode.HALF_UP);
+        if (amount.compareTo(balance) <= 0) {
+            return;
+        }
+        if (balance.signum() <= 0) {
+            throw new BookingException("This reservation is already paid in full.");
+        }
+        throw new BookingException("That is more than the outstanding balance of "
+                + balance.toPlainString() + ".");
     }
 
     /** The total, everything paid, the balance and the derived payment status. */

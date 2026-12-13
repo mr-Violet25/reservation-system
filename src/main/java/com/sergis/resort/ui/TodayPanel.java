@@ -15,7 +15,9 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.table.TableCellRenderer;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -29,6 +31,10 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * The front-desk dashboard: today's four numbers, then arrivals, departures and in-house
@@ -40,6 +46,11 @@ public final class TodayPanel extends JPanel implements Refreshable {
     private final User actor;
     /** Reservation to keep selected across the five-second auto-refresh. */
     private Integer selectedStayId;
+
+    private static final Color OVERDUE_TINT = new Color(0xF8, 0xD6, 0xD0);
+    private final Set<Integer> notifiedCheckoutToday = new HashSet<>();
+    private final Set<Integer> notifiedOverdueCheckout = new HashSet<>();
+    private final Set<Integer> notifiedCheckInToday = new HashSet<>();
 
     private final JLabel arrivalsValue = new JLabel("—");
     private final JLabel departuresValue = new JLabel("—");
@@ -61,6 +72,7 @@ public final class TodayPanel extends JPanel implements Refreshable {
     private final JButton paymentButton = Ui.primary("Add payment");
     private final JButton housekeepingButton = new JButton("Housekeeping");
     private final JButton refreshButton = new JButton("Refresh");
+    private final JButton focusModeButton = new JButton("Focus mode");
 
     public TodayPanel(Services services, User actor) {
         this.services = services;
@@ -73,9 +85,12 @@ public final class TodayPanel extends JPanel implements Refreshable {
         add(buildBody(), BorderLayout.CENTER);
 
         refreshButton.addActionListener(e -> refresh());
+        focusModeButton.addActionListener(e -> openFocusMode());
         prepareTable(arrivalsTable);
         prepareTable(departuresTable);
         prepareTable(inHouseTable);
+        installOverdueRenderer(inHouseTable, inHouseModel);
+        installOverdueCheckInRenderer(arrivalsTable, arrivalsModel);
         checkInButton.addActionListener(e -> checkIn());
         checkOutButton.addActionListener(e -> checkOut());
         paymentButton.addActionListener(e -> addPayment());
@@ -104,6 +119,7 @@ public final class TodayPanel extends JPanel implements Refreshable {
         actions.setOpaque(false);
         actions.add(housekeepingButton);
         actions.add(refreshButton);
+        actions.add(focusModeButton);
         actions.add(checkInButton);
         actions.add(checkOutButton);
         actions.add(paymentButton);
@@ -201,6 +217,56 @@ public final class TodayPanel extends JPanel implements Refreshable {
         setSectionTitle(arrivalsTitle, "Arrivals today", snapshot.arrivals().size());
         setSectionTitle(departuresTitle, "Departures today", snapshot.departures().size());
         setSectionTitle(inHouseTitle, "In house", snapshot.inHouse().size());
+
+        LocalDate today = snapshot.date();
+
+        List<ReservationListItem> newCheckIns = snapshot.arrivals().stream()
+                .filter(stay -> notifiedCheckInToday.add(stay.id()))
+                .toList();
+        if (!newCheckIns.isEmpty()) {
+            StringBuilder message = new StringBuilder("These guests check in today:\n");
+            for (ReservationListItem stay : newCheckIns) {
+                message.append("\u2022 ").append(stay.guestName())
+                        .append(" \u2014 ").append(stay.roomName()).append("\n");
+            }
+            javax.swing.JOptionPane.showMessageDialog(this, message.toString(),
+                    "Check-in today", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        }
+
+        List<ReservationListItem> dueToday = new ArrayList<>();
+        List<ReservationListItem> overdue = new ArrayList<>();
+        for (ReservationListItem stay : snapshot.inHouse()) {
+            if (stay.checkOut().equals(today)) {
+                dueToday.add(stay);
+            } else if (stay.checkOut().isBefore(today)) {
+                overdue.add(stay);
+            }
+        }
+        List<ReservationListItem> newDue = dueToday.stream()
+                .filter(stay -> notifiedCheckoutToday.add(stay.id()))
+                .toList();
+        if (!newDue.isEmpty()) {
+            StringBuilder message = new StringBuilder("These guests check out today:\n");
+            for (ReservationListItem stay : newDue) {
+                message.append("\u2022 ").append(stay.guestName())
+                        .append(" \u2014 ").append(stay.roomName()).append("\n");
+            }
+            javax.swing.JOptionPane.showMessageDialog(this, message.toString(),
+                    "Check-out today", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        }
+        List<ReservationListItem> newOverdue = overdue.stream()
+                .filter(stay -> notifiedOverdueCheckout.add(stay.id()))
+                .toList();
+        if (!newOverdue.isEmpty()) {
+            StringBuilder message = new StringBuilder(
+                    "These guests were due to check out and are still in house:\n");
+            for (ReservationListItem stay : newOverdue) {
+                message.append("\u2022 ").append(stay.guestName())
+                        .append(" \u2014 ").append(stay.roomName())
+                        .append(" (due ").append(Ui.date(stay.checkOut())).append(")\n");
+            }
+            Ui.warn(this, "Overdue check-out", message.toString());
+        }
 
         // Keep the desk's current selection when the row is still present.
         boolean reselected = false;
@@ -301,6 +367,7 @@ public final class TodayPanel extends JPanel implements Refreshable {
     private void addPayment() {
         ReservationListItem selected = selected();
         if (selected == null) {
+            Ui.info(this, "Select a reservation in the table first.");
             return;
         }
         PaymentDialog.show(this, services, actor, selected, this::refresh);
@@ -311,7 +378,81 @@ public final class TodayPanel extends JPanel implements Refreshable {
         checkInButton.setEnabled(selected != null && selected.status() == ReservationStatus.CONFIRMED
                 && selected.balance().signum() <= 0);
         checkOutButton.setEnabled(selected != null && selected.status() == ReservationStatus.CHECKED_IN);
-        paymentButton.setEnabled(selected != null);
+        paymentButton.setEnabled(true);
+    }
+
+    /** Red-tints in-house rows whose check-out date has already passed. */
+    private void installOverdueRenderer(JTable table, StayTableModel model) {
+        for (int column = 0; column < table.getColumnCount(); column++) {
+            TableCellRenderer base = table.getColumnModel().getColumn(column).getCellRenderer();
+            if (base == null) {
+                base = table.getDefaultRenderer(
+                        model.getColumnClass(table.convertColumnIndexToModel(column)));
+            }
+            TableCellRenderer delegate = base;
+            table.getColumnModel().getColumn(column).setCellRenderer(
+                    (source, value, selected, focused, row, viewColumn) -> {
+                        Component component = delegate.getTableCellRendererComponent(
+                                source, value, selected, focused, row, viewColumn);
+                        if (!selected) {
+                            try {
+                                ReservationListItem item = model.get(
+                                        source.convertRowIndexToModel(row));
+                                if (item.checkOut().isBefore(LocalDate.now())) {
+                                    component.setBackground(OVERDUE_TINT);
+                                    component.setForeground(Theme.DANGER);
+                                    if (component instanceof JLabel label) {
+                                        label.setFont(Theme.font(Font.BOLD, 12));
+                                    }
+                                }
+                            } catch (IndexOutOfBoundsException ignored) {
+                            }
+                        }
+                        return component;
+                    });
+        }
+    }
+
+    /** Red-tints arrival rows whose check-in time has already passed. */
+    private void installOverdueCheckInRenderer(JTable table, StayTableModel model) {
+        for (int column = 0; column < table.getColumnCount(); column++) {
+            TableCellRenderer base = table.getColumnModel().getColumn(column).getCellRenderer();
+            if (base == null) {
+                base = table.getDefaultRenderer(
+                        model.getColumnClass(table.convertColumnIndexToModel(column)));
+            }
+            TableCellRenderer delegate = base;
+            table.getColumnModel().getColumn(column).setCellRenderer(
+                    (source, value, selected, focused, row, viewColumn) -> {
+                        Component component = delegate.getTableCellRendererComponent(
+                                source, value, selected, focused, row, viewColumn);
+                        if (!selected) {
+                            try {
+                                ReservationListItem item = model.get(
+                                        source.convertRowIndexToModel(row));
+                                if (item.status() == ReservationStatus.CONFIRMED
+                                        && item.checkInAt().isBefore(LocalDateTime.now())) {
+                                    component.setBackground(OVERDUE_TINT);
+                                    component.setForeground(Theme.DANGER);
+                                    if (component instanceof JLabel label) {
+                                        label.setFont(Theme.font(Font.BOLD, 12));
+                                    }
+                                }
+                            } catch (IndexOutOfBoundsException ignored) {
+                            }
+                        }
+                        return component;
+                    });
+        }
+    }
+
+    /** Opens a full-screen window focused on the front-desk lists. */
+    private void openFocusMode() {
+        javax.swing.JFrame frame = new javax.swing.JFrame("Front Desk \u2014 Focus Mode");
+        frame.setDefaultCloseOperation(javax.swing.JFrame.DISPOSE_ON_CLOSE);
+        frame.add(new TodayPanel(services, actor));
+        frame.setExtendedState(javax.swing.JFrame.MAXIMIZED_BOTH);
+        frame.setVisible(true);
     }
 
     /** A table that explains itself instead of showing a blank white field. */

@@ -85,13 +85,13 @@ Indexes: `idx_guest_name(full_name)`, `idx_guest_email(email)`, `idx_guest_phone
 | num_guests | INT | NOT NULL, CHECK (>0) |
 | subtotal | DECIMAL(10,2) | NOT NULL (rate × nights, before discount) |
 | discount_percent | DECIMAL(5,2) | NOT NULL, DEFAULT 0, CHECK (0..100) |
-| total | DECIMAL(10,2) | NOT NULL (after discount) |
+| total | DECIMAL(10,2) | NOT NULL (after discount, service charge and tax) |
 | status | ENUM('PENDING','CONFIRMED','CHECKED_IN','CHECKED_OUT','CANCELLED') | NOT NULL, DEFAULT 'CONFIRMED' |
 | notes | VARCHAR(500) | NULL |
 | created_by | INT | FK → users.id, NULL (NULL for online portal bookings) |
 | created_at | TIMESTAMP | NOT NULL, DEFAULT CURRENT_TIMESTAMP |
 | booking_source | ENUM('FRONT_DESK','ONLINE') | NOT NULL, DEFAULT 'FRONT_DESK' |
-| booking_reference | VARCHAR(12) | UQ, NULL (V3 — SBR-XXXXXX) |
+| booking_reference | VARCHAR(12) | UQ, NULL (V3 — SBR-XXXXXXXX) |
 | service_charge | DECIMAL(10,2) | NOT NULL, DEFAULT 0 (V3) |
 | tax_amount | DECIMAL(10,2) | NOT NULL, DEFAULT 0 (V3) |
 
@@ -303,7 +303,7 @@ Index: `idx_chat_events_event(event, created_at)`. Created by V7 for analytics; 
 
 ---
 
-## Entity: `staff_chat_messages` (internal desk↔manager)
+## Entity: `staff_chat_messages` (legacy internal chat)
 
 | Column | Type | Constraints |
 |---|---|---|

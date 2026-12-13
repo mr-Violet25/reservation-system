@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalTime;
 
 /**
- * The values an Admin can change from the Settings screen. Prices already quoted keep the
+ * The values a Manager can change from the Settings screen. Prices already quoted keep the
  * amounts they were sold at; this only affects new quotes, new payments and new bookings.
  */
 public record SystemSettings(

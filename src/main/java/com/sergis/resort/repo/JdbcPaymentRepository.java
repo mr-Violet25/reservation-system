@@ -93,6 +93,23 @@ public final class JdbcPaymentRepository implements PaymentRepository {
         });
     }
 
+    @Override
+    public boolean existsByReference(PaymentMethod method, String reference) {
+        if (reference == null || reference.isBlank()) {
+            return false;
+        }
+        return database.withConnection(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT 1 FROM payments WHERE method = ? AND reference = ? LIMIT 1")) {
+                statement.setString(1, method.name());
+                statement.setString(2, reference);
+                try (ResultSet rs = statement.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        });
+    }
+
     private static Payment toPayment(ResultSet rs) throws SQLException {
         Timestamp paidAt = rs.getTimestamp("paid_at");
         return new Payment(

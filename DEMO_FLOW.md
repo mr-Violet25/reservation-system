@@ -6,15 +6,16 @@ started and the demo data loaded (see README §5).
 ## Before the demo
 
 1. Start MySQL (or run `start-resort.bat`).
-2. Launch the app and sign in as an **Admin** so every screen is visible.
+2. Launch the app and sign in as a **Manager** so every screen is visible.
 3. (Optional) Start the portal: `cd portal && npm start`, then open
    `http://localhost:3000`.
-4. Load the demo data once, as `sergis_app`, so Today and Reservations have
-   sample stays:
+4. Load the demo data once as a MySQL administrator so Today and Reservations
+   have sample stays:
    ```bash
-   mysql -u sergis_app -p sergis_resort < sql/V1__schema.sql
+   mysql -u root -p sergis_resort < sql/seed_demo.sql
    ```
-   (uncomment the demo block at the end of that file first)
+   (This keeps rooms, staff, settings and website pictures and reseeds the
+   transactional data. Never run it on real data.)
 
 > Tip: `Ctrl+1` … `Ctrl+9` jump between the main screens, and `F5`
 > refreshes the current screen.
@@ -22,7 +23,7 @@ started and the demo data loaded (see README §5).
 ## 1. Sign-in and first-run (2 min)
 
 - Show the sign-in screen and the role badge (`MANAGER`).
-- Mention the first-run wizard: database check, first Admin account,
+- Mention the first-run wizard: database check, first Manager account,
   terms acceptance. There is no default password.
 - Point out the menu bar: **File / View / Account / Help**, including the
   user guide (`F1`) and "Check database connection".
@@ -64,7 +65,7 @@ Still in **Reservations** (or **Today**):
 4. Show the stay status moving through UNPAID / PARTIAL / PAID.
 
 **Talking point:** balances and status stay correct through the whole
-lifecycle, including refunds (Manager/Admin).
+lifecycle, including refunds (Manager).
 
 ## 5. Rooms and availability (2 min)
 
@@ -95,7 +96,7 @@ Open **Reports**.
 
 ## 8. Website content (CMS) (2 min)
 
-Open **Website** (Manager/Admin).
+Open **Website** (Manager).
 
 - Edit hero/about copy (wrap a word in `*asterisks*` to italicise).
 - Reorder or hide gallery tiles.
@@ -107,14 +108,13 @@ Open **Website** (Manager/Admin).
 With the portal running:
 
 - Book a room on `http://localhost:3000` and show it appearing in the
-  desktop **Reservations** table marked "Online".
+  desktop **Reservations** table marked "Online" within five seconds.
 - Open the **Chat** tab and reply to a guest conversation.
-- (Optional) Open **Staff chat** for an internal note to the manager.
 
 **Talking point:** online and desk bookings share one database; no sync
 step.
 
-## 10. Admin controls (1 min)
+## 10. Manager controls (1 min)
 
 Open **Settings** and **Users**.
 

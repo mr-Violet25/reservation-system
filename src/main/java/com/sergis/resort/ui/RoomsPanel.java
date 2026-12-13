@@ -18,7 +18,7 @@ import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
-/** Room list. Managers and Admins can add, edit and deactivate rooms. */
+/** Room list. Managers can add, edit and deactivate rooms. */
 public final class RoomsPanel extends JPanel implements Refreshable {
 
     private final Services services;

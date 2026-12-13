@@ -4,6 +4,7 @@ import com.sergis.resort.Services;
 import com.sergis.resort.model.Permission;
 import com.sergis.resort.model.Role;
 import com.sergis.resort.model.User;
+import com.sergis.resort.service.AccessDeniedException;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -83,12 +84,16 @@ public final class MainFrame extends JFrame {
     private Timer badgeTimer;
     /** Online bookings that arrived while the desk was looking at another screen. */
     private int unreadOnlineReservations;
+    /** Pending deposit claims seen on the last badge refresh, for new-deposit alerts. */
+    private int lastPendingDeposits = -1;
     /** Staff chat messages newer than sign-in or the last time that screen was opened. */
     private LocalDateTime staffChatSeen = LocalDateTime.now();
     private final Timer idleTimer;
     private final AWTEventListener activityListener;
     private long lastActivity = System.currentTimeMillis();
     private String currentKey;
+    /** Set once the account behind this session was deactivated or re-roled. */
+    private boolean sessionEnded;
 
     public MainFrame(Services services, User user) {
         super("Sergi's Beach Resort — Console");
@@ -196,7 +201,7 @@ public final class MainFrame extends JFrame {
         if (!navItems.isEmpty()) {
             badgeTimer = new Timer(5_000, e -> {
                 refreshBadges();
-                autoRefreshCurrent();
+                checkSession();
             });
             badgeTimer.setInitialDelay(1_000);
             badgeTimer.start();
@@ -241,8 +246,47 @@ public final class MainFrame extends JFrame {
     }
 
     private void refreshBadges() {
+        refreshTodayBadge();
         refreshReservationBadge();
+        refreshRoomsBadge();
         refreshChatBadge();
+    }
+
+    /**
+     * A manager may deactivate an account or change its role while that person is signed in,
+     * and this console holds a snapshot of the user. The account is re-read on the same
+     * five-second beat as the badges, and the session ends when it no longer matches. A
+     * database hiccup must not sign anyone out, so only an authorization failure counts.
+     */
+    private void checkSession() {
+        if (sessionEnded) {
+            return;
+        }
+        Async.runQuietly(() -> services.auth().revalidate(user), fresh -> {
+        }, error -> {
+            if (error instanceof AccessDeniedException) {
+                endSession();
+            }
+        });
+    }
+
+    /** Stops the background work and returns to the sign-in screen. */
+    private void endSession() {
+        if (sessionEnded) {
+            return;
+        }
+        sessionEnded = true;
+        if (poller != null) {
+            poller.stop();
+        }
+        if (badgeTimer != null) {
+            badgeTimer.stop();
+        }
+        if (idleTimer != null) {
+            idleTimer.stop();
+        }
+        Ui.info(this, "Your account was changed by a manager. Sign in again to continue.");
+        logoutAction.run();
     }
 
     /**
@@ -259,9 +303,60 @@ public final class MainFrame extends JFrame {
             return;
         }
         Async.runQuietly(() -> services.depositClaims().pending(user).size(),
-                pending -> item.setBadge(pending + unreadOnlineReservations),
+                pending -> {
+                    if (lastPendingDeposits >= 0 && pending > lastPendingDeposits) {
+                        int newCount = pending - lastPendingDeposits;
+                        javax.swing.JOptionPane.showMessageDialog(MainFrame.this,
+                                newCount + " new online deposit" + (newCount == 1 ? "" : "s")
+                                        + " received.",
+                                "New online deposit", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+                    }
+                    lastPendingDeposits = pending;
+                    item.setBadge(pending + unreadOnlineReservations);
+                },
                 error -> {
                 });
+    }
+
+    /** Arrivals waiting for check-in, counted from today's snapshot. */
+    private void refreshTodayBadge() {
+        NavItem item = navItems.get("Today");
+        if (item == null) {
+            return;
+        }
+        if (!user.role().has(Permission.VIEW_TODAY)) {
+            item.setBadge(0);
+            return;
+        }
+        Async.runQuietly(() -> {
+            com.sergis.resort.service.TodaySnapshot snapshot = services.reservations().today(user);
+            return snapshot.arrivals().size();
+        }, item::setBadge, error -> {
+        });
+    }
+
+    /** Rooms that still need housekeeping attention. */
+    private void refreshRoomsBadge() {
+        NavItem item = navItems.get("Rooms");
+        if (item == null) {
+            return;
+        }
+        if (!user.role().has(Permission.VIEW_ROOMS)) {
+            item.setBadge(0);
+            return;
+        }
+        Async.runQuietly(() -> {
+            int pending = 0;
+            for (com.sergis.resort.service.HousekeepingService.RoomReadiness readiness
+                    : services.housekeeping().list(user)) {
+                if (readiness.status() != com.sergis.resort.model.HousekeepingStatus.CLEAN
+                        && readiness.status() != com.sergis.resort.model.HousekeepingStatus.INSPECTED) {
+                    pending++;
+                }
+            }
+            return pending;
+        }, item::setBadge, error -> {
+        });
     }
 
     /** Conversations still waiting for a staff reply, counted server-side. */
@@ -662,6 +757,12 @@ public final class MainFrame extends JFrame {
             item.addActionListener(e -> select(entry.getKey()));
             view.add(item);
         }
+        if (user.role().has(Permission.VIEW_TODAY)) {
+            view.addSeparator();
+            JMenuItem focusMode = new JMenuItem("Focus mode");
+            focusMode.addActionListener(e -> openFocusMode());
+            view.add(focusMode);
+        }
         return view;
     }
 
@@ -721,6 +822,14 @@ public final class MainFrame extends JFrame {
         return Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
     }
 
+    private void openFocusMode() {
+        javax.swing.JFrame frame = new javax.swing.JFrame("Front Desk \u2014 Focus Mode");
+        frame.setDefaultCloseOperation(javax.swing.JFrame.DISPOSE_ON_CLOSE);
+        frame.add(new TodayPanel(services, user));
+        frame.setExtendedState(javax.swing.JFrame.MAXIMIZED_BOTH);
+        frame.setVisible(true);
+    }
+
     private void refreshCurrent() {
         if (currentKey == null) {
             return;
@@ -729,17 +838,6 @@ public final class MainFrame extends JFrame {
         if (component instanceof Refreshable refreshable) {
             refreshable.onShown();
         }
-    }
-
-    /**
-     * Quiet five-second refresh used by the realtime timer: skips the website editor so
-     * an auto-refresh cannot wipe out half-typed content, and otherwise behaves like F5.
-     */
-    private void autoRefreshCurrent() {
-        if ("Website".equals(currentKey)) {
-            return;
-        }
-        refreshCurrent();
     }
 
     private void checkDatabase() {
