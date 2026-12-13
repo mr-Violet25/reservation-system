@@ -371,8 +371,11 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
             }
             if (targetRow >= 0 && targetRow < table.getRowCount()) {
                 table.setRowSelectionInterval(targetRow, targetRow);
-            } else if (!active.isEmpty() && table.getSelectedRow() < 0) {
-                table.setRowSelectionInterval(0, 0);
+            } else {
+                table.clearSelection();
+                if (!active.isEmpty()) {
+                    table.setRowSelectionInterval(0, 0);
+                }
             }
             updateButtons();
         },
