@@ -1,6 +1,7 @@
 package com.sergis.resort.ui;
 
 import com.sergis.resort.Services;
+import com.sergis.resort.model.InstallmentType;
 import com.sergis.resort.model.PaymentMethod;
 import com.sergis.resort.model.Permission;
 import com.sergis.resort.model.User;
@@ -25,6 +26,7 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /** Records a payment, or a refund when the user may issue one. */
 public final class PaymentDialog extends JDialog {
@@ -42,6 +44,10 @@ public final class PaymentDialog extends JDialog {
     private BigDecimal currentBalance = BigDecimal.ZERO;
     private final JTextField amountField = new JTextField(10);
     private final JComboBox<PaymentMethod> methodCombo = new JComboBox<>(PaymentMethod.values());
+    private final JComboBox<InstallmentType> installmentCombo = new JComboBox<>(InstallmentType.values());
+    private final JComboBox<Integer> monthsCombo = new JComboBox<>(new Integer[] { 3, 6, 12 });
+    private final JPanel monthsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+    private InstallmentType previousInstallmentType = InstallmentType.DOWN_PAYMENT;
     private final JTextField referenceField = new JTextField(14);
     private final JTextField noteField = new JTextField(20);
     private final JCheckBox refundCheck = new JCheckBox("Refund");
@@ -115,8 +121,11 @@ public final class PaymentDialog extends JDialog {
         }
         addRow(form, constraints, 4, "Method *", methodRow);
 
-        addRow(form, constraints, 5, "Reference", referenceField);
-        addRow(form, constraints, 6, "Note", noteField);
+        addRow(form, constraints, 5, "Installment", installmentCombo);
+        monthsRow.add(monthsCombo);
+        addRow(form, constraints, 6, "Months", monthsRow);
+        addRow(form, constraints, 7, "Reference", referenceField);
+        addRow(form, constraints, 8, "Note", noteField);
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttons.setOpaque(false);
@@ -144,6 +153,31 @@ public final class PaymentDialog extends JDialog {
         setLocationRelativeTo(owner);
         Ui.installEscape(this);
 
+        installmentCombo.addActionListener(e -> {
+            updateInstallmentFields();
+            splitBalance();
+        });
+        monthsCombo.addActionListener(e -> {
+            if (installmentCombo.getSelectedItem() == InstallmentType.INSTALLMENT) {
+                splitBalance();
+            }
+        });
+        refundCheck.addActionListener(e -> {
+            if (refundCheck.isSelected()) {
+                previousInstallmentType = (InstallmentType) installmentCombo.getSelectedItem();
+                installmentCombo.setSelectedItem(InstallmentType.OTHER);
+                installmentCombo.setEnabled(false);
+                monthsCombo.setEnabled(false);
+            } else {
+                installmentCombo.setEnabled(true);
+                monthsCombo.setEnabled(true);
+                installmentCombo.setSelectedItem(previousInstallmentType);
+            }
+            updateInstallmentFields();
+            splitBalance();
+        });
+
+        updateInstallmentFields();
         loadSummary();
     }
 
@@ -160,6 +194,7 @@ public final class PaymentDialog extends JDialog {
             totalValue.setText(Ui.money(summary.total()));
             paidValue.setText(Ui.money(summary.paid()));
             balanceValue.setText(Ui.money(summary.balance()));
+            splitBalance();
         });
     }
 
@@ -193,13 +228,39 @@ public final class PaymentDialog extends JDialog {
         String note = noteField.getText();
 
         Async.run(saveButton, () -> {
+            Integer months = (installmentCombo.getSelectedItem() == InstallmentType.INSTALLMENT)
+                    ? (Integer) monthsCombo.getSelectedItem() : null;
             services.payments().record(actor, reservation.id(), signed,
-                    (PaymentMethod) methodCombo.getSelectedItem(), reference, note);
+                    (PaymentMethod) methodCombo.getSelectedItem(), reference, note,
+                    (InstallmentType) installmentCombo.getSelectedItem(), months);
             return null;
         }, ignored -> {
             onSaved.run();
             dispose();
         }, this::handleFailure);
+    }
+
+    private void updateInstallmentFields() {
+        InstallmentType type = (InstallmentType) installmentCombo.getSelectedItem();
+        boolean isInstallment = type == InstallmentType.INSTALLMENT;
+        monthsRow.setVisible(isInstallment);
+        monthsRow.revalidate();
+        monthsRow.repaint();
+    }
+
+    private void splitBalance() {
+        if (currentBalance == null || currentBalance.signum() <= 0) {
+            return;
+        }
+        InstallmentType type = (InstallmentType) installmentCombo.getSelectedItem();
+        if (type == InstallmentType.DOWN_PAYMENT) {
+            BigDecimal half = currentBalance.multiply(new BigDecimal("0.5")).setScale(2, RoundingMode.HALF_UP);
+            amountField.setText(half.toPlainString());
+        } else if (type == InstallmentType.INSTALLMENT) {
+            int months = (Integer) monthsCombo.getSelectedItem();
+            BigDecimal perMonth = currentBalance.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP);
+            amountField.setText(perMonth.toPlainString());
+        }
     }
 
     private void handleFailure(Throwable error) {

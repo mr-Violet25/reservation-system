@@ -1,6 +1,7 @@
 package com.sergis.resort.repo;
 
 import com.sergis.resort.model.DepositClaim;
+import com.sergis.resort.model.InstallmentType;
 import com.sergis.resort.model.PaymentMethod;
 import com.sergis.resort.service.DepositClaimRepository;
 
@@ -16,13 +17,22 @@ import java.util.Optional;
 public final class JdbcDepositClaimRepository implements DepositClaimRepository {
 
     private static final String SELECT_WITH_PROOF = "SELECT c.id, c.reservation_id, g.full_name AS guest_name, "
-            + "r.name AS room_name, c.amount, c.method, c.reference, c.proof, c.created_at, c.status "
+            + "r.name AS room_name, c.amount, c.method, c.reference, c.proof, c.installment_type, "
+            + "c.installment_months, c.created_at, c.status "
             + "FROM deposit_claims c "
             + "JOIN reservations res ON res.id = c.reservation_id "
             + "JOIN guests g ON g.id = res.guest_id "
             + "JOIN rooms r ON r.id = res.room_id ";
 
     private static final String SELECT_WITHOUT_PROOF = "SELECT c.id, c.reservation_id, g.full_name AS guest_name, "
+            + "r.name AS room_name, c.amount, c.method, c.reference, c.installment_type, "
+            + "c.installment_months, c.created_at, c.status "
+            + "FROM deposit_claims c "
+            + "JOIN reservations res ON res.id = c.reservation_id "
+            + "JOIN guests g ON g.id = res.guest_id "
+            + "JOIN rooms r ON r.id = res.room_id ";
+
+    private static final String SELECT_CORE = "SELECT c.id, c.reservation_id, g.full_name AS guest_name, "
             + "r.name AS room_name, c.amount, c.method, c.reference, c.created_at, c.status "
             + "FROM deposit_claims c "
             + "JOIN reservations res ON res.id = c.reservation_id "
@@ -50,12 +60,12 @@ public final class JdbcDepositClaimRepository implements DepositClaimRepository 
                 }
             });
         } catch (DataAccessException e) {
-            if (!isMissingProofColumn(e)) {
+            if (!isMissingOptionalColumn(e)) {
                 throw e;
             }
             database.withConnection(connection -> {
                 try (PreparedStatement statement = connection.prepareStatement(
-                        SELECT_WITHOUT_PROOF + "WHERE c.status = 'PENDING' ORDER BY c.created_at");
+                        SELECT_CORE + "WHERE c.status = 'PENDING' ORDER BY c.created_at");
                      ResultSet rs = statement.executeQuery()) {
                     while (rs.next()) {
                         result.add(toClaim(rs, false));
@@ -80,12 +90,12 @@ public final class JdbcDepositClaimRepository implements DepositClaimRepository 
                 }
             });
         } catch (DataAccessException e) {
-            if (!isMissingProofColumn(e)) {
+            if (!isMissingOptionalColumn(e)) {
                 throw e;
             }
             return database.withConnection(connection -> {
                 try (PreparedStatement statement = connection.prepareStatement(
-                        SELECT_WITHOUT_PROOF + "WHERE c.id = ? AND c.status = 'PENDING'")) {
+                        SELECT_CORE + "WHERE c.id = ? AND c.status = 'PENDING'")) {
                     statement.setInt(1, id);
                     try (ResultSet rs = statement.executeQuery()) {
                         return rs.next() ? Optional.of(toClaim(rs, false)) : Optional.empty();
@@ -120,6 +130,29 @@ public final class JdbcDepositClaimRepository implements DepositClaimRepository 
     }
 
     private static DepositClaim toClaim(ResultSet rs, boolean withProof) throws SQLException {
+        String installmentRaw = null;
+        try {
+            installmentRaw = rs.getString("installment_type");
+        } catch (SQLException ignored) {
+            installmentRaw = null;
+        }
+        InstallmentType installmentType = null;
+        if (installmentRaw != null && !installmentRaw.isBlank()) {
+            try {
+                installmentType = InstallmentType.valueOf(installmentRaw);
+            } catch (IllegalArgumentException ignored) {
+                installmentType = null;
+            }
+        }
+        Integer installmentMonths = null;
+        try {
+            int months = rs.getInt("installment_months");
+            if (!rs.wasNull()) {
+                installmentMonths = months;
+            }
+        } catch (SQLException ignored) {
+            installmentMonths = null;
+        }
         return new DepositClaim(
                 rs.getInt("id"),
                 rs.getInt("reservation_id"),
@@ -130,13 +163,18 @@ public final class JdbcDepositClaimRepository implements DepositClaimRepository 
                 rs.getString("reference"),
                 withProof ? rs.getString("proof") : null,
                 rs.getTimestamp("created_at") == null
-                        ? null : rs.getTimestamp("created_at").toLocalDateTime());
+                        ? null : rs.getTimestamp("created_at").toLocalDateTime(),
+                installmentType,
+                installmentMonths);
     }
 
-    private static boolean isMissingProofColumn(DataAccessException e) {
+    private static boolean isMissingOptionalColumn(DataAccessException e) {
         Throwable cause = e.getCause();
         String message = cause == null ? e.getMessage() : cause.getMessage();
-        return message != null && message.toLowerCase().contains("unknown column")
-                && message.toLowerCase().contains("proof");
+        if (message == null) {
+            return false;
+        }
+        String lower = message.toLowerCase();
+        return lower.contains("unknown column");
     }
 }

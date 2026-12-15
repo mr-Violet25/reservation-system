@@ -66,12 +66,12 @@ public final class Ui {
     }
 
     public static String time(java.time.LocalTime value) {
-        return value == null ? "" : value.format(DateTimeFormatter.ofPattern("HH:mm"));
+        return value == null ? "" : value.format(DateTimeFormatter.ofPattern("h:mm a"));
     }
 
     public static String dateTime(java.time.LocalDateTime value) {
         return value == null ? ""
-                : value.format(DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm"));
+                : value.format(DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a"));
     }
 
     public static void showError(Component parent, Throwable error) {

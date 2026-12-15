@@ -2,6 +2,7 @@ package com.sergis.resort.service;
 
 import com.sergis.resort.model.Guest;
 import com.sergis.resort.model.HousekeepingStatus;
+import com.sergis.resort.model.InstallmentType;
 import com.sergis.resort.model.Permission;
 import com.sergis.resort.model.RateRule;
 import com.sergis.resort.model.Reservation;
@@ -88,7 +89,7 @@ public final class ReservationService {
                               String notes, InitialDeposit deposit)
             throws AccessDeniedException, BookingException {
         return create(actor, guestId, roomId, checkIn, defaultCheckInTime(), checkOut,
-                defaultCheckOutTime(), numGuests, discountPercent, notes, deposit);
+                defaultCheckOutTime(), numGuests, discountPercent, notes, null, deposit);
     }
 
     /**
@@ -99,10 +100,20 @@ public final class ReservationService {
      *                                 maintenance block or an overlap
      * @throws AccessDeniedException   missing permission, or a discount above the actor's limit
      */
+    /** Backwards-compatible overload that preserves no packages (passes null). */
     public Reservation create(User actor, int guestId, int roomId, LocalDate checkIn,
                               LocalTime checkInTime, LocalDate checkOut, LocalTime checkOutTime,
                               int numGuests, BigDecimal discountPercent,
                               String notes, InitialDeposit deposit)
+            throws AccessDeniedException, BookingException {
+        return create(actor, guestId, roomId, checkIn, checkInTime, checkOut, checkOutTime,
+                numGuests, discountPercent, notes, null, deposit);
+    }
+
+    public Reservation create(User actor, int guestId, int roomId, LocalDate checkIn,
+                              LocalTime checkInTime, LocalDate checkOut, LocalTime checkOutTime,
+                              int numGuests, BigDecimal discountPercent,
+                              String notes, String packages, InitialDeposit deposit)
             throws AccessDeniedException, BookingException {
         Authz.require(actor, Permission.CREATE_RESERVATION);
         Room room = requireBookableRoom(roomId);
@@ -131,7 +142,7 @@ public final class ReservationService {
         ReservationDraft draft = new ReservationDraft(guestId, roomId, checkIn, checkOut,
                 checkInTime, checkOutTime, numGuests,
                 charges.subtotal(), discount, charges.serviceCharge(), charges.tax(),
-                charges.total(), validateNotes(notes), actor.id());
+                charges.total(), validateNotes(notes), validatePackages(packages), actor.id());
 
         return transactions.run(() -> {
             // Locking the room row here is what makes the re-check safe: a second booking of
@@ -175,9 +186,19 @@ public final class ReservationService {
      * Edits a CONFIRMED reservation. The overlap check ignores the reservation itself. A
      * CHECKED_IN stay may only have its stay shortened, and only by a Manager.
      */
+    /** Backwards-compatible overload that preserves any previously stored packages. */
     public Reservation update(User actor, int reservationId, int roomId, LocalDate checkIn,
                               LocalTime checkInTime, LocalDate checkOut, LocalTime checkOutTime,
                               int numGuests, BigDecimal discountPercent, String notes)
+            throws AccessDeniedException, BookingException {
+        return update(actor, reservationId, roomId, checkIn, checkInTime, checkOut, checkOutTime,
+                numGuests, discountPercent, notes, null);
+    }
+
+    public Reservation update(User actor, int reservationId, int roomId, LocalDate checkIn,
+                              LocalTime checkInTime, LocalDate checkOut, LocalTime checkOutTime,
+                              int numGuests, BigDecimal discountPercent, String notes,
+                              String packages)
             throws AccessDeniedException, BookingException {
         Authz.require(actor, Permission.EDIT_RESERVATION);
         Reservation existing = requireReservation(reservationId);
@@ -205,11 +226,12 @@ public final class ReservationService {
         }
 
         Charges charges = price(room, checkIn, checkOut, discount);
+        String resolvedPackages = (packages == null) ? existing.packages() : validatePackages(packages);
         Reservation updated = new Reservation(existing.id(), existing.guestId(), roomId, checkIn,
                 checkOut, checkInTime, checkOutTime, numGuests,
                 charges.subtotal(), discount, charges.serviceCharge(),
                 charges.tax(), charges.total(), ReservationStatus.CONFIRMED,
-                validateNotes(notes), existing.createdBy(), existing.createdAt());
+                validateNotes(notes), resolvedPackages, existing.createdBy(), existing.createdAt());
 
         transactions.run(() -> {
             rooms.lock(roomId);
@@ -244,14 +266,20 @@ public final class ReservationService {
         if (existing.status() != ReservationStatus.PENDING) {
             throw new BookingException("Only pending bookings can be confirmed.");
         }
-        BigDecimal minimum = existing.total()
-                .multiply(BigDecimal.valueOf(50))
-                .divide(HUNDRED, 2, RoundingMode.HALF_UP);
         BigDecimal paid = payments.sumForReservation(reservationId);
-        if (paid.compareTo(minimum) < 0) {
-            throw new BookingException("A 50% downpayment (" + money(minimum)
-                    + ") must be recorded before this booking can be confirmed; "
-                    + money(paid) + " has been paid.");
+        // An installment plan is settled over time, so it need not reach the 50%
+        // downpayment that a normal online booking must cover before confirmation.
+        boolean installment = payments.listForReservation(reservationId).stream()
+                .anyMatch(payment -> payment.installmentType() == InstallmentType.INSTALLMENT);
+        if (!installment) {
+            BigDecimal minimum = existing.total()
+                    .multiply(BigDecimal.valueOf(50))
+                    .divide(HUNDRED, 2, RoundingMode.HALF_UP);
+            if (paid.compareTo(minimum) < 0) {
+                throw new BookingException("A 50% downpayment (" + money(minimum)
+                        + ") must be recorded before this booking can be confirmed; "
+                        + money(paid) + " has been paid.");
+            }
         }
         transactions.run(() -> {
             requireStatusChange(reservationId, ReservationStatus.PENDING,
@@ -300,9 +328,12 @@ public final class ReservationService {
             throw new BookingException("Only confirmed reservations can be checked in.");
         }
 
-        // A guest may not be checked in while money is still owed on the stay.
+        // A guest may not be checked in while money is still owed on the stay, unless
+        // the booking is on an installment plan, which is settled over time.
         BigDecimal paid = payments.sumForReservation(reservationId);
-        if (paid.compareTo(existing.total()) < 0) {
+        boolean installment = payments.listForReservation(reservationId).stream()
+                .anyMatch(payment -> payment.installmentType() == InstallmentType.INSTALLMENT);
+        if (!installment && paid.compareTo(existing.total()) < 0) {
             throw new BookingException("This reservation has an unpaid balance of "
                     + money(existing.total().subtract(paid))
                     + ". Settle the balance before check-in.");
@@ -471,8 +502,8 @@ public final class ReservationService {
         Charges charges = price(room, checkIn, checkOut, discount);
         long nights = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
         BigDecimal discounted = applyDiscount(charges.subtotal(), discount);
-        return new ReservationQuote(nights, charges.subtotal(), discount,
-                charges.subtotal().subtract(discounted), charges.serviceCharge(),
+        return new ReservationQuote(nights, charges.subtotal(), charges.seasonalAdjustment(),
+                discount, charges.subtotal().subtract(discounted), charges.serviceCharge(),
                 charges.tax(), charges.total());
     }
 
@@ -516,13 +547,13 @@ public final class ReservationService {
                 .divide(BigDecimal.valueOf(oldNights), 2, RoundingMode.HALF_UP);
         BigDecimal subtotal = nightlyRate.multiply(BigDecimal.valueOf(newNights))
                 .setScale(2, RoundingMode.HALF_UP);
-        Charges charges = chargesFor(subtotal, existing.discountPercent());
+        Charges charges = chargesFor(subtotal, existing.discountPercent(), BigDecimal.ZERO);
 
         Reservation shortened = new Reservation(existing.id(), existing.guestId(), existing.roomId(),
                 checkIn, checkOut, checkInTime, checkOutTime, existing.numGuests(),
                 subtotal, existing.discountPercent(),
                 charges.serviceCharge(), charges.tax(), charges.total(),
-                ReservationStatus.CHECKED_IN, existing.notes(), existing.createdBy(),
+                ReservationStatus.CHECKED_IN, existing.notes(), existing.packages(), existing.createdBy(),
                 existing.createdAt());
 
         transactions.run(() -> {
@@ -537,8 +568,15 @@ public final class ReservationService {
 
     private void writeDeposit(User actor, int reservationId, InitialDeposit deposit) {
         BigDecimal amount = deposit.amount().setScale(2, RoundingMode.HALF_UP);
+        InstallmentType installmentType = deposit.installmentType();
+        Integer installmentMonths = deposit.installmentMonths();
+        java.time.LocalDate nextDueDate = null;
+        if (installmentType == InstallmentType.INSTALLMENT && installmentMonths != null
+                && installmentMonths > 0) {
+            nextDueDate = java.time.LocalDate.now().plusMonths(1);
+        }
         payments.insert(reservationId, amount, deposit.method(), trim(deposit.reference()),
-                "Initial deposit", actor.id());
+                "Initial deposit", actor.id(), installmentType, installmentMonths, nextDueDate);
         audit.record(actor, PAYMENT_RECORDED, "RESERVATION", reservationId,
                 "Initial deposit " + money(amount));
     }
@@ -681,6 +719,7 @@ public final class ReservationService {
      */
     private Charges price(Room room, LocalDate checkIn, LocalDate checkOut, BigDecimal discount) {
         List<RateRule> rules = rateRules.activeForRange(room.id(), checkIn, checkOut);
+        BigDecimal baseSubtotal = BigDecimal.ZERO;
         BigDecimal subtotal = BigDecimal.ZERO;
         for (LocalDate night = checkIn; night.isBefore(checkOut); night = night.plusDays(1)) {
             RateRule rule = bestRule(rules, night, room.id());
@@ -690,12 +729,15 @@ public final class ReservationService {
                         .divide(HUNDRED, 2, RoundingMode.HALF_UP);
             }
             subtotal = subtotal.add(rate);
+            baseSubtotal = baseSubtotal.add(room.ratePerNight());
         }
         subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
-        return chargesFor(subtotal, discount);
+        baseSubtotal = baseSubtotal.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal seasonalAdjustment = subtotal.subtract(baseSubtotal);
+        return chargesFor(subtotal, discount, seasonalAdjustment);
     }
 
-    private Charges chargesFor(BigDecimal subtotal, BigDecimal discount) {
+    private Charges chargesFor(BigDecimal subtotal, BigDecimal discount, BigDecimal seasonalAdjustment) {
         BigDecimal discounted = applyDiscount(subtotal, discount);
         BigDecimal serviceCharge = discounted.multiply(settings.serviceChargePercent())
                 .divide(HUNDRED, 2, RoundingMode.HALF_UP);
@@ -703,7 +745,7 @@ public final class ReservationService {
                 .divide(HUNDRED, 2, RoundingMode.HALF_UP);
         BigDecimal total = discounted.add(serviceCharge).add(tax)
                 .setScale(2, RoundingMode.HALF_UP);
-        return new Charges(subtotal, serviceCharge, tax, total);
+        return new Charges(subtotal, serviceCharge, tax, total, seasonalAdjustment);
     }
 
     /**
@@ -762,8 +804,16 @@ public final class ReservationService {
         return clean;
     }
 
+    private static String validatePackages(String packages) throws BookingException {
+        String clean = trim(packages);
+        if (clean != null && clean.length() > 500) {
+            throw new BookingException("Packages must be at most 500 characters.");
+        }
+        return clean;
+    }
+
     /** Priced values for one stay. {@code total} includes service charge and tax. */
     private record Charges(BigDecimal subtotal, BigDecimal serviceCharge, BigDecimal tax,
-                           BigDecimal total) {
+                           BigDecimal total, BigDecimal seasonalAdjustment) {
     }
 }

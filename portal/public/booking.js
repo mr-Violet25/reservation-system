@@ -16,7 +16,7 @@ const claimForm = document.getElementById('claim-form');
 const claimError = document.getElementById('claim-error');
 const claimNote = document.getElementById('claim-note');
 const claimButton = document.getElementById('claim-submit');
-const MAX_PROOF_BYTES = 1024 * 1024;
+const CLAIM_PROOF_BYTES = 1024 * 1024;
 
 let currentBooking = null;
 let currentContact = '';
@@ -115,11 +115,7 @@ function render(booking) {
     claimForm.hidden = !claimable;
     if (claimError) claimError.hidden = true;
     if (claimable) {
-      const amountInput = document.getElementById('claim-amount');
-      const minimum = Math.round(Number(pricing.total) * 50) / 100;
-      if (amountInput && !amountInput.value) {
-        amountInput.value = minimum.toFixed(2);
-      }
+      refreshClaimAmount();
     }
   }
   if (claimNote && claimable) {
@@ -128,14 +124,10 @@ function render(booking) {
   }
 }
 
-async function lookup(reference, contact) {
+async function lookup(reference) {
   clearError();
-  const trimmed = String(contact == null ? '' : contact).trim();
-  if (!trimmed) {
-    throw new Error('Enter the email address or mobile number used to book.');
-  }
-  // The reference is not enough on its own: the server also checks the contact.
-  const params = new URLSearchParams({ reference, contact: trimmed });
+  // Only the booking reference is needed to look the booking up.
+  const params = new URLSearchParams({ reference });
   const response = await fetch(
     `/api/reservations/lookup?${params.toString()}`,
     { headers: { Accept: 'application/json' } }
@@ -145,7 +137,7 @@ async function lookup(reference, contact) {
     card.hidden = true;
     throw new Error(data.error || 'We could not find that booking.');
   }
-  currentContact = trimmed;
+  currentContact = '';
   render(data.booking);
 }
 
@@ -156,19 +148,13 @@ form.addEventListener('submit', async (event) => {
     showError('Enter your booking reference.');
     return;
   }
-  const contact = contactInput ? contactInput.value.trim() : '';
-  if (!contact) {
-    showError('Enter the email address or mobile number used to book.');
-    contactInput?.focus();
-    return;
-  }
 
   const button = document.getElementById('lookup-submit');
   button.disabled = true;
   const label = button.textContent;
   button.textContent = 'Looking up…';
   try {
-    await lookup(reference, contact);
+    await lookup(reference);
   } catch (err) {
     showError(err.message);
   } finally {
@@ -241,10 +227,12 @@ if (claimForm) {
     if (claimError) claimError.hidden = true;
     const amountInput = document.getElementById('claim-amount');
     const methodInput = document.getElementById('claim-method');
+    const typeInput = document.getElementById('claim-type');
     const referenceInput = document.getElementById('claim-reference');
     const proofInput = document.getElementById('claim-proof');
     const amount = Number(amountInput && amountInput.value);
     const method = methodInput ? methodInput.value : '';
+    const installmentType = typeInput ? typeInput.value : 'DOWN_PAYMENT';
     const reference = referenceInput ? referenceInput.value.trim() : '';
     const proofFile = proofInput && proofInput.files ? proofInput.files[0] : null;
     const total = Number((currentBooking.pricing || {}).total);
@@ -254,7 +242,7 @@ if (claimForm) {
       showClaimError('Enter the amount you paid.');
       return;
     }
-    if (amount < minimum) {
+    if (installmentType === 'DOWN_PAYMENT' && amount < minimum) {
       showClaimError(`Enter at least ${money(minimum)} (50% of the total) to hold the room.`);
       return;
     }
@@ -269,7 +257,7 @@ if (claimForm) {
 
     let proof = null;
     if (proofFile) {
-      if (proofFile.size > MAX_PROOF_BYTES) {
+      if (proofFile.size > CLAIM_PROOF_BYTES) {
         showClaimError('That photo is over 1 MB. Please choose a smaller image.');
         return;
       }
@@ -289,7 +277,8 @@ if (claimForm) {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ contact: currentContact, amount, method, reference, proof })
+          body: JSON.stringify({ contact: currentContact, amount, method, reference, proof, installmentType,
+          installmentMonths: installmentType === 'INSTALLMENT' ? Number(document.getElementById('claim-term')?.value || 3) : null })
         }
       );
       const data = await response.json().catch(() => ({}));
@@ -344,9 +333,7 @@ const params = new URLSearchParams(window.location.search);
 const prefilledReference = params.get('ref');
 if (prefilledReference) {
   document.getElementById('lookup-reference').value = prefilledReference;
-  // The reference alone is not enough: the guest must also enter the contact
-  // they booked with before the booking can be loaded.
-  contactInput?.focus();
+  document.getElementById('lookup-submit')?.focus();
 }
 
 /* ── Modal presentation on the main site ────────────────────────────── */
@@ -365,24 +352,21 @@ function openLookupModal(trigger) {
   document.getElementById('nav-toggle')?.setAttribute('aria-expanded', 'false');
 
   const reference = trigger?.dataset.bookingRef || '';
-  const email = trigger?.dataset.bookingEmail || '';
 
   if (reference) document.getElementById('lookup-reference').value = reference;
-  if (email && contactInput && !contactInput.value) contactInput.value = email;
   clearError();
 
   lookupModal.classList.add('open');
   lookupModal.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
 
-  const contact = contactInput ? contactInput.value.trim() : '';
   const focusTarget = !reference
     ? document.getElementById('lookup-reference')
-    : (!contact ? contactInput : document.getElementById('lookup-submit'));
+    : document.getElementById('lookup-submit');
   focusTarget?.focus({ preventScroll: true });
 
-  if (reference && contact) {
-    lookup(reference, contact)
+  if (reference) {
+    lookup(reference)
       .then(() => {
         if (trigger?.hasAttribute('data-booking-lookup-print')) printBooking();
       })
@@ -442,3 +426,96 @@ if (lookupModal) {
     }
   });
 }
+
+/* Auto-open the lookup modal on the standalone booking page. */
+if (window.location.pathname.endsWith('booking.html') && lookupModal) {
+  const autoParams = new URLSearchParams(window.location.search);
+  const autoRef = autoParams.get('ref');
+  if (autoRef) {
+    const autoInput = document.getElementById('lookup-reference');
+    if (autoInput) autoInput.value = autoRef;
+  }
+  openLookupModal();
+  if (autoRef) {
+    lookup(autoRef)
+      .then(() => {
+        if (autoParams.get('print') === '1') printBooking();
+      })
+      .catch((err) => showError(err.message));
+  }
+}
+
+/* ── Installment plan toggle in the booking lookup claim form ───────── */
+(function () {
+  const typeEl = document.getElementById('claim-type');
+  const termGroup = document.getElementById('claim-term-group');
+  const termEl = document.getElementById('claim-term');
+  const amountEl = document.getElementById('claim-amount');
+  const monthlyEl = document.getElementById('claim-note');
+  if (!typeEl) return;
+
+  function updatePlan() {
+    const isInstallment = typeEl.value === 'INSTALLMENT';
+    if (termGroup) termGroup.hidden = !isInstallment;
+    if (!monthlyEl) return;
+    if (!isInstallment) {
+      monthlyEl.hidden = true;
+      monthlyEl.textContent = '';
+      return;
+    }
+    const term = termEl ? Number(termEl.value) || 3 : 3;
+    const amount = amountEl ? Number(amountEl.value) : 0;
+    if (amount > 0 && term > 0) {
+      const monthly = Math.round((amount / term) * 100) / 100;
+      monthlyEl.textContent = `Monthly installment: ₱${monthly.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} over ${term} months.`;
+      monthlyEl.hidden = false;
+    } else {
+      monthlyEl.hidden = true;
+    }
+  }
+
+  typeEl.addEventListener('change', updatePlan);
+  if (termEl) termEl.addEventListener('change', updatePlan);
+  if (amountEl) amountEl.addEventListener('input', updatePlan);
+  updatePlan();
+})();
+
+function refreshClaimAmount() {
+  const typeEl = document.getElementById('claim-type');
+  const termEl = document.getElementById('claim-term');
+  const termGroup = document.getElementById('claim-term-group');
+  const amountEl = document.getElementById('claim-amount');
+  const monthlyEl = document.getElementById('claim-note');
+  if (!typeEl || !amountEl || !currentBooking) return;
+  const total = Number((currentBooking.pricing || {}).total) || 0;
+  const requiredDeposit = Math.round(total * 0.5 * 100) / 100;
+  const isInstallment = typeEl.value === 'INSTALLMENT';
+  const isDown = typeEl.value === 'DOWN_PAYMENT';
+  if (termGroup) termGroup.hidden = !isInstallment;
+  if (isDown) {
+    amountEl.value = requiredDeposit.toFixed(2);
+    amountEl.readOnly = true;
+  } else if (isInstallment) {
+    const term = termEl ? (Number(termEl.value) || 3) : 3;
+    const monthly = Math.round((total / term) * 100) / 100;
+    amountEl.value = monthly.toFixed(2);
+    amountEl.readOnly = true;
+    if (monthlyEl) {
+      monthlyEl.textContent = `Monthly installment: ₱${monthly.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} over ${term} months.`;
+      monthlyEl.hidden = false;
+    }
+  } else {
+    amountEl.readOnly = false;
+    if (monthlyEl) { monthlyEl.hidden = true; monthlyEl.textContent = ''; }
+  }
+}
+
+(function () {
+  const typeEl = document.getElementById('claim-type');
+  const termEl = document.getElementById('claim-term');
+  const amountEl = document.getElementById('claim-amount');
+  if (!typeEl) return;
+  typeEl.addEventListener('change', refreshClaimAmount);
+  if (termEl) termEl.addEventListener('change', refreshClaimAmount);
+  refreshClaimAmount();
+})();

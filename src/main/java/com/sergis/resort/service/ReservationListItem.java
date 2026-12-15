@@ -30,7 +30,8 @@ public record ReservationListItem(
         ReservationStatus status,
         String bookingSource,
         LocalDateTime createdAt,
-        String bookingReference) {
+        String bookingReference,
+        boolean installment) {
 
     public long nights() {
         return ChronoUnit.DAYS.between(checkIn, checkOut);

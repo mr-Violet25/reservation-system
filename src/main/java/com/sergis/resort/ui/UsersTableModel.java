@@ -11,7 +11,7 @@ import java.util.List;
 public final class UsersTableModel extends AbstractTableModel {
 
     private static final String[] COLUMNS = {"Username", "Full name", "Role", "Active", "Last login"};
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm");
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a");
 
     private List<User> rows = new ArrayList<>();
 

@@ -11,8 +11,9 @@ import java.util.List;
 /** Payment history for one reservation, newest first. */
 public final class PaymentsTableModel extends AbstractTableModel {
 
-    private static final String[] COLUMNS = {"When", "Amount", "Method", "Reference", "Note"};
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm");
+    private static final String[] COLUMNS = {"When", "Amount", "Method", "Type", "Months", "Next due", "Reference", "Note"};
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a");
+    private static final DateTimeFormatter DUE = DateTimeFormatter.ofPattern("MMM d, yyyy");
 
     private List<Payment> rows = new ArrayList<>();
 
@@ -52,8 +53,11 @@ public final class PaymentsTableModel extends AbstractTableModel {
             case 0 -> payment.paidAt() == null ? "" : WHEN.format(payment.paidAt());
             case 1 -> payment.amount();
             case 2 -> payment.method().name();
-            case 3 -> payment.reference();
-            case 4 -> payment.note();
+            case 3 -> payment.installmentType() == null ? "—" : payment.installmentType().name();
+            case 4 -> payment.installmentMonths() == null ? "—" : payment.installmentMonths();
+            case 5 -> payment.nextDueDate() == null ? "—" : DUE.format(payment.nextDueDate());
+            case 6 -> payment.reference();
+            case 7 -> payment.note();
             default -> "";
         };
     }

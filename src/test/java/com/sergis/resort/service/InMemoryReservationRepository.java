@@ -35,7 +35,7 @@ final class InMemoryReservationRepository implements ReservationRepository {
         int id = nextId++;
         Reservation reservation = new Reservation(id, guestId, roomId, checkIn, checkOut,
                 LocalTime.of(14, 0), LocalTime.of(12, 0), 1,
-                subtotal, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, total, status, null, 1,
+                subtotal, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, total, status, null, null, 1,
                 LocalDateTime.now());
         reservations.put(id, reservation);
         return reservation;
@@ -97,7 +97,7 @@ final class InMemoryReservationRepository implements ReservationRepository {
                 draft.checkOut(), draft.checkInTime(), draft.checkOutTime(), draft.numGuests(),
                 draft.subtotal(), draft.discountPercent(),
                 draft.serviceCharge(), draft.taxAmount(), draft.total(), ReservationStatus.CONFIRMED,
-                draft.notes(), draft.createdBy(), LocalDateTime.now()));
+                draft.notes(), draft.packages(), draft.createdBy(), LocalDateTime.now()));
         return id;
     }
 
@@ -119,7 +119,7 @@ final class InMemoryReservationRepository implements ReservationRepository {
                 current.checkIn(), current.checkOut(), current.checkInTime(), current.checkOutTime(),
                 current.numGuests(), current.subtotal(),
                 current.discountPercent(), current.serviceCharge(), current.taxAmount(),
-                current.total(), next, current.notes(), current.createdBy(), current.createdAt()));
+                current.total(), next, current.notes(), current.packages(), current.createdBy(), current.createdAt()));
         return 1;
     }
 
@@ -136,7 +136,10 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         || Integer.toString(reservation.id()).contains(needle)
                         || roomNames.getOrDefault(reservation.roomId(), "")
                                 .toLowerCase(java.util.Locale.ROOT).contains(needle))
-                .sorted((a, b) -> b.checkIn().compareTo(a.checkIn()))
+                .sorted((a, b) -> {
+                    int byCreated = b.createdAt().compareTo(a.createdAt());
+                    return byCreated != 0 ? byCreated : Integer.compare(b.id(), a.id());
+                })
                 .forEach(reservation -> rows.add(new ReservationListItem(
                         reservation.id(),
                         "Guest " + reservation.guestId(),
@@ -154,7 +157,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.status(),
                         "FRONT_DESK",
                         reservation.createdAt(),
-                        "SBR-TEST" + reservation.id())));
+                        "SBR-TEST" + reservation.id(),
+                        false)));
         return rows;
     }
 
@@ -210,7 +214,8 @@ final class InMemoryReservationRepository implements ReservationRepository {
                         reservation.status(),
                         "FRONT_DESK",
                         reservation.createdAt(),
-                        "SBR-TEST" + reservation.id())));
+                        "SBR-TEST" + reservation.id(),
+                        false)));
         return rows;
     }
 

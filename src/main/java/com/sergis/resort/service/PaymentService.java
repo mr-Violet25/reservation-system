@@ -1,5 +1,6 @@
 package com.sergis.resort.service;
 
+import com.sergis.resort.model.InstallmentType;
 import com.sergis.resort.model.Payment;
 import com.sergis.resort.model.PaymentMethod;
 import com.sergis.resort.model.PaymentStatus;
@@ -42,8 +43,10 @@ public final class PaymentService {
      */
     /** @return the id of the new payment row */
     public int record(User actor, int reservationId, BigDecimal amount, PaymentMethod method,
-                      String reference, String note)
+                      String reference, String note, InstallmentType installmentType,
+                      Integer installmentMonths)
             throws AccessDeniedException, BookingException {
+
         Authz.require(actor, Permission.RECORD_PAYMENT);
         if (amount == null || amount.signum() == 0) {
             throw new BookingException("Enter an amount to record.");
@@ -76,13 +79,32 @@ public final class PaymentService {
 
         String action = refund ? PAYMENT_REFUNDED : PAYMENT_RECORDED;
         return transactions.run(() -> {
+            java.time.LocalDate nextDueDate = null;
+            if (installmentType == InstallmentType.INSTALLMENT && installmentMonths != null
+                    && installmentMonths > 0) {
+                nextDueDate = java.time.LocalDate.now().plusMonths(1);
+            }
             int id = payments.insert(reservationId, amount2dp, method, trim(reference), trim(note),
-                    actor.id());
+                    actor.id(), installmentType, installmentMonths, nextDueDate);
             audit.record(actor, action, "PAYMENT", id,
                     (refund ? "Refund " : "Payment ") + amount2dp.toPlainString()
                             + " via " + method);
             return id;
         });
+    }
+
+    /** Backwards-compatible overload that does not label the installment. */
+    public int record(User actor, int reservationId, BigDecimal amount, PaymentMethod method,
+                      String reference, String note)
+            throws AccessDeniedException, BookingException {
+        return record(actor, reservationId, amount, method, reference, note, null, null);
+    }
+
+    /** Backwards-compatible overload that labels the installment but no month term. */
+    public int record(User actor, int reservationId, BigDecimal amount, PaymentMethod method,
+                      String reference, String note, InstallmentType installmentType)
+            throws AccessDeniedException, BookingException {
+        return record(actor, reservationId, amount, method, reference, note, installmentType, null);
     }
 
     /**
@@ -116,6 +138,13 @@ public final class PaymentService {
         BigDecimal balance = reservation.total().subtract(paid);
         return new PaymentSummary(reservation.total(), paid, balance,
                 PaymentStatus.of(reservation.total(), paid));
+    }
+
+    /** Installment payments whose next due date is on or before the given date. */
+    public List<Payment> dueInstallments(User actor, java.time.LocalDate asOf)
+            throws AccessDeniedException {
+        Authz.require(actor, Permission.VIEW_RESERVATIONS);
+        return payments.listDueInstallments(asOf);
     }
 
     /** Payment history, newest first, for the reservation details area. */

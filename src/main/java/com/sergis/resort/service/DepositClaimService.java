@@ -1,6 +1,7 @@
 package com.sergis.resort.service;
 
 import com.sergis.resort.model.DepositClaim;
+import com.sergis.resort.model.InstallmentType;
 import com.sergis.resort.model.Permission;
 import com.sergis.resort.model.ReservationStatus;
 import com.sergis.resort.model.User;
@@ -73,13 +74,25 @@ public final class DepositClaimService {
             if (claims.markAccepted(claimId, actor.id()) == 0) {
                 throw new BookingException("Another user just reviewed this deposit. Refresh.");
             }
+            Integer claimMonths = claim.installmentMonths();
+            java.time.LocalDate nextDueDate = null;
+            if (claim.installmentType() == InstallmentType.INSTALLMENT && claimMonths != null
+                    && claimMonths > 0) {
+                nextDueDate = java.time.LocalDate.now().plusMonths(1);
+            }
             int paymentId = payments.insert(claim.reservationId(), amount, claim.method(),
-                    claim.reference(), "Online deposit verified", actor.id());
+                    claim.reference(), "Online deposit verified", actor.id(),
+                    claim.installmentType(), claimMonths, nextDueDate);
             // A verified downpayment confirms a pending online booking, but only once the
-            // ledger covers at least half the stay. Accepting a smaller transfer still posts
-            // it (the guest did pay) without confirming a booking the rule says is unpaid.
+            // ledger covers at least half the stay. An installment plan is settled over
+            // time, so it confirms even below the half threshold. Accepting a smaller
+            // transfer still posts it (the guest did pay) without confirming a booking
+            // the rule says is unpaid.
             BigDecimal paidAfter = payments.sumForReservation(claim.reservationId());
-            if (paidAfter.multiply(TWO).compareTo(reservation.total()) >= 0) {
+            boolean installment = claim.installmentType() == InstallmentType.INSTALLMENT
+                    || payments.listForReservation(claim.reservationId()).stream()
+                            .anyMatch(payment -> payment.installmentType() == InstallmentType.INSTALLMENT);
+            if (installment || paidAfter.multiply(TWO).compareTo(reservation.total()) >= 0) {
                 reservations.updateStatus(claim.reservationId(), ReservationStatus.PENDING,
                         ReservationStatus.CONFIRMED);
             }

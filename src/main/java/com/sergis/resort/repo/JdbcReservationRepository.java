@@ -34,14 +34,16 @@ public final class JdbcReservationRepository implements ReservationRepository {
     private static final String COLUMNS = "id, guest_id, room_id, check_in, check_out, "
             + "check_in_time, check_out_time, num_guests, "
             + "subtotal, discount_percent, service_charge, tax_amount, total, status, notes, "
-            + "created_by, created_at";
+            + "packages, created_by, created_at";
     private static final String BLOCKING = "status IN ('PENDING','CONFIRMED','CHECKED_IN')";
     private static final String LIST_SELECT = "SELECT res.id, g.full_name AS guest_name, "
             + "r.name AS room_name, res.check_in, res.check_out, "
             + "res.check_in_time, res.check_out_time, res.num_guests, "
             + "res.subtotal, res.service_charge, res.tax_amount, res.total, "
             + "res.status, COALESCE(p.paid, 0) AS paid, res.booking_source, res.created_at, "
-            + "res.booking_reference "
+            + "res.booking_reference, "
+            + "CASE WHEN EXISTS (SELECT 1 FROM payments ip WHERE ip.reservation_id = res.id "
+            + "AND ip.installment_type = 'INSTALLMENT') THEN 1 ELSE 0 END AS installment "
             + "FROM reservations res "
             + "JOIN guests g ON g.id = res.guest_id "
             + "JOIN rooms r ON r.id = res.room_id "
@@ -168,8 +170,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                         "INSERT INTO reservations (guest_id, room_id, check_in, check_out, "
                                 + "check_in_time, check_out_time, num_guests, "
                                 + "subtotal, discount_percent, service_charge, tax_amount, total, "
-                                + "status, notes, created_by, booking_reference) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?, ?)",
+                                + "status, notes, packages, created_by, booking_reference) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?, ?, ?)",
                         Statement.RETURN_GENERATED_KEYS)) {
                     statement.setInt(1, draft.guestId());
                     statement.setInt(2, draft.roomId());
@@ -184,8 +186,9 @@ public final class JdbcReservationRepository implements ReservationRepository {
                     statement.setBigDecimal(11, draft.taxAmount());
                     statement.setBigDecimal(12, draft.total());
                     statement.setString(13, draft.notes());
-                    statement.setInt(14, draft.createdBy());
-                    statement.setString(15, BookingReferences.next());
+                    statement.setString(14, draft.packages());
+                    statement.setInt(15, draft.createdBy());
+                    statement.setString(16, BookingReferences.next());
                     statement.executeUpdate();
                     try (ResultSet keys = statement.getGeneratedKeys()) {
                         if (!keys.next()) {
@@ -212,7 +215,7 @@ public final class JdbcReservationRepository implements ReservationRepository {
                     "UPDATE reservations SET room_id = ?, check_in = ?, check_out = ?, "
                             + "check_in_time = ?, check_out_time = ?, num_guests = ?, "
                             + "subtotal = ?, discount_percent = ?, service_charge = ?, tax_amount = ?, "
-                            + "total = ?, notes = ? WHERE id = ?")) {
+                            + "total = ?, notes = ?, packages = ? WHERE id = ?")) {
                 statement.setInt(1, reservation.roomId());
                 statement.setDate(2, Date.valueOf(reservation.checkIn()));
                 statement.setDate(3, Date.valueOf(reservation.checkOut()));
@@ -225,7 +228,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                 statement.setBigDecimal(10, reservation.taxAmount());
                 statement.setBigDecimal(11, reservation.total());
                 statement.setString(12, reservation.notes());
-                statement.setInt(13, reservation.id());
+                statement.setString(13, reservation.packages());
+                statement.setInt(14, reservation.id());
                 statement.executeUpdate();
                 return null;
             }
@@ -270,7 +274,7 @@ public final class JdbcReservationRepository implements ReservationRepository {
             sql.append(" AND res.check_in < ?");
             parameters.add(Date.valueOf(to));
         }
-        sql.append(" ORDER BY res.check_in DESC, res.id DESC");
+        sql.append(" ORDER BY res.created_at DESC, res.id DESC");
         return queryList(sql.toString(), parameters);
     }
 
@@ -339,7 +343,8 @@ public final class JdbcReservationRepository implements ReservationRepository {
                                 ReservationStatus.valueOf(rs.getString("status")),
                                 rs.getString("booking_source"),
                                 toLocalDateTime(rs.getTimestamp("created_at")),
-                                rs.getString("booking_reference")));
+                                rs.getString("booking_reference"),
+                                rs.getInt("installment") == 1));
                     }
                 }
                 return null;
@@ -538,6 +543,7 @@ public final class JdbcReservationRepository implements ReservationRepository {
                 rs.getBigDecimal("total"),
                 ReservationStatus.valueOf(rs.getString("status")),
                 rs.getString("notes"),
+                rs.getString("packages"),
                 rs.getInt("created_by"),
                 createdAt == null ? null : createdAt.toLocalDateTime());
     }

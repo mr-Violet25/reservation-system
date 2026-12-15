@@ -18,5 +18,23 @@ public record DepositClaim(
         PaymentMethod method,
         String reference,
         String proof,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        InstallmentType installmentType,
+        Integer installmentMonths) {
+
+    /** Backwards-compatible constructor for claims without an installment label. */
+    public DepositClaim(int id, int reservationId, String guestName, String roomName,
+                        BigDecimal amount, PaymentMethod method, String reference, String proof,
+                        LocalDateTime createdAt) {
+        this(id, reservationId, guestName, roomName, amount, method, reference, proof,
+                createdAt, null, null);
+    }
+
+    /** Backwards-compatible constructor for claims with an installment label but no term. */
+    public DepositClaim(int id, int reservationId, String guestName, String roomName,
+                        BigDecimal amount, PaymentMethod method, String reference, String proof,
+                        LocalDateTime createdAt, InstallmentType installmentType) {
+        this(id, reservationId, guestName, roomName, amount, method, reference, proof,
+                createdAt, installmentType, null);
+    }
 }

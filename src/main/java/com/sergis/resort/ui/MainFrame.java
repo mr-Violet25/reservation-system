@@ -657,7 +657,7 @@ public final class MainFrame extends JFrame {
         LocalDateTime now = LocalDateTime.now();
         dateLabel.setText(now.format(DateTimeFormatter.ofPattern("EEE · MMM d", Locale.ENGLISH))
                 .toUpperCase(Locale.ROOT));
-        clockLabel.setText(now.format(DateTimeFormatter.ofPattern("HH:mm")));
+        clockLabel.setText(now.format(DateTimeFormatter.ofPattern("h:mm a")));
     }
 
     private static String initials(String fullName) {

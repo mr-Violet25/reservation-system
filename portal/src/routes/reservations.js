@@ -209,6 +209,12 @@ router.post('/', async (req, res, next) => {
   const claimAmount = Number(depositAmount);
   const claimMethod = text(depositMethod).toUpperCase();
   const claimReference = text(depositReference);
+  const claimType = text(req.body && (req.body.depositType || req.body.installmentType)).toUpperCase() || 'DOWN_PAYMENT';
+  const claimMonths = Number(req.body && req.body.depositTerm);
+  const allowedClaimTypes = new Set(['DOWN_PAYMENT', 'INSTALLMENT', 'FINAL_SETTLEMENT', 'OTHER']);
+  if (!allowedClaimTypes.has(claimType)) {
+    return res.status(400).json({ error: 'That payment type is not recognised.' });
+  }
   let claim = null;
   if (depositAmount !== undefined && depositAmount !== null && depositAmount !== '') {
     if (!Number.isFinite(claimAmount) || claimAmount <= 0) {
@@ -220,7 +226,8 @@ router.post('/', async (req, res, next) => {
     if (!claimReference || claimReference.length > MAX_DEPOSIT_REFERENCE) {
       return res.status(400).json({ error: 'Enter the deposit reference number.' });
     }
-    claim = { amount: Math.round(claimAmount * 100) / 100, method: claimMethod, reference: claimReference };
+    claim = { amount: Math.round(claimAmount * 100) / 100, method: claimMethod, reference: claimReference, type: claimType,
+      months: Number.isFinite(claimMonths) && claimMonths > 0 ? claimMonths : null };
   }
 
   const checkInStr = isoDate(inDate);
@@ -354,7 +361,7 @@ router.post('/', async (req, res, next) => {
     // half the total and cannot exceed it.
     if (claim) {
       const minimumClaim = Math.round(quote.total * 50) / 100;
-      if (claim.amount < minimumClaim) {
+      if (claim.type === 'DOWN_PAYMENT' && claim.amount < minimumClaim) {
         await connection.rollback();
         return res.status(400).json({
           error: `A downpayment of at least ${peso(minimumClaim)} (50% of the total) is required to hold the room.`
@@ -401,10 +408,20 @@ router.post('/', async (req, res, next) => {
         });
       }
       await connection.query(
-        `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
-         VALUES (?, ?, ?, ?, ?)`,
-        [reservationId, claim.amount, claim.method, claim.reference, proof]
-      );
+        `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof, installment_type, installment_months)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [reservationId, claim.amount, claim.method, claim.reference, proof, claim.type, claim.months]
+      ).catch(async (err) => {
+        const msg = String(err && err.message || '').toLowerCase();
+        if (!(msg.includes('unknown column'))) {
+          throw err;
+        }
+        await connection.query(
+          `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
+           VALUES (?, ?, ?, ?, ?)`,
+          [reservationId, claim.amount, claim.method, claim.reference, proof]
+        );
+      });
     }
 
     // The desktop app records every change in audit_log in the same transaction; an
@@ -484,11 +501,11 @@ async function cancelWindowHours() {
  */
 async function findBooking(reference, contact) {
   const normalized = normalizeReference(reference);
-  // The reference is printed on slips and sent by email, so it is not a secret on
-  // its own: the caller must also prove they know the email or mobile number used
-  // to book, exactly as the privacy notice promises.
+  // A booking reference alone is now enough to look the booking up. The contact,
+  // when supplied, is still checked so an older client that sends it keeps
+  // working; when it is missing the lookup is by reference only.
   const contactValue = contact == null ? '' : String(contact).trim();
-  if (!normalized || !contactValue) {
+  if (!normalized) {
     return null;
   }
   const params = [normalized];
@@ -504,8 +521,10 @@ async function findBooking(reference, contact) {
        JOIN rooms rm ON rm.id = r.room_id
        JOIN guests g ON g.id = r.guest_id
       WHERE r.booking_reference = ?`;
-  sql += `\n        AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
-  params.push(contactValue, contactValue);
+  if (contactValue) {
+    sql += `\n        AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
+    params.push(contactValue, contactValue);
+  }
   sql += `\n      LIMIT 1`;
   const [rows] = await pool.query(sql, params);
   return rows[0] || null;
@@ -590,11 +609,6 @@ router.get('/lookup', async (req, res, next) => {
   if (!reference) {
     return res.status(400).json({ error: 'Enter your booking reference.' });
   }
-  if (!text(contact)) {
-    return res.status(400).json({
-      error: 'Enter the email address or mobile number used to book.'
-    });
-  }
   try {
     const row = await findBooking(reference, contact);
     if (!row) {
@@ -621,11 +635,6 @@ router.post('/:reference/cancel', async (req, res, next) => {
   }
   const { reference } = req.params;
   const contact = text(req.body && req.body.contact);
-  if (!contact) {
-    return res.status(400).json({
-      error: 'Enter the email address or mobile number used to book.'
-    });
-  }
 
   let connection;
   try {
@@ -640,8 +649,10 @@ router.post('/:reference/cancel', async (req, res, next) => {
          JOIN rooms rm ON rm.id = r.room_id
          JOIN guests g ON g.id = r.guest_id
         WHERE r.booking_reference = ?`;
-    cancelSql += `\n          AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
-    cancelParams.push(contact, contact);
+    if (contact) {
+      cancelSql += `\n          AND (LOWER(g.email) = LOWER(?) OR REPLACE(REPLACE(g.phone, ' ', ''), '-', '') = REPLACE(REPLACE(?, ' ', ''), '-', ''))`;
+      cancelParams.push(contact, contact);
+    }
     cancelSql += `\n        LIMIT 1\n        FOR UPDATE`;
     const [rows] = await connection.query(cancelSql, cancelParams);
     if (rows.length === 0) {
@@ -743,10 +754,12 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
   const method = text(req.body && req.body.method).toUpperCase();
   const reference = text(req.body && req.body.reference);
   const proof = text(req.body && req.body.proof) || null;
-  if (!contact) {
-    return res.status(400).json({
-      error: 'Enter the email address or mobile number used to book.'
-    });
+  const installmentType = text(req.body && req.body.installmentType).toUpperCase() || 'DOWN_PAYMENT';
+  const installmentMonths = Number(req.body && req.body.installmentMonths);
+  const months = Number.isFinite(installmentMonths) && installmentMonths > 0 ? installmentMonths : null;
+  const allowedInstallmentTypes = new Set(['DOWN_PAYMENT', 'INSTALLMENT', 'FINAL_SETTLEMENT', 'OTHER']);
+  if (!allowedInstallmentTypes.has(installmentType)) {
+    return res.status(400).json({ error: 'That payment type is not recognised.' });
   }
   if (proof && (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(proof)
       || proof.length > MAX_PROOF_CHARS)) {
@@ -774,7 +787,7 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
     const total = Number(row.total);
     const claimed = Math.round(amount * 100) / 100;
     const minimum = Math.round(total * 50) / 100;
-    if (claimed < minimum) {
+    if (installmentType === 'DOWN_PAYMENT' && claimed < minimum) {
       return res.status(400).json({
         error: `A downpayment of at least ${peso(minimum)} (50% of the total) is required to hold the room.`
       });
@@ -792,20 +805,39 @@ router.post('/:reference/deposit-claim', async (req, res, next) => {
     let result;
     try {
       [result] = await pool.query(
-        `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
-         VALUES (?, ?, ?, ?, ?)`,
-        [row.id, claimed, method, reference, proof]
+        `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof, installment_type, installment_months)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [row.id, claimed, method, reference, proof, installmentType, months]
       );
     } catch (insertErr) {
       const msg = String(insertErr && insertErr.message || '').toLowerCase();
-      if (!(msg.includes('unknown column') && msg.includes('proof'))) {
+      if (msg.includes('unknown column')) {
+        try {
+          [result] = await pool.query(
+            `INSERT INTO deposit_claims (reservation_id, amount, method, reference, proof)
+             VALUES (?, ?, ?, ?, ?)`,
+            [row.id, claimed, method, reference, proof]
+          );
+        } catch (proofErr) {
+          const pmsg = String(proofErr && proofErr.message || '').toLowerCase();
+          if (!(pmsg.includes('unknown column') && pmsg.includes('proof'))) {
+            throw proofErr;
+          }
+          [result] = await pool.query(
+            `INSERT INTO deposit_claims (reservation_id, amount, method, reference)
+             VALUES (?, ?, ?, ?)`,
+            [row.id, claimed, method, reference]
+          );
+        }
+      } else if (msg.includes('unknown column') && msg.includes('proof')) {
+        [result] = await pool.query(
+          `INSERT INTO deposit_claims (reservation_id, amount, method, reference)
+           VALUES (?, ?, ?, ?)`,
+          [row.id, claimed, method, reference]
+        );
+      } else {
         throw insertErr;
       }
-      [result] = await pool.query(
-        `INSERT INTO deposit_claims (reservation_id, amount, method, reference)
-         VALUES (?, ?, ?, ?)`,
-        [row.id, claimed, method, reference]
-      );
     }
     return res.status(201).json({ claimId: result.insertId });
   } catch (err) {

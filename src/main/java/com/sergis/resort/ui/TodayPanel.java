@@ -167,7 +167,7 @@ public final class TodayPanel extends JPanel implements Refreshable {
         Ui.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {160, 120, 130, 130, 55, 100, 100, 100, 110};
+        int[] widths = {160, 120, 130, 130, 55, 100, 100, 100, 110, 110};
         for (int column = 0; column < widths.length; column++) {
             table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
@@ -376,7 +376,7 @@ public final class TodayPanel extends JPanel implements Refreshable {
     private void updateButtons() {
         ReservationListItem selected = selected();
         checkInButton.setEnabled(selected != null && selected.status() == ReservationStatus.CONFIRMED
-                && selected.balance().signum() <= 0);
+                && (selected.installment() || selected.balance().signum() <= 0));
         checkOutButton.setEnabled(selected != null && selected.status() == ReservationStatus.CHECKED_IN);
         paymentButton.setEnabled(true);
     }

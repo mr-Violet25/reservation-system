@@ -27,6 +27,19 @@ let siteLoaded = false;
 /** The gallery grid shows at most nine photos (three rows of three). */
 const GALLERY_LIMIT = 9;
 
+/** A receipt photo must be no larger than 1 MB. */
+const MAX_PROOF_BYTES = 1024 * 1024;
+
+/** Reads a File into a base64 data URL. */
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Could not read that photo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 /** Fetch the editable page copy and gallery from the shared DB. */
 async function fetchSite() {
   try {
@@ -2241,11 +2254,17 @@ function initBooking() {
       const el = document.createElement('div');
       el.dataset.roomId = String(room.id);
       el.className = `room-option${isSelected ? ' selected' : ''}`;
+      const seasonalLabel = (pricing && pricing.seasonalLabel) ? pricing.seasonalLabel : null;
+      const seasonalAdjustment = (pricing && typeof pricing.seasonalAdjustment === 'number') ? pricing.seasonalAdjustment : 0;
+      const seasonalBadge = seasonalLabel
+        ? `<span class="seasonal-badge ${seasonalAdjustment > 0 ? 'seasonal-badge--peak' : 'seasonal-badge--promo'}">${escapeHtml(seasonalLabel)}${seasonalAdjustment !== 0 ? ` (${seasonalAdjustment > 0 ? '+' : ''}${formatMoney(seasonalAdjustment)})` : ''}</span>`
+        : '';
       el.innerHTML = `
         <div class="room-option-header">
           <span class="room-option__mark" aria-hidden="true"></span>
           <h5>${escapeHtml(displayName)}</h5>
           <span class="opt-rate">${formatMoney(nightly)} / night</span>
+          ${seasonalBadge}
         </div>
         ${displayHighlights ? `<p>${escapeHtml(displayHighlights)}</p>` : ''}
         <div class="room-option-meta" style="margin-top:0.5rem;">
@@ -2318,7 +2337,10 @@ function initBooking() {
     const consent = document.getElementById('guest-consent');
     const depositAmount = document.getElementById('deposit-amount').value.trim();
     const depositMethod = document.getElementById('deposit-method').value;
+    const depositType = document.getElementById('deposit-type')?.value || 'DOWN_PAYMENT';
     const depositReference = document.getElementById('deposit-reference').value.trim();
+    const depositProofInput = document.getElementById('deposit-proof');
+    const depositProofFile = depositProofInput && depositProofInput.files ? depositProofInput.files[0] : null;
 
     let hasError = false;
 
@@ -2344,8 +2366,16 @@ function initBooking() {
       } else if (!depositReference) {
         showMsg(msg, 'Enter the deposit reference number.', 'error'); hasError = true;
       }
-    } else if (depositMethod || depositReference) {
+    } else if (depositMethod || depositReference || depositProofFile) {
       showMsg(msg, 'Enter the deposit amount, or clear the deposit fields.', 'error'); hasError = true;
+    }
+
+    // A receipt photo needs a deposit claim to attach to.
+    if (depositProofFile && !depositAmount) {
+      showMsg(msg, 'Enter the deposit details, or clear the receipt photo.', 'error'); hasError = true;
+    }
+    if (depositProofFile && depositProofFile.size > MAX_PROOF_BYTES) {
+      showMsg(msg, 'That photo is over 1 MB. Please choose a smaller image.', 'error'); hasError = true;
     }
 
     if (hasError) return;
@@ -2366,7 +2396,23 @@ function initBooking() {
     if (depositAmount) {
       payload.depositAmount = Number(depositAmount);
       payload.depositMethod = depositMethod;
+      payload.depositType = depositType;
+      if (depositType === 'INSTALLMENT') {
+        const termEl = document.getElementById('deposit-term');
+        payload.depositTerm = termEl ? Number(termEl.value) : 3;
+      }
       payload.depositReference = depositReference;
+      if (depositProofFile) {
+        try {
+          payload.depositProof = await readAsDataUrl(depositProofFile);
+        } catch (err) {
+          showMsg(msg, 'That photo could not be read. Try another image.', 'error');
+          bookingSubmitting = false;
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = 'Submit booking request';
+          return;
+        }
+      }
     }
 
     bookingSubmitting = true;
@@ -2489,13 +2535,45 @@ function updateSummary() {
   els.summaryNights.textContent = `${computedNights} night${computedNights !== 1 ? 's' : ''}`;
   els.summaryGuests.textContent = `${numGuests} guest${numGuests !== 1 ? 's' : ''}`;
   els.summaryRoom.textContent = selectedRoomName || '—';
+  const summaryService = document.getElementById('summary-service');
+  const summaryTax = document.getElementById('summary-tax');
+  const summarySeasonal = document.getElementById('summary-seasonal');
+  const summarySeasonalRow = document.getElementById('summary-seasonal-row');
+  if (summaryService) {
+    summaryService.textContent = selectedRoomPricing
+      ? formatMoney(selectedRoomPricing.serviceCharge)
+      : '—';
+  }
+  if (summaryTax) {
+    summaryTax.textContent = selectedRoomPricing
+      ? formatMoney(selectedRoomPricing.tax)
+      : '—';
+  }
+  if (summarySeasonal) {
+    const adj = selectedRoomPricing && typeof selectedRoomPricing.seasonalAdjustment === 'number'
+      ? Number(selectedRoomPricing.seasonalAdjustment) : 0;
+    summarySeasonal.textContent = selectedRoomPricing ? formatMoney(adj) : '—';
+    if (summarySeasonalRow) {
+      summarySeasonalRow.style.display = (selectedRoomPricing && adj !== 0) ? '' : 'none';
+    }
+  }
   els.summaryTotal.textContent = formatMoney(estimatedTotal);
   const requiredDeposit = Math.round(estimatedTotal * 0.5 * 100) / 100;
   const summaryDeposit = document.getElementById('summary-deposit');
   if (summaryDeposit) summaryDeposit.textContent = formatMoney(requiredDeposit);
-  const depositAmountInput = document.getElementById('deposit-amount');
-  if (depositAmountInput && !depositAmountInput.value) {
-    depositAmountInput.value = requiredDeposit.toFixed(2);
+  const summaryBalance = document.getElementById('summary-balance');
+  if (summaryBalance) summaryBalance.textContent = formatMoney(estimatedTotal - requiredDeposit);
+  const summaryPlan = document.getElementById('summary-plan');
+  if (summaryPlan) {
+    const adj = selectedRoomPricing && typeof selectedRoomPricing.seasonalAdjustment === 'number'
+      ? Number(selectedRoomPricing.seasonalAdjustment) : 0;
+    const seasonalNote = adj !== 0
+      ? ` Subtotal already includes the seasonal rate adjustment (${adj > 0 ? '+' : ''}${formatMoney(adj)}).`
+      : '';
+    summaryPlan.textContent = `Installment plan: 50% downpayment now to hold the room, balance due at the resort.${seasonalNote}`;
+  }
+  if (typeof refreshDepositAmount === 'function') {
+    refreshDepositAmount();
   }
 }
 
@@ -2505,8 +2583,16 @@ function showDepositModal() {
   const requiredDeposit = Math.round(estimatedTotal * 0.5 * 100) / 100;
   const totalEl = document.getElementById('deposit-total');
   const amountEl = document.getElementById('deposit-amount-display');
+  const seasonalEl = document.getElementById('deposit-seasonal');
+  const seasonalRow = document.getElementById('deposit-seasonal-row');
   if (totalEl) totalEl.textContent = formatMoney(estimatedTotal);
   if (amountEl) amountEl.textContent = formatMoney(requiredDeposit);
+  if (seasonalEl) {
+    const adj = selectedRoomPricing && typeof selectedRoomPricing.seasonalAdjustment === 'number'
+      ? Number(selectedRoomPricing.seasonalAdjustment) : 0;
+    seasonalEl.textContent = formatMoney(adj);
+    if (seasonalRow) seasonalRow.style.display = adj !== 0 ? '' : 'none';
+  }
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
@@ -2553,3 +2639,79 @@ function renderStars(ratingOutOf10) {
   }
   return html;
 }
+
+/* ── Installment plan toggle in the booking deposit box ─────────────── */
+(function () {
+  const typeEl = document.getElementById('deposit-type');
+  const termGroup = document.getElementById('deposit-term-group');
+  const termEl = document.getElementById('deposit-term');
+  const monthlyEl = document.getElementById('deposit-monthly');
+  const amountEl = document.getElementById('deposit-amount');
+  if (!typeEl) return;
+
+  function updatePlan() {
+    const isInstallment = typeEl.value === 'INSTALLMENT';
+    if (termGroup) termGroup.hidden = !isInstallment;
+    if (!monthlyEl) return;
+    if (!isInstallment) {
+      monthlyEl.hidden = true;
+      monthlyEl.textContent = '';
+      return;
+    }
+    const term = termEl ? Number(termEl.value) || 3 : 3;
+    const amount = amountEl ? Number(amountEl.value) : 0;
+    if (amount > 0 && term > 0) {
+      const monthly = Math.round((amount / term) * 100) / 100;
+      monthlyEl.textContent = `Monthly installment: ₱${monthly.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} over ${term} months.`;
+      monthlyEl.hidden = false;
+    } else {
+      monthlyEl.hidden = true;
+    }
+  }
+
+  typeEl.addEventListener('change', updatePlan);
+  if (termEl) termEl.addEventListener('change', updatePlan);
+  if (amountEl) amountEl.addEventListener('input', updatePlan);
+  updatePlan();
+})();
+
+function refreshDepositAmount() {
+  const typeEl = document.getElementById('deposit-type');
+  const termEl = document.getElementById('deposit-term');
+  const amountEl = document.getElementById('deposit-amount');
+  const monthlyEl = document.getElementById('deposit-monthly');
+  const termGroup = document.getElementById('deposit-term-group');
+  if (!typeEl || !amountEl) return;
+  const total = Number(estimatedTotal) || 0;
+  const requiredDeposit = Math.round(total * 0.5 * 100) / 100;
+  const isInstallment = typeEl.value === 'INSTALLMENT';
+  const isDown = typeEl.value === 'DOWN_PAYMENT';
+  if (termGroup) termGroup.hidden = !isInstallment;
+  if (isDown) {
+    amountEl.value = requiredDeposit.toFixed(2);
+    amountEl.readOnly = true;
+  } else if (isInstallment) {
+    const term = termEl ? (Number(termEl.value) || 3) : 3;
+    const monthly = Math.round((total / term) * 100) / 100;
+    amountEl.value = monthly.toFixed(2);
+    amountEl.readOnly = true;
+    if (monthlyEl) {
+      monthlyEl.textContent = `Monthly installment: ₱${monthly.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} over ${term} months.`;
+      monthlyEl.hidden = false;
+    }
+  } else {
+    amountEl.readOnly = false;
+    if (monthlyEl) { monthlyEl.hidden = true; monthlyEl.textContent = ''; }
+  }
+}
+
+(function () {
+  const typeEl = document.getElementById('deposit-type');
+  const termEl = document.getElementById('deposit-term');
+  const amountEl = document.getElementById('deposit-amount');
+  if (!typeEl) return;
+  typeEl.addEventListener('change', refreshDepositAmount);
+  if (termEl) termEl.addEventListener('change', refreshDepositAmount);
+  if (amountEl) amountEl.addEventListener('input', function () { /* keep manual edits for non-locked types */ });
+  refreshDepositAmount();
+})();

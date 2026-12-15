@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="style.css?v=5" />
   <link rel="stylesheet" href="coastline.css?v=9" />
-  <link rel="stylesheet" href="booking.css?v=8" />
+  <link rel="stylesheet" href="booking.css?v=10" />
 </head>
 <body class="booking-page">
   <header class="site-header booking-header">
@@ -34,136 +34,161 @@
     </div>
   </header>
 
-  <main class="shell booking-shell" id="main-content">
-    <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
-    <h1 class="booking-title">Find your booking</h1>
-    <p class="booking-lead">
-      Enter the reference from your confirmation email and the email address or mobile number
-      you booked with. You can view, print, pay a downpayment or cancel it here.
-    </p>
+  <main class="shell booking-shell" id="main-content" hidden></main>
 
-    <form class="booking-lookup" id="lookup-form" novalidate>
-      <div class="booking-lookup__fields">
-        <div class="booking-lookup__field">
-          <label for="lookup-reference">Booking reference</label>
-          <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
-                 autocomplete="off" spellcheck="false" maxlength="20" required />
-        </div>
-        <div class="booking-lookup__field">
-          <label for="lookup-contact">Email or mobile used to book</label>
-          <input type="text" id="lookup-contact" name="contact" maxlength="100"
-                 autocomplete="email" required />
-        </div>
-      </div>
-      <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
-    </form>
+  <!-- ======================== BOOKING LOOKUP MODAL ======================== -->
+  <div class="availability-modal booking-lookup-modal" id="booking-lookup-modal" aria-hidden="true">
+    <div class="availability-backdrop" data-booking-lookup-close></div>
 
-    <p class="booking-error" id="lookup-error" role="alert" hidden></p>
+    <div class="availability-dialog booking-lookup-dialog" role="dialog" aria-modal="true" aria-labelledby="booking-lookup-title" aria-describedby="booking-lookup-lead">
+      <button class="availability-close" type="button" data-booking-lookup-close aria-label="Close booking lookup">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
 
-    <section class="booking-card" id="booking-card" hidden aria-live="polite">
-      <header class="booking-card__head">
-        <div>
-          <p class="booking-card__label">Booking reference</p>
-          <p class="booking-card__reference" id="card-reference">&mdash;</p>
-        </div>
-        <span class="booking-status" id="card-status">&mdash;</span>
-      </header>
-
-      <div class="booking-card__grid">
-        <div>
-          <p class="booking-card__label">Room</p>
-          <p id="card-room">&mdash;</p>
-        </div>
-        <div>
-          <p class="booking-card__label">Guest</p>
-          <p id="card-guest">&mdash;</p>
-        </div>
-        <div>
-          <p class="booking-card__label">Check-in</p>
-          <p id="card-checkin">&mdash;</p>
-        </div>
-        <div>
-          <p class="booking-card__label">Check-out</p>
-          <p id="card-checkout">&mdash;</p>
-        </div>
-        <div>
-          <p class="booking-card__label">Guests</p>
-          <p id="card-guests">&mdash;</p>
-        </div>
-        <div>
-          <p class="booking-card__label">Contact</p>
-          <p id="card-contact">&mdash;</p>
-        </div>
-      </div>
-
-      <table class="booking-totals">
-        <tbody>
-          <tr><th scope="row">Room total</th><td id="card-nightly">&mdash;</td></tr>
-          <tr id="card-service-row" hidden><th scope="row">Service charge</th><td id="card-service">&mdash;</td></tr>
-          <tr id="card-tax-row" hidden><th scope="row">Tax</th><td id="card-tax">&mdash;</td></tr>
-          <tr class="booking-totals__total"><th scope="row">Total</th><td id="card-total">&mdash;</td></tr>
-          <tr><th scope="row">Paid at front desk</th><td id="card-paid">&mdash;</td></tr>
-          <tr><th scope="row">Balance due</th><td id="card-balance">&mdash;</td></tr>
-        </tbody>
-      </table>
-
-      <p class="booking-card__note" id="card-note" hidden></p>
-
-      <div class="booking-actions">
-        <button type="button" class="btn btn-outline" id="print-booking">
-          <i class="fa-solid fa-print" aria-hidden="true"></i> Print confirmation
-        </button>
-        <button type="button" class="btn btn-danger" id="cancel-booking" hidden>
-          Cancel booking
-        </button>
-      </div>
-      <p class="booking-policy" id="cancel-policy"></p>
-
-      <form class="booking-claim" id="claim-form" hidden novalidate>
-        <h2 class="booking-claim__title">Paid a downpayment?</h2>
-        <p class="booking-claim__lead">
-          Declare your GCash, Maya or bank transfer so the front desk can verify it. At least
-          50% of the total is required to hold the room.
+      <div class="booking-lookup-head">
+        <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
+        <h2 class="booking-title" id="booking-lookup-title">Find your booking</h2>
+        <p class="booking-lead" id="booking-lookup-lead">
+          Enter the reference from your confirmation email. You can view, print, pay a downpayment or cancel it here.
         </p>
-        <div class="booking-claim__grid">
+      </div>
+
+      <form class="booking-lookup" id="lookup-form" novalidate>
+        <div class="booking-lookup__fields">
           <div class="booking-lookup__field">
-            <label for="claim-amount">Amount (PHP)</label>
-            <input type="number" id="claim-amount" min="1" step="0.01" required />
-          </div>
-          <div class="booking-lookup__field">
-            <label for="claim-method">Paid via</label>
-            <select id="claim-method" required>
-              <option value="GCASH">GCash</option>
-              <option value="MAYA">Maya</option>
-              <option value="BANK_TRANSFER">Bank transfer</option>
-              <option value="CARD">Card</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </div>
-          <div class="booking-lookup__field">
-            <label for="claim-reference">Deposit reference</label>
-            <input type="text" id="claim-reference" maxlength="60" required />
-          </div>
-          <div class="booking-lookup__field">
-            <label for="claim-proof">Receipt photo (optional, up to 1 MB)</label>
-            <input type="file" id="claim-proof"
-                   accept="image/png,image/jpeg,image/webp,image/gif" />
+            <label for="lookup-reference">Booking reference</label>
+            <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
+                   autocomplete="off" spellcheck="false" maxlength="20" required />
           </div>
         </div>
-        <p class="booking-error" id="claim-error" role="alert" hidden></p>
-        <p class="booking-card__note" id="claim-note" hidden></p>
-        <button type="submit" class="btn btn-primary" id="claim-submit">Submit downpayment</button>
+        <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
       </form>
-    </section>
 
-    <p class="booking-back"><a href="index.html">&larr; Back to the website</a></p>
-  </main>
+      <p class="booking-error" id="lookup-error" role="alert" hidden></p>
+
+      <section class="booking-card" id="booking-card" hidden aria-live="polite">
+        <header class="booking-card__head">
+          <div>
+            <p class="booking-card__label">Booking reference</p>
+            <p class="booking-card__reference" id="card-reference">&mdash;</p>
+          </div>
+          <span class="booking-status" id="card-status">&mdash;</span>
+        </header>
+
+        <div class="booking-card__grid">
+          <div>
+            <p class="booking-card__label">Room</p>
+            <p id="card-room">&mdash;</p>
+          </div>
+          <div>
+            <p class="booking-card__label">Guest</p>
+            <p id="card-guest">&mdash;</p>
+          </div>
+          <div>
+            <p class="booking-card__label">Check-in</p>
+            <p id="card-checkin">&mdash;</p>
+          </div>
+          <div>
+            <p class="booking-card__label">Check-out</p>
+            <p id="card-checkout">&mdash;</p>
+          </div>
+          <div>
+            <p class="booking-card__label">Guests</p>
+            <p id="card-guests">&mdash;</p>
+          </div>
+          <div>
+            <p class="booking-card__label">Contact</p>
+            <p id="card-contact">&mdash;</p>
+          </div>
+        </div>
+
+        <table class="booking-totals">
+          <tbody>
+            <tr><th scope="row">Room total</th><td id="card-nightly">&mdash;</td></tr>
+            <tr id="card-service-row" hidden><th scope="row">Service charge</th><td id="card-service">&mdash;</td></tr>
+            <tr id="card-tax-row" hidden><th scope="row">Tax</th><td id="card-tax">&mdash;</td></tr>
+            <tr class="booking-totals__total"><th scope="row">Total</th><td id="card-total">&mdash;</td></tr>
+            <tr><th scope="row">Paid at front desk</th><td id="card-paid">&mdash;</td></tr>
+            <tr><th scope="row">Balance due</th><td id="card-balance">&mdash;</td></tr>
+          </tbody>
+        </table>
+
+        <p class="booking-card__note" id="card-note" hidden></p>
+
+        <div class="booking-actions">
+          <button type="button" class="btn btn-outline" id="print-booking">
+            <i class="fa-solid fa-print" aria-hidden="true"></i> Print confirmation
+          </button>
+          <button type="button" class="btn btn-danger" id="cancel-booking" hidden>
+            Cancel booking
+          </button>
+        </div>
+        <p class="booking-policy" id="cancel-policy"></p>
+
+        <form class="booking-claim" id="claim-form" hidden novalidate>
+          <h2 class="booking-claim__title">Paid a downpayment?</h2>
+          <p class="booking-claim__lead">
+            Declare your GCash, Maya or bank transfer so the front desk can verify it. At least
+            50% of the total is required to hold the room.
+          </p>
+          <p class="booking-card__note" id="claim-plan">
+            Installment plan: 50% downpayment to hold the room, the balance is due at the resort.
+          </p>
+          <div class="booking-claim__grid">
+            <div class="booking-lookup__field">
+              <label for="claim-amount">Amount (PHP)</label>
+              <input type="number" id="claim-amount" min="1" step="0.01" required />
+            </div>
+            <div class="booking-lookup__field">
+              <label for="claim-type">Payment type</label>
+              <select id="claim-type" required>
+                <option value="DOWN_PAYMENT">Down payment</option>
+                <option value="INSTALLMENT">Installment</option>
+                <option value="FINAL_SETTLEMENT">Final settlement</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
+            <div class="booking-lookup__field" id="claim-term-group" hidden>
+              <label for="claim-term">Installment term (months)</label>
+              <select id="claim-term">
+                <option value="3">3 months</option>
+                <option value="6">6 months</option>
+                <option value="12">12 months</option>
+              </select>
+            </div>
+            <div class="booking-lookup__field">
+              <label for="claim-method">Paid via</label>
+              <select id="claim-method" required>
+                <option value="GCASH">GCash</option>
+                <option value="MAYA">Maya</option>
+                <option value="BANK_TRANSFER">Bank transfer</option>
+                <option value="CARD">Card</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
+            <div class="booking-lookup__field">
+              <label for="claim-reference">Deposit reference</label>
+              <input type="text" id="claim-reference" maxlength="60" required />
+            </div>
+            <div class="booking-lookup__field">
+              <label for="claim-proof">Receipt photo (optional, up to 1 MB)</label>
+              <input type="file" id="claim-proof"
+                     accept="image/png,image/jpeg,image/webp,image/gif" />
+            </div>
+          </div>
+          <p class="booking-error" id="claim-error" role="alert" hidden></p>
+          <p class="booking-card__note" id="claim-note" hidden></p>
+          <button type="submit" class="btn btn-primary" id="claim-submit">Submit downpayment</button>
+        </form>
+      </section>
+    </div>
+  </div>
 
   <footer class="booking-footer">
     <p>Sergi's Beach Resort and Hotel &middot; Sitio Buaya, Barangay Sabang, Palompon, Leyte</p>
     <p><a href="privacy.html">Privacy notice</a></p>
   </footer>
 
-  <script src="booking.js?v=7"></script>
+  <script src="booking.js?v=11"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@ import java.util.List;
 public final class AuditTableModel extends AbstractTableModel {
 
     private static final String[] COLUMNS = {"When", "User", "Action", "Entity", "Details"};
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, yyyy HH:mm:ss");
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("MMM d, yyyy h:mm:ss a");
 
     private List<AuditEntry> rows = new ArrayList<>();
 

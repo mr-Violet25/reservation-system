@@ -12,7 +12,7 @@ public final class StayTableModel extends AbstractTableModel {
 
     private static final String[] COLUMNS = {
             "Guest", "Room", "Check-in", "Check-out", "Guests",
-            "Total", "Paid", "Balance", "Status"
+            "Total", "Paid", "Balance", "Status", "Plan"
     };
 
     private List<ReservationListItem> rows = new ArrayList<>();
@@ -63,6 +63,7 @@ public final class StayTableModel extends AbstractTableModel {
             case 6 -> row.paid();
             case 7 -> row.balance();
             case 8 -> row.status().name();
+            case 9 -> row.installment() ? "Installment" : "Standard";
             default -> "";
         };
     }

@@ -6,6 +6,7 @@ import com.github.lgooddatepicker.components.TimePicker;
 import com.github.lgooddatepicker.components.TimePickerSettings;
 import com.sergis.resort.Services;
 import com.sergis.resort.model.Guest;
+import com.sergis.resort.model.InstallmentType;
 import com.sergis.resort.model.PaymentMethod;
 import com.sergis.resort.model.Reservation;
 import com.sergis.resort.model.Room;
@@ -45,6 +46,7 @@ import java.awt.Insets;
 import java.awt.SystemColor;
 import java.awt.Window;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -71,11 +73,16 @@ public final class ReservationDialog extends JDialog {
     private final JTextField discountField = new JTextField("0", 6);
     private final JTextField depositField = new JTextField("0", 10);
     private final JComboBox<PaymentMethod> depositMethodCombo = new JComboBox<>(PaymentMethod.values());
+    private final JComboBox<InstallmentType> depositInstallmentCombo = new JComboBox<>(InstallmentType.values());
+    private final JComboBox<Integer> depositMonthsCombo = new JComboBox<>(new Integer[] { 3, 6, 12 });
+    private final JPanel depositMonthsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
     private final JTextField depositReferenceField = new JTextField(12);
     private final JTextArea notesArea = new JTextArea(3, 28);
+    private final JTextField packagesField = new JTextField(28);
 
     private final JLabel nightsValue = new JLabel("-");
     private final JLabel subtotalValue = new JLabel("-");
+    private final JLabel seasonalValue = new JLabel("-");
     private final JLabel discountValue = new JLabel("-");
     private final JLabel serviceChargeValue = new JLabel("-");
     private final JLabel taxValue = new JLabel("-");
@@ -84,6 +91,7 @@ public final class ReservationDialog extends JDialog {
     private final JButton saveButton = new JButton("Save");
     private final Timer quoteTimer;
 
+    private BigDecimal currentTotal = BigDecimal.ZERO;
     private Integer pendingGuestId;
     private Integer pendingRoomId;
     private int availabilityGeneration;
@@ -202,13 +210,26 @@ public final class ReservationDialog extends JDialog {
         addRow(form, constraints, 5, "Discount", discountPanel);
 
         if (existing == null) {
+            JPanel depositWrapper = new JPanel();
+            depositWrapper.setLayout(new BoxLayout(depositWrapper, BoxLayout.Y_AXIS));
+            depositWrapper.setOpaque(false);
             JPanel depositPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+            depositPanel.setOpaque(false);
             depositPanel.add(new JLabel("₱"));
             depositPanel.add(depositField);
             depositPanel.add(depositMethodCombo);
             depositPanel.add(new JLabel("ref."));
             depositPanel.add(depositReferenceField);
-            addRow(form, constraints, 6, "Deposit", depositPanel);
+            depositWrapper.add(depositPanel);
+            JPanel typePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+            typePanel.setOpaque(false);
+            typePanel.add(new JLabel("Type"));
+            typePanel.add(depositInstallmentCombo);
+            depositMonthsPanel.add(depositMonthsCombo);
+            depositMonthsPanel.setOpaque(false);
+            typePanel.add(depositMonthsPanel);
+            depositWrapper.add(typePanel);
+            addRow(form, constraints, 6, "Deposit", depositWrapper);
         }
 
         constraints.gridy = 7;
@@ -221,6 +242,14 @@ public final class ReservationDialog extends JDialog {
         notesArea.setWrapStyleWord(true);
         form.add(new JScrollPane(notesArea), constraints);
         constraints.anchor = GridBagConstraints.WEST;
+
+        constraints.gridy = 8;
+        constraints.gridx = 0;
+        constraints.anchor = GridBagConstraints.WEST;
+        form.add(new JLabel("Packages"), constraints);
+        constraints.gridx = 1;
+        packagesField.setToolTipText("Catering / audio packages for the event sheet");
+        form.add(packagesField, constraints);
 
         JPanel summary = new JPanel();
         summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
@@ -235,6 +264,7 @@ public final class ReservationDialog extends JDialog {
         summary.add(Box.createVerticalStrut(6));
         summary.add(summaryRow("Nights", nightsValue));
         summary.add(summaryRow("Subtotal", subtotalValue));
+        summary.add(summaryRow("Seasonal adjustment", seasonalValue));
         summary.add(summaryRow("Discount", discountValue));
         summary.add(summaryRow("Service charge", serviceChargeValue));
         summary.add(summaryRow("Tax", taxValue));
@@ -355,6 +385,14 @@ public final class ReservationDialog extends JDialog {
             }
         });
         guestSearchField.addActionListener(e -> findGuests());
+        if (existing == null) {
+            depositInstallmentCombo.addActionListener(e -> {
+                updateDepositInstallmentFields();
+                splitDeposit();
+            });
+            depositMonthsCombo.addActionListener(e -> splitDeposit());
+            updateDepositInstallmentFields();
+        }
         newGuestButton.addActionListener(e -> {
             Guest created = GuestDialog.show(this, services, actor, null);
             if (created != null) {
@@ -377,6 +415,7 @@ public final class ReservationDialog extends JDialog {
                     guestCountSpinner.setValue(reservation.numGuests());
                     discountField.setText(reservation.discountPercent().stripTrailingZeros().toPlainString());
                     notesArea.setText(reservation.notes() == null ? "" : reservation.notes());
+                    packagesField.setText(reservation.packages() == null ? "" : reservation.packages());
                     pendingGuestId = reservation.guestId();
                     pendingRoomId = reservation.roomId();
                 } finally {
@@ -535,8 +574,11 @@ public final class ReservationDialog extends JDialog {
     }
 
     private void renderQuote(ReservationQuote quote) {
+        currentTotal = quote.total();
         nightsValue.setText(Long.toString(quote.nights()));
         subtotalValue.setText(Ui.money(quote.subtotal()));
+        seasonalValue.setText(quote.seasonalAdjustment().signum() == 0
+                ? "—" : Ui.money(quote.seasonalAdjustment()));
         discountValue.setText(quote.discountAmount().signum() == 0
                 ? Ui.money(BigDecimal.ZERO)
                 : "-" + Ui.money(quote.discountAmount()));
@@ -544,11 +586,14 @@ public final class ReservationDialog extends JDialog {
         taxValue.setText(Ui.money(quote.taxAmount()));
         totalValue.setText(Ui.money(quote.total()));
         summaryMessage.setText(" ");
+        splitDeposit();
     }
 
     private void showNoQuote() {
+        currentTotal = BigDecimal.ZERO;
         nightsValue.setText("-");
         subtotalValue.setText("-");
+        seasonalValue.setText("-");
         discountValue.setText("-");
         serviceChargeValue.setText("-");
         taxValue.setText("-");
@@ -602,20 +647,24 @@ public final class ReservationDialog extends JDialog {
                 return;
             }
             if (amount.signum() > 0) {
+                Integer months = (depositInstallmentCombo.getSelectedItem() == InstallmentType.INSTALLMENT)
+                        ? (Integer) depositMonthsCombo.getSelectedItem() : null;
                 deposit = new InitialDeposit(amount, (PaymentMethod) depositMethodCombo.getSelectedItem(),
-                        depositReferenceField.getText());
+                        depositReferenceField.getText(),
+                        (InstallmentType) depositInstallmentCombo.getSelectedItem(), months);
             }
         }
 
         int guests = (Integer) guestCountSpinner.getValue();
         String notes = notesArea.getText();
+        String packages = packagesField.getText();
         InitialDeposit finalDeposit = deposit;
 
         Async.run(saveButton, () -> existing == null
                         ? services.reservations().create(actor, guest.id(), room.id(), in, inTime,
-                        out, outTime, guests, discount, notes, finalDeposit)
+                        out, outTime, guests, discount, notes, packages, finalDeposit)
                         : services.reservations().update(actor, existing.id(), room.id(), in, inTime,
-                        out, outTime, guests, discount, notes),
+                        out, outTime, guests, discount, notes, packages),
                 saved -> {
                     onSaved.run();
                     dispose();
@@ -624,6 +673,33 @@ public final class ReservationDialog extends JDialog {
                     Ui.showError(this, error);
                     loadRooms();
                 });
+    }
+
+    private void updateDepositInstallmentFields() {
+        InstallmentType type = (InstallmentType) depositInstallmentCombo.getSelectedItem();
+        boolean isInstallment = type == InstallmentType.INSTALLMENT;
+        depositMonthsPanel.setVisible(isInstallment);
+        depositMonthsPanel.revalidate();
+        depositMonthsPanel.repaint();
+        revalidate();
+        repaint();
+    }
+
+    private void splitDeposit() {
+        if (existing != null || currentTotal == null || currentTotal.signum() <= 0) {
+            return;
+        }
+        InstallmentType type = (InstallmentType) depositInstallmentCombo.getSelectedItem();
+        if (type == InstallmentType.DOWN_PAYMENT) {
+            BigDecimal half = currentTotal.multiply(new BigDecimal("0.5"))
+                    .setScale(2, RoundingMode.HALF_UP);
+            depositField.setText(half.toPlainString());
+        } else if (type == InstallmentType.INSTALLMENT) {
+            int months = (Integer) depositMonthsCombo.getSelectedItem();
+            BigDecimal perMonth = currentTotal.divide(BigDecimal.valueOf(months), 2,
+                    RoundingMode.HALF_UP);
+            depositField.setText(perMonth.toPlainString());
+        }
     }
 
     private void updateSaveEnabled() {
@@ -706,10 +782,12 @@ public final class ReservationDialog extends JDialog {
 
     private static TimePicker timePicker() {
         TimePickerSettings settings = new TimePickerSettings();
-        settings.use24HourClockFormat();
+        settings.setAllowKeyboardEditing(true);
         settings.setDisplaySpinnerButtons(true);
-        settings.generatePotentialMenuTimes(TimePickerSettings.TimeIncrement.FifteenMinutes,
-                LocalTime.of(0, 0), LocalTime.of(23, 45));
+        settings.setDisplayToggleTimeMenuButton(false);
+        settings.setFormatForDisplayTime("h:mm a");
+        settings.formatsForParsing.add(java.time.format.DateTimeFormatter.ofPattern("h:mm a"));
+        settings.formatsForParsing.add(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
         TimePicker picker = new TimePicker(settings);
         picker.setPreferredSize(new Dimension(110, 26));
         return picker;

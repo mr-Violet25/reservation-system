@@ -573,7 +573,7 @@ public final class ChatPanel extends JPanel implements Refreshable {
             name.setText(value.guestName() == null ? "Guest" : value.guestName());
             String previewText = value.lastMessage() == null ? "" : value.lastMessage().replaceAll("\\s+", " ").trim();
             preview.setText(previewText.length() > 40 ? previewText.substring(0, 40).trim() + "…" : previewText);
-            time.setText(value.updatedAt() == null ? "" : value.updatedAt().format(DateTimeFormatter.ofPattern("HH:mm")));
+            time.setText(value.updatedAt() == null ? "" : value.updatedAt().format(DateTimeFormatter.ofPattern("h:mm a")));
             String st = ("WAITING_STAFF".equals(value.status()) || value.needsHuman()) ? "Waiting" : "Resolved";
             if (value.priority() >= 2) {
                 status.setText(st + "  ·  urgent");

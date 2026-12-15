@@ -29,6 +29,7 @@ public record Reservation(
         BigDecimal total,
         ReservationStatus status,
         String notes,
+        String packages,
         int createdBy,
         LocalDateTime createdAt) {
 

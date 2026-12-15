@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 public record ReservationQuote(
         long nights,
         BigDecimal subtotal,
+        BigDecimal seasonalAdjustment,
         BigDecimal discountPercent,
         BigDecimal discountAmount,
         BigDecimal serviceCharge,

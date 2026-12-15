@@ -183,7 +183,18 @@ router.get('/', async (req, res, next) => {
           total: priced.total,
           // Average per night after seasonal rules, for the "x / night" label.
           effectiveNightly: Math.round((priced.nightlyTotal / priced.nights) * 100) / 100,
-          perNight: priced.perNight
+          perNight: priced.perNight,
+          // Seasonal rule effect vs. the room's base rate, for the portal indicator.
+          seasonalAdjustment: Math.round((priced.nightlyTotal - (Number(room.rate_per_night) * priced.nights)) * 100) / 100,
+          seasonalLabel: (() => {
+            const baseTotal = Number(room.rate_per_night) * priced.nights;
+            const adjustment = priced.nightlyTotal - baseTotal;
+            if (adjustment === 0) return null;
+            const ruleNames = [...new Set(priced.perNight.map((n) => n.rule).filter(Boolean))];
+            if (ruleNames.length === 1) return ruleNames[0];
+            if (ruleNames.length > 1) return 'Seasonal rates';
+            return adjustment > 0 ? 'Peak season' : 'Promo rate';
+          })()
         },
         // The booking dialog prices from `rate_per_night`; keep it consistent with
         // any seasonal rule by exposing the effective nightly rate as well.

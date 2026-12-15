@@ -23,5 +23,6 @@ public record ReservationDraft(
         BigDecimal taxAmount,
         BigDecimal total,
         String notes,
+        String packages,
         int createdBy) {
 }

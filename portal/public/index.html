@@ -33,7 +33,7 @@
 
   <link rel="stylesheet" href="style.css?v=6" />
   <link rel="stylesheet" href="coastline.css?v=15" />
-  <link rel="stylesheet" href="booking.css?v=8" />
+  <link rel="stylesheet" href="booking.css?v=10" />
 </head>
 <body>
 
@@ -965,7 +965,19 @@
                 <span class="label">Room</span>
                 <span id="summary-room">&mdash;</span>
               </div>
-                            <div class="summary-line total">
+                            <div class="summary-line" id="summary-service-row">
+                <span class="label">Service charge</span>
+                <span id="summary-service">&mdash;</span>
+              </div>
+              <div class="summary-line" id="summary-tax-row">
+                <span class="label">Tax</span>
+                <span id="summary-tax">&mdash;</span>
+              </div>
+              <div class="summary-line" id="summary-seasonal-row">
+                <span class="label">Seasonal adjustment</span>
+                <span id="summary-seasonal">&mdash;</span>
+              </div>
+              <div class="summary-line total">
                 <span class="label">Total estimated</span>
                 <span id="summary-total">&mdash;</span>
               </div>
@@ -973,6 +985,13 @@
                 <span class="label">Required downpayment (50%)</span>
                 <span id="summary-deposit">&mdash;</span>
               </div>
+              <div class="summary-line">
+                <span class="label">Balance due at resort</span>
+                <span id="summary-balance">&mdash;</span>
+              </div>
+              <p class="booking-card__note" id="summary-plan" style="margin-top:8px;">
+                Installment plan: 50% downpayment now to hold the room, balance due at the resort.
+              </p>
             </div>
 
             <div class="form-group">
@@ -1018,10 +1037,32 @@
                   </select>
                 </div>
               </div>
-              <div class="form-group">
-                <label for="deposit-reference">Deposit reference</label>
-                <input type="text" id="deposit-reference" name="depositReference" maxlength="60" placeholder="GCash, Maya or bank reference number" />
-              </div>
+                          <div class="form-group">
+              <label for="deposit-type">Payment type</label>
+              <select id="deposit-type" name="depositType">
+                <option value="DOWN_PAYMENT">Down payment</option>
+                <option value="INSTALLMENT">Installment</option>
+                <option value="FINAL_SETTLEMENT">Final settlement</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
+            <div class="form-group" id="deposit-term-group" hidden>
+              <label for="deposit-term">Installment term (months)</label>
+              <select id="deposit-term" name="depositTerm">
+                <option value="3">3 months</option>
+                <option value="6">6 months</option>
+                <option value="12">12 months</option>
+              </select>
+            </div>
+            <p class="booking-card__note" id="deposit-monthly" hidden></p>
+            <div class="form-group">
+              <label for="deposit-reference">Deposit reference</label>
+              <input type="text" id="deposit-reference" name="depositReference" maxlength="60" placeholder="GCash, Maya or bank reference number" />
+            </div>
+            <div class="form-group">
+              <label for="deposit-proof">Receipt photo <span class="label-optional">Optional, up to 1 MB</span></label>
+              <input type="file" id="deposit-proof" name="depositProof" accept="image/png,image/jpeg,image/webp,image/gif" />
+            </div>
             </details>
 
             <label class="consent-field">
@@ -1078,6 +1119,10 @@
           <span class="label">Total estimated</span>
           <span id="deposit-total">&mdash;</span>
         </div>
+        <div class="summary-line" id="deposit-seasonal-row">
+          <span class="label">Seasonal adjustment</span>
+          <span id="deposit-seasonal">&mdash;</span>
+        </div>
         <div class="summary-line">
           <span class="label">Downpayment (50%)</span>
           <span id="deposit-amount-display">&mdash;</span>
@@ -1106,8 +1151,7 @@
         <p class="kicker"><span class="kicker__num">02</span><span class="kicker__rule" aria-hidden="true"></span>Reservations</p>
         <h2 class="booking-title" id="booking-lookup-title">Find your booking</h2>
         <p class="booking-lead" id="booking-lookup-lead">
-          Enter the reference from your confirmation email and the email address or mobile number
-          you booked with. You can view, print, pay a downpayment or cancel it here.
+          Enter the reference from your confirmation email. You can view, print, pay a downpayment or cancel it here.
         </p>
       </div>
 
@@ -1117,11 +1161,6 @@
             <label for="lookup-reference">Booking reference</label>
             <input type="text" id="lookup-reference" name="reference" placeholder="SBR-XXXXXXXX"
                    autocomplete="off" spellcheck="false" maxlength="20" required />
-          </div>
-          <div class="booking-lookup__field">
-            <label for="lookup-contact">Email or mobile used to book</label>
-            <input type="text" id="lookup-contact" name="contact" maxlength="100"
-                   autocomplete="email" required />
           </div>
         </div>
         <button type="submit" class="btn btn-primary" id="lookup-submit">Find booking</button>
@@ -1228,7 +1267,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="app.js?v=10"></script>
-  <script src="booking.js?v=7"></script>
+  <script src="app.js?v=12"></script>
+  <script src="booking.js?v=9"></script>
 </body>
 </html>

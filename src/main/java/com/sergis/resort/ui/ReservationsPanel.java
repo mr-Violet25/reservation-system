@@ -14,6 +14,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JFileChooser;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -28,6 +29,9 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
 import java.awt.event.MouseEvent;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -58,6 +62,8 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
     private final JButton confirmButton = new JButton("Confirm booking");
     private final JButton paymentButton = new JButton("Add payment");
     private final JButton printButton = new JButton("Print slip");
+    private final JButton exportSheetButton = new JButton("Export event sheet");
+    private final JButton installmentRemindersButton = new JButton("Installment reminders");
     private final JButton depositsButton = new JButton("Online deposits");
     private final JButton refreshButton = new JButton("Refresh");
     private final JButton newCountButton = new JButton();
@@ -136,6 +142,8 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         confirmButton.addActionListener(e -> confirmReservation());
         paymentButton.addActionListener(e -> addPayment());
         printButton.addActionListener(e -> ReservationSlip.print(this, selectedRow()));
+        exportSheetButton.addActionListener(e -> exportEventSheet());
+        installmentRemindersButton.addActionListener(e -> showInstallmentReminders());
         depositsButton.addActionListener(e ->
                 DepositClaimsDialog.show(this, services, actor, this::refresh));
         refreshButton.addActionListener(e -> refresh());
@@ -216,7 +224,7 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
     private javax.swing.JSplitPane buildContent() {
         Ui.styleTable(historyTable);
         historyTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {140, 110, 110, 160, 260};
+        int[] widths = {140, 110, 110, 90, 70, 110, 160, 260};
         for (int column = 0; column < widths.length; column++) {
             historyTable.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
         }
@@ -271,6 +279,8 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         buttons.add(checkOutButton);
         buttons.add(paymentButton);
         buttons.add(depositsButton);
+        buttons.add(exportSheetButton);
+        buttons.add(installmentRemindersButton);
         buttons.add(printButton);
         cancelButton.setForeground(Theme.DANGER);
         buttons.add(confirmButton);
@@ -498,6 +508,129 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         return viewRow < 0 ? null : model.get(table.convertRowIndexToModel(viewRow));
     }
 
+    private void exportEventSheet() {
+        ReservationListItem selected = selectedRow();
+        if (selected == null) {
+            Ui.info(this, "Select a reservation in the table first.");
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new File("event-sheet-" + selected.id() + ".txt"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File target = chooser.getSelectedFile();
+        try {
+            String packages = "";
+            String notes = "";
+            try {
+                java.util.Optional<com.sergis.resort.model.Reservation> maybe =
+                        services.reservations().find(actor, selected.id());
+                if (maybe.isPresent()) {
+                    com.sergis.resort.model.Reservation r = maybe.get();
+                    packages = r.packages() == null ? "" : r.packages();
+                    notes = r.notes() == null ? "" : r.notes();
+                }
+            } catch (com.sergis.resort.service.AccessDeniedException ignored) {
+                // keep empty packages/notes
+            }
+            StringBuilder sheet = new StringBuilder();
+            sheet.append("EVENT FUNCTION SHEET\n");
+            sheet.append("===================\n\n");
+            sheet.append("Reservation #: ").append(selected.id()).append('\n');
+            sheet.append("Booking reference: ").append(selected.bookingReference()).append('\n');
+            sheet.append("Guest: ").append(selected.guestName()).append('\n');
+            sheet.append("Venue (room): ").append(selected.roomName()).append('\n');
+            sheet.append("Guest count: ").append(selected.numGuests()).append('\n');
+            sheet.append("Check-in: ").append(selected.checkIn()).append(' ')
+                    .append(selected.checkInTime()).append('\n');
+            sheet.append("Check-out: ").append(selected.checkOut()).append(' ')
+                    .append(selected.checkOutTime()).append('\n');
+            sheet.append("Nights: ").append(selected.nights()).append('\n');
+            sheet.append("Status: ").append(selected.status()).append('\n');
+            sheet.append("Total: ").append(Ui.money(selected.total())).append('\n');
+            sheet.append("Paid: ").append(Ui.money(selected.paid())).append('\n');
+            sheet.append("Balance: ").append(Ui.money(selected.balance())).append("\n\n");
+            sheet.append("Catering / audio packages:\n");
+            sheet.append(packages.isBlank() ? "(none selected)" : packages).append("\n\n");
+            if (!notes.isBlank()) {
+                sheet.append("Notes: ").append(notes).append('\n');
+            }
+            try (FileWriter writer = new FileWriter(target)) {
+                writer.write(sheet.toString());
+            }
+            Ui.info(this, "Event sheet saved to " + target.getAbsolutePath());
+        } catch (IOException | RuntimeException error) {
+            Ui.showError(this, error);
+        }
+    }
+
+    private void showInstallmentReminders() {
+        try {
+            java.util.List<com.sergis.resort.model.Payment> due =
+                    services.payments().dueInstallments(actor, java.time.LocalDate.now());
+            java.util.List<ReservationListItem> all = services.reservations().search(actor, "", null, null, null);
+            java.util.List<com.sergis.resort.model.Payment> pending = new java.util.ArrayList<>();
+            for (com.sergis.resort.model.Payment p : due) {
+                ReservationListItem match = null;
+                for (ReservationListItem r : all) {
+                    if (r.id() == p.reservationId()) {
+                        match = r;
+                        break;
+                    }
+                }
+                // A fully paid installment plan no longer needs a reminder.
+                if (match != null && match.balance().signum() <= 0) {
+                    continue;
+                }
+                pending.add(p);
+            }
+            if (pending.isEmpty()) {
+                Ui.info(this, "No installment payments are due today.");
+                return;
+            }
+            StringBuilder text = new StringBuilder();
+            text.append("Installments due (as of today):\n\n");
+            for (com.sergis.resort.model.Payment p : pending) {
+                ReservationListItem match = null;
+                for (ReservationListItem r : all) {
+                    if (r.id() == p.reservationId()) {
+                        match = r;
+                        break;
+                    }
+                }
+                String guest = (match == null) ? ("Reservation #" + p.reservationId()) : match.guestName();
+                text.append("#")
+                        .append(p.reservationId()).append("  ").append(guest).append('\n');
+                if (match != null) {
+                    text.append("  Room: ").append(match.roomName()).append('\n')
+                            .append("  Check-in: ").append(Ui.date(match.checkIn())).append("  ")
+                            .append(Ui.time(match.checkInTime()))
+                            .append("   Check-out: ").append(Ui.date(match.checkOut())).append("  ")
+                            .append(Ui.time(match.checkOutTime())).append('\n')
+                            .append("  Total: ").append(Ui.money(match.total()))
+                            .append("   Paid: ").append(Ui.money(match.paid()))
+                            .append("   Balance: ").append(Ui.money(match.balance())).append('\n');
+                }
+                text.append("  Monthly: ").append(Ui.money(p.amount()))
+                        .append("   Due: ").append(p.nextDueDate());
+                if (p.installmentMonths() != null) {
+                    text.append("   Term: ").append(p.installmentMonths()).append(" months");
+                }
+                text.append('\n').append('\n');
+            }
+            javax.swing.JTextArea area = new javax.swing.JTextArea(text.toString());
+            area.setEditable(false);
+            area.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12));
+            javax.swing.JScrollPane scroll = new javax.swing.JScrollPane(area);
+            scroll.setPreferredSize(new java.awt.Dimension(560, 260));
+            javax.swing.JOptionPane.showMessageDialog(this, scroll,
+                    "Installment reminders", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        } catch (com.sergis.resort.service.AccessDeniedException e) {
+            Ui.showError(this, e);
+        }
+    }
+
     private void updateButtons() {
         ReservationListItem selected = selectedRow();
         boolean hasSelection = selected != null;
@@ -511,5 +644,6 @@ public final class ReservationsPanel extends JPanel implements Refreshable {
         confirmButton.setEnabled(hasSelection && selected.status() == ReservationStatus.PENDING);
         paymentButton.setEnabled(true);
         printButton.setEnabled(hasSelection);
+        exportSheetButton.setEnabled(hasSelection);
     }
 }

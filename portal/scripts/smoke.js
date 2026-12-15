@@ -288,33 +288,17 @@ async function main() {
       lookup.status === 200 && lookup.body.booking.reference === reservation1.booking_reference,
       `${lookup.status}`);
     const noContact = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`);
-    check('the reference alone is not enough to open a booking',
-      noContact.status === 400, `${noContact.status}`);
+    check('a guest can open the booking with the reference alone',
+      noContact.status === 200 && noContact.body.booking.reference === reservation1.booking_reference,
+      `${noContact.status}`);
     const wrongContact = await api(`/api/reservations/lookup?reference=${reservation1.booking_reference}`
       + '&contact=nobody%40example.com');
     check('a wrong contact still does not match the booking',
       wrongContact.status === 404, `${wrongContact.status}`);
 
     const phone = bookingBody(room, dates, 'x').guestPhone;
-    const cancelNoContact = await api(
-      `/api/reservations/${reservation1.booking_reference}/cancel`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      }
-    );
-    check('a guest cannot cancel with the reference alone',
-      cancelNoContact.status === 400, `${cancelNoContact.status}`);
 
     const claimBase = `/api/reservations/${reservation1.booking_reference}/deposit-claim`;
-    const claimNoContact = await api(claimBase, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: Number(reservation1.total) / 2, method: 'GCASH', reference: 'SMOKE-NC' })
-    });
-    check('a deposit claim needs the guest contact',
-      claimNoContact.status === 400, `${claimNoContact.status}`);
 
     const lowClaim = await api(claimBase, {
       method: 'POST',

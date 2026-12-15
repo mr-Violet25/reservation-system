@@ -3567,6 +3567,25 @@ img.footer__wordmark {
   font-variant-numeric: tabular-nums;
 }
 
+.seasonal-badge {
+  flex-shrink: 0;
+  margin-left: 0.5rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.seasonal-badge--promo {
+  background: rgba(60, 140, 90, 0.12);
+  color: #2f7a4a;
+}
+.seasonal-badge--peak {
+  background: rgba(180, 90, 40, 0.12);
+  color: #a04a1f;
+}
+
 .room-option p {
   margin-top: 0.35rem;
   font-size: 0.8rem;

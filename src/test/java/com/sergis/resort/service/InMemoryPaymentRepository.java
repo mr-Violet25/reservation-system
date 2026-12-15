@@ -1,5 +1,6 @@
 package com.sergis.resort.service;
 
+import com.sergis.resort.model.InstallmentType;
 import com.sergis.resort.model.Payment;
 import com.sergis.resort.model.PaymentMethod;
 
@@ -17,9 +18,23 @@ final class InMemoryPaymentRepository implements PaymentRepository {
     @Override
     public int insert(int reservationId, BigDecimal amount, PaymentMethod method,
                       String reference, String note, int receivedBy) {
+        return insert(reservationId, amount, method, reference, note, receivedBy, null);
+    }
+
+    @Override
+    public int insert(int reservationId, BigDecimal amount, PaymentMethod method,
+                      String reference, String note, int receivedBy, InstallmentType installmentType) {
+        return insert(reservationId, amount, method, reference, note, receivedBy,
+                installmentType, null, null);
+    }
+
+    @Override
+    public int insert(int reservationId, BigDecimal amount, PaymentMethod method,
+                      String reference, String note, int receivedBy, InstallmentType installmentType,
+                      Integer installmentMonths, java.time.LocalDate nextDueDate) {
         int id = nextId++;
         payments.add(new Payment(id, reservationId, amount, method, reference, note,
-                LocalDateTime.now(), receivedBy));
+                LocalDateTime.now(), receivedBy, installmentType, installmentMonths, nextDueDate));
         return id;
     }
 
@@ -32,6 +47,19 @@ final class InMemoryPaymentRepository implements PaymentRepository {
             }
         }
         java.util.Collections.reverse(result);
+        return result;
+    }
+
+    @Override
+    public List<Payment> listDueInstallments(java.time.LocalDate asOf) {
+        List<Payment> result = new ArrayList<>();
+        for (Payment payment : payments) {
+            if (payment.installmentType() == InstallmentType.INSTALLMENT
+                    && payment.nextDueDate() != null
+                    && !payment.nextDueDate().isAfter(asOf)) {
+                result.add(payment);
+            }
+        }
         return result;
     }
 

@@ -288,10 +288,12 @@ public final class SettingsPanel extends JPanel implements Refreshable {
 
     private static TimePicker timePicker() {
         TimePickerSettings settings = new TimePickerSettings();
-        settings.use24HourClockFormat();
+        settings.setAllowKeyboardEditing(true);
         settings.setDisplaySpinnerButtons(true);
-        settings.generatePotentialMenuTimes(TimePickerSettings.TimeIncrement.FifteenMinutes,
-                LocalTime.of(0, 0), LocalTime.of(23, 45));
+        settings.setDisplayToggleTimeMenuButton(false);
+        settings.setFormatForDisplayTime("h:mm a");
+        settings.formatsForParsing.add(java.time.format.DateTimeFormatter.ofPattern("h:mm a"));
+        settings.formatsForParsing.add(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
         TimePicker picker = new TimePicker(settings);
         picker.setPreferredSize(new Dimension(110, 30));
         picker.setMaximumSize(new Dimension(110, 30));

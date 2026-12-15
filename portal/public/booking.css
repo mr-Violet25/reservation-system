@@ -70,13 +70,54 @@
   padding: 1rem;
 }
 
+.booking-lookup-dialog .booking-lookup__fields {
+  grid-template-columns: 1fr;
+}
+
 .booking-lookup-dialog .booking-lookup .btn {
   grid-column: 1 / -1;
-  justify-self: start;
+  justify-self: center;
+}
+
+.booking-lookup-dialog .booking-lookup__field input {
+  text-align: center;
+}
+
+.booking-lookup-dialog .booking-lookup__field {
+  text-align: left;
 }
 
 .booking-lookup-dialog .booking-card {
   margin-top: 1.5rem;
+}
+
+/* Booking finder modal: match the intended design. */
+.booking-lookup-dialog {
+  background: #FDFBF7;
+  border-top: 2px solid #ac3f1f;
+}
+
+.booking-lookup-dialog .availability-close {
+  background: #ffffff;
+  border: 1px solid #c9c9c9;
+  border-radius: 0;
+  color: #000000;
+}
+
+.booking-lookup-dialog .booking-title {
+  color: #1B2E28;
+}
+
+.booking-lookup-dialog .booking-lookup__field label {
+  color: #1B2E28;
+}
+
+.booking-lookup-dialog .booking-lookup__field input {
+  border: 1px solid #1B2E28;
+}
+
+.booking-lookup-dialog .booking-lookup .btn {
+  color: #ffffff;
 }
 
 @media (max-width: 519px) {
